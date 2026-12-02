@@ -148,14 +148,15 @@
   #mob .dim { opacity:.3; }
   /* co-op, while you rest: the race from above with the placings beside it */
   #mTac { display:none; }
-  body.mob.tactic .grid #oval { width:62vw; margin:0; object-fit:contain; }
+  #mTacMap { display:none; }
+  body.mob.tactic #mTacMap { display:block; position:absolute; left:calc(8px + env(safe-area-inset-left)); bottom:8px; width:46vw; height:auto; aspect-ratio:900 / 520; background:rgba(8,10,16,.3); border-radius:10px; pointer-events:none; opacity:.8; }
   body.mob.tactic #mob .tr { z-index:6; }
   body.mob.tactic #mob .tl, body.mob.tactic #mob .bl, body.mob.tactic #mob .bc, body.mob.tactic #mob .br, body.mob.tactic #mHint, body.mob.tactic #mSlingBar, body.mob.tactic #mLine, body.mob.tactic .grid .radarbox, body.mob.tactic #mRidB { display:none !important; }
-  body.mob.tactic #mob .tc { left:31vw; }
-  body.mob.tactic #mTac { display:flex; flex-direction:column; gap:calc(6px * var(--k)); position:absolute; right:0; top:0; bottom:0; width:38vw; padding:calc(8px * var(--k)) calc(10px + env(safe-area-inset-right)) calc(8px * var(--k)) calc(10px * var(--k)); background:rgba(8,10,16,.94); border-left:1px solid #2a3240; pointer-events:auto; font-size:calc(10.5px * var(--k)); }
+  body.mob.tactic #mob .tc { left:33vw; }
+  body.mob.tactic #mTac { display:flex; flex-direction:column; gap:calc(6px * var(--k)); position:absolute; right:0; top:0; bottom:0; width:34vw; padding:calc(8px * var(--k)) calc(10px + env(safe-area-inset-right)) calc(8px * var(--k)) calc(10px * var(--k)); background:rgba(8,10,16,.58); pointer-events:auto; font-size:calc(10px * var(--k)); text-shadow:0 1px 2px #000; }
   #mTacTop { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; } #mTacTop > div { min-width:0; }
   #mTacLine .a { color:#c8ced8; } #mTacLine .m { font-weight:700; } #mTacYou { color:#fbbf24; font-weight:700; }
-  #mTacT { width:100%; border-collapse:collapse; } #mTacT td { padding:calc(1px * var(--k)) 3px; font-size:inherit; white-space:nowrap; } #mTacT td.n { text-align:right; } #mTacT tr.me td { background:rgba(59,130,246,.3); font-weight:700; }
+  #mTacT { width:100%; border-collapse:collapse; } #mTacT td { padding:calc(1px * var(--k)) 3px; font-size:inherit; white-space:nowrap; } #mTacT td.n { text-align:right; } #mTacT tr.me td { background:rgba(59,130,246,.4); font-weight:700; }
   #mTacTw { flex:1; min-height:0; overflow-y:auto; }
   #mTacP { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 8px; border-top:1px solid #2a3240; padding-top:5px; } #mTacP .w { grid-column:1 / -1; display:flex; justify-content:space-between; }
   #mDrop { min-height:calc(56px * var(--k)); border-radius:12px; border:3px solid #4ade80; background:rgba(34,197,94,.3); font-weight:700 !important; font-size:calc(15px * var(--k)) !important; }
@@ -266,6 +267,7 @@
     <button id="mSlingB">SLING</button>
     <button id="mChange">CHANGE</button>
   </div></div>
+  <canvas id="mTacMap" width="900" height="520" aria-hidden="true"></canvas>
   <div id="mTac" aria-label="Race overview while you rest">
     <div id="mTacTop"><div id="mTacLine"><div class="a" id="mTacA"></div><div class="m" id="mTacM"></div><div id="mTacYou"></div></div><div style="display:flex;gap:6px;flex:none;visibility:hidden;width:96px"></div></div>
     <div id="mTacTw"><table id="mTacT"></table></div>
@@ -2444,6 +2446,7 @@ return { draw, WD, HD };
   let tacPref = true;
   const restingNow = () => !!R && !R.opts.autopilot && typeof NET !== 'undefined' && coop() && !iRace() && screen === 'race';
   const tacOn = () => tacPref && restingNow();
+  const tacCtx = document.getElementById('mTacMap').getContext('2d');
   let MOB = false, mobPref = 'auto', mobTick = 0, mFlash = null, mBuzz = null;
   try { mobPref = localStorage.getItem('sixdays-phone') || 'auto'; } catch (e) {}
   const isTouch = () => (window.matchMedia && matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0;
@@ -2947,8 +2950,8 @@ return { draw, WD, HD };
     ctx.arc(OX + a, OY, r, Math.PI / 2, -Math.PI / 2, true); ctx.lineTo(OX - a, OY - r);
     ctx.arc(OX - a, OY, r, -Math.PI / 2, Math.PI / 2, true); ctx.closePath();
   }
-  function drawOval() {
-    const c = octx; c.clearRect(0, 0, 900, 520);
+  function drawOval(cx) {
+    const c = cx || octx; c.clearRect(0, 0, 900, 520);
     stadium(c, 1); c.fillStyle = '#b08a5a'; c.fill();
     stadium(c, 0.72); c.fillStyle = '#b9935f'; c.fill();
     stadium(c, 0); c.fillStyle = '#15202b'; c.fill();
@@ -3055,7 +3058,8 @@ return { draw, WD, HD };
   }
   function render() {
     const tac = tacOn(); document.body.classList.toggle('tactic', tac && MOB);
-    if (view === 'cockpit' && !tac) drawCockpitView(); else drawOval();
+    if (tac && MOB) { if (view === 'cockpit') drawCockpitView(); else drawOval(); drawOval(tacCtx); }
+    else if (view === 'cockpit' && !tac) drawCockpitView(); else drawOval();
     if (!MOB) { drawSling(); drawHud(); if (view === 'cockpit' && !R.tt) drawRiders(); if (R.tt) drawTT(); }
     drawToast(); if (MOB) mobRender();
     drawRadar();
