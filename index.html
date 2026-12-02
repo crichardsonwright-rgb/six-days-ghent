@@ -2475,7 +2475,7 @@ return { draw, WD, HD };
       const b = pad.getBoundingClientRect(), r = b.width / 2;
       let dx = (e.clientX - b.left - r) / r, dy = (e.clientY - b.top - r) / r; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
       knob.style.transform = 'translate(' + (dx * 40).toFixed(1) + 'px,' + (dy * 40).toFixed(1) + 'px)';
-      touch.steer = Math.abs(dx) > 0.35 ? Math.sign(dx) : 0;
+      const st0 = touch.steer; touch.steer = Math.abs(dx) > 0.35 ? Math.sign(dx) : 0; if (st0 !== touch.steer && NET.mode === 'guest') guestSend(true);
       touch.thr = Math.abs(dy) > 0.25 ? -(dy - Math.sign(dy) * 0.25) / 0.75 : 0;
     };
     pad.addEventListener('pointerdown', e => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { pad.setPointerCapture(pid); } catch (er) {} pad.classList.add('on'); set(e); });
@@ -2485,11 +2485,11 @@ return { draw, WD, HD };
   }
   // buttons: sprint is held, the others are taps
   {
-    const sp = $('mSprint'), off = () => { touch.sprint = false; sp.classList.remove('on'); };
+    const sp = $('mSprint'), off = () => { touch.sprint = false; sp.classList.remove('on'); if (NET.mode === 'guest') guestSend(true); };
     sp.addEventListener('pointerdown', e => { e.preventDefault(); try { sp.setPointerCapture(e.pointerId); } catch (er) {} touch.sprint = true; sp.classList.add('on'); if (NET.mode === 'guest') guestSend(true); });
     sp.addEventListener('pointerup', off); sp.addEventListener('pointercancel', off); sp.addEventListener('lostpointercapture', off);
     const tap = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
-    tap('mSlingB', () => netSling());
+    tap('mSlingB', () => { netSling(); const b = $('mSlingB'); b.style.filter = 'brightness(1.8)'; setTimeout(() => { b.style.filter = ''; }, 140); });
     tap('mChange', () => netCall());
     tap('mPauseB', () => netPause('pause'));
     tap('mViewB', () => { if (restingNow()) tacPref = !tacPref; else setView(view === 'cockpit' ? 'top' : 'cockpit'); });
@@ -2534,12 +2534,13 @@ return { draw, WD, HD };
     if (!R) return;
     const me = R.player.active, p = me ? SIM.partnerOf(me) : null, q = R.qte, rl = R.player.relay, now = performance.now();
     // gauges, every frame
-    if (me) {
-      $('mSpd').textContent = (me.v * 3.6).toFixed(1);
-      const spr = me.sprint && !me.blown;
-      bar('mEff', spr ? 1 : me.throttle / 1.3, spr ? '#ef4444' : me.throttle > 1.005 ? '#f59e0b' : '#3b82f6'); $('mEffT').textContent = spr ? 'SPRINT' : Math.round(me.throttle * 100) + '%';
-      bar('mRed', me.effort, me.blown && Math.floor(now / 200) % 2 ? '#fca5a5' : '#ef4444'); $('mRedT').textContent = Math.round(me.effort * 100) + '%'; $('mRedL').textContent = me.blown ? 'RED BAR — BLOWN' : 'RED BAR';
-      bar('mTank', me.reserve / 100); $('mTankT').textContent = Math.round(me.reserve) + '%';
+    const gr = viewRider() || me;                 // the gauges follow the rider on this screen: your own legs while you rest
+    if (gr) {
+      $('mSpd').textContent = (gr.v * 3.6).toFixed(1);
+      const spr = gr.sprint && !gr.blown, resting = gr.role === 'rest';
+      bar('mEff', resting ? 0 : spr ? 1 : gr.throttle / 1.3, spr ? '#ef4444' : gr.throttle > 1.005 ? '#f59e0b' : '#3b82f6'); $('mEffT').textContent = resting ? 'resting' : spr ? 'SPRINT' : Math.round(gr.throttle * 100) + '%';
+      bar('mRed', gr.effort, gr.blown && Math.floor(now / 200) % 2 ? '#fca5a5' : '#ef4444'); $('mRedT').textContent = Math.round(gr.effort * 100) + '%' + (resting ? ' ↓' : ''); $('mRedL').textContent = gr.blown ? 'RED BAR — BLOWN' : 'RED BAR';
+      bar('mTank', gr.reserve / 100); $('mTankT').textContent = Math.round(gr.reserve) + '%' + (resting ? ' ↑' : '');
     }
     // the hand sling
     if (R.lastQte && (!mFlash || mFlash.time !== R.lastQte.time)) mFlash = { time: R.lastQte.time, q: R.lastQte.quality };
@@ -2567,7 +2568,9 @@ return { draw, WD, HD };
       if (co && !racing) $('mSlingB').hidden = true;                   // the racing rider gives the sling
       if ($('mChange').dataset.l !== lab) { $('mChange').dataset.l = lab; $('mChange').textContent = lab; }
       $('mPad').classList.toggle('dim', !racing); $('mSprint').classList.toggle('dim', !racing);
-      if (mpOn() && now - NET.shoutAt < 2500 && screen === 'race') {   // your partner wants a change
+      if (mpOn() && now - (NET.shoutSentAt || -1e9) < 2500 && screen === 'race') {   // you shouted: say so
+        $('mToastT').textContent = 'Change shouted — ' + nameOf(otherType()) + ' has been told'; $('mToastT').style.color = '#111'; $('mToastI').style.background = '#111'; $('mToast').style.background = '#4ade80'; $('mToast').style.opacity = 1;
+      } else if (mpOn() && now - NET.shoutAt < 2500 && screen === 'race') {   // your partner wants a change
         $('mToastT').textContent = NET.shoutWho + ' wants a change' + (racing ? '' : ' — tap DROP IN'); $('mToastT').style.color = '#111'; $('mToastI').style.background = '#111'; $('mToast').style.background = '#f59e0b'; $('mToast').style.opacity = 1;
       } else $('mToast').style.background = '';
       if (co && !racing && q && screen === 'race') { sh.textContent = 'Your partner is giving the sling…'; sh.style.color = '#c8ced8'; }
@@ -2610,7 +2613,8 @@ return { draw, WD, HD };
     // names and the partner row
     if (me) {
       const co = coop() && !R.opts.autopilot;
-      $('mName').textContent = 'km/h · ' + me.name + (co ? (me.type === NET.mine ? ' (you)' : ' (partner)') : '');
+      const gr2 = viewRider() || me;
+      $('mName').textContent = 'km/h · ' + gr2.name + (co ? (gr2.type === NET.mine ? ' (you)' : ' (partner)') : '');
       const yo = $('mYou');
       if (mpOn() && !R.opts.autopilot) {
         const m = NET.h2h ? null : myRider();
@@ -2618,7 +2622,8 @@ return { draw, WD, HD };
         yo.textContent = NET.h2h ? 'HEAD TO HEAD · you ride team ' + R.player.num : m ? 'YOU: ' + m.name + (m.role === 'active' ? ' · RACING' : m.role === 'rest' ? ' · RESTING' : ' · ' + m.role) : '';
         yo.style.color = iRace() ? '#4ade80' : '#fbbf24';
       } else yo.hidden = true;
-      $('mPart').innerHTML = !p || p.role === 'off' ? '<span>one-rider event · partner not riding</span>' : p.role === 'rest' ? '<b>Partner ' + p.name + '</b><span>' + Math.round(((p.s - me.s) % LAP + LAP) % LAP) + ' m ahead</span><span>red ' + Math.round(p.effort * 100) + '%</span><span>tank ' + Math.round(p.reserve) + '%</span>' : '<b>Partner ' + p.name + '</b><span style="color:#f87171">' + p.role + (p.role === 'down' ? ' ' + Math.ceil(p.downT) + ' s' : '') + '</span>';
+      if (co && gr2 !== me) $('mPart').innerHTML = '<b>Partner ' + me.name + ' racing</b><span>' + (me.v * 3.6).toFixed(1) + ' km/h</span><span>red ' + Math.round(me.effort * 100) + '%</span><span>tank ' + Math.round(me.reserve) + '%</span>';
+      else $('mPart').innerHTML = !p || p.role === 'off' ? '<span>one-rider event · partner not riding</span>' : p.role === 'rest' ? '<b>Partner ' + p.name + '</b><span>' + Math.round(((p.s - me.s) % LAP + LAP) % LAP) + ' m ahead</span><span>red ' + Math.round(p.effort * 100) + '%</span><span>tank ' + Math.round(p.reserve) + '%</span>' : '<b>Partner ' + p.name + '</b><span style="color:#f87171">' + p.role + (p.role === 'down' ? ' ' + Math.ceil(p.downT) + ' s' : '') + '</span>';
     }
     if (!$('mList').hidden) fillList();
     if (document.body.classList.contains('tactic')) fillTac();
@@ -2631,7 +2636,9 @@ return { draw, WD, HD };
     $('mTacT').innerHTML = st.map((t, i) => { const r = t.active, s = statusOf(t); return '<tr class="' + (t === R.player ? 'me' : '') + '"><td>' + (i + 1) + '</td><td>' + dot(t.color) + '</td><td>' + (t === R.player ? 'Your team' : (r ? r.name : t.riders[0].name).slice(0, 10)) + '</td><td class="n" style="color:' + (t.lapGain > 0 ? '#4ade80' : t.lapGain < 0 ? '#f87171' : '#c8ced8') + '">' + (t.lapGain > 0 ? '+' : '') + t.lapGain + '</td><td class="n">' + t.points + '</td><td style="color:' + stCol(s) + '">' + s.slice(0, 12) + '</td></tr>'; }).join('');
     if (me) {
       const g = (l, v, c) => '<div><div class="mg"><div class="h"><span>' + l + '</span><b>' + Math.round(v * 100) + '%</b></div><div class="t"><i style="width:' + Math.max(0, Math.min(100, v * 100)).toFixed(0) + '%;background:' + c + '"></i></div></div></div>';
-      $('mTacP').innerHTML = '<div class="w"><b>Partner ' + me.name + ' is racing</b><span>' + (me.v * 3.6).toFixed(1) + ' km/h' + (me.blown ? ' · <span style="color:#f87171">BLOWN</span>' : '') + '</span></div>' + g('EFFORT', me.throttle / 1.3, me.throttle > 1.005 ? '#f59e0b' : '#3b82f6') + g('RED BAR', me.effort, '#ef4444') + g('TANK', me.reserve / 100, '#22c55e');
+      const mr = m || me;
+      $('mTacP').innerHTML = '<div class="w"><b>You · ' + mr.name + ' (resting)</b><span>' + (mr.v * 3.6).toFixed(1) + ' km/h</span></div>' + g('RED BAR ↓', mr.effort, '#ef4444') + g('TANK ↑', mr.reserve / 100, '#22c55e') + '<div></div>'
+        + '<div class="w" style="color:#aab2bf"><span>Partner ' + me.name + ' racing · ' + (me.v * 3.6).toFixed(1) + ' km/h' + (me.blown ? ' · <b style="color:#f87171">BLOWN</b>' : '') + '</span><span>red ' + Math.round(me.effort * 100) + '% · tank ' + Math.round(me.reserve) + '%</span></div>';
     }
     const called = R.player.relay.called; $('mDrop').classList.toggle('on', called); $('mDrop').textContent = called ? (R.player.relay.state === 'approach' ? 'DROPPING IN…' : 'CHANGE CALLED · tap to cancel') : 'DROP IN';
   }
@@ -2689,7 +2696,7 @@ return { draw, WD, HD };
     const wire = c => { conn = c; c.on('data', m => { if (m && m.tp) onMsg(m.tp, m.d); }); c.on('close', () => { if (conn === c) { conn = null; onState('closed'); } }); c.on('error', () => {}); };
     peer.on('open', () => {
       if (asHost) { onState('open'); return; }
-      const c = peer.connect(id, { serialization: 'json', reliable: true });
+      const c = peer.connect(id, { serialization: 'json', reliable: false });   // game traffic: newest state wins, nothing queues behind a lost packet
       c.on('open', () => { wire(c); onState('open'); });
     });
     if (asHost) peer.on('connection', c => { if (conn && conn.open) { c.on('open', () => c.close()); return; } c.on('open', () => wire(c)); });
@@ -2789,7 +2796,7 @@ return { draw, WD, HD };
     const scr = screen === 'menu' ? 'lobby' : screen;
     const d = { g: NET.gameId, hr: NET.mine, hh: NET.h2h ? 1 : 0, scr, sh: NET.shoutOut };
     if (scr === 'lobby' || !R || R.opts.autopilot) { d.scr = 'lobby'; return d; }
-    d.o = R.opts;
+    NET.snapN = (NET.snapN || 0) + 1; if (NET.snapN % 8 === 1 || NET.oGame !== NET.gameId) { d.o = R.opts; NET.oGame = NET.gameId; }   // the race settings only now and then: they never change mid-race
     d.r = R.riders.map(r => [RC.indexOf(r.role)].concat(RN.map(k => r3(r[k])), [RB.reduce((a, k, i) => a | (r[k] ? 1 << i : 0), 0), r.nb.lead ? r.nb.lead.id : -1, r3(r.nb.leadGap), r3(r.nb.gapAny), r3(r.nb.gapBack), r.nb.behind | 0]));
     d.t = R.teams.map(t => [t.active ? t.active.id : -1, t.points, t.lapGain, t.out ? 1 : 0, t.elimOut ? 1 : 0, t.relay.called ? 1 : 0, t.relay.state, AIK.map(k => t.ai[k] === undefined ? null : t.ai[k])]);
     const vt = NET.h2h && R.rival ? R.rival : R.player;   // the guest's own team: its sling and its record
@@ -2808,7 +2815,7 @@ return { draw, WD, HD };
     return d;
   }
   function hostTick(now) {
-    if (now - NET.sendAt >= (screen === 'race' ? 66 : 400)) { NET.sendAt = now; const s = encodeSnap(); NET.bytes = JSON.stringify(s).length; NET.tr.send('st', s); }
+    if (now - NET.sendAt >= (screen === 'race' ? 50 : 400)) { NET.sendAt = now; const s = encodeSnap(); NET.bytes = JSON.stringify(s).length; NET.tr.send('st', s); }
     if (!peerHere() && NET.peerAt) {
       if (screen === 'race') { showMenu('pause'); mpStatus('Your partner has dropped out. The race is paused until they are back.', 'red'); }
       else if (NET.stKind === 'green') mpStatus('Partner has gone. Waiting for them to join again with code ' + NET.code.toUpperCase() + '…', 'amber');
@@ -2826,6 +2833,7 @@ return { draw, WD, HD };
     else if ((d.sh | 0) > NET.shoutSeen) { NET.shoutSeen = d.sh | 0; NET.shoutAt = performance.now(); NET.shoutWho = nameOf(d.hr); }
     if (d.scr === 'lobby' || !d.r) { if (NET.lastScr !== 'lobby' && screen !== 'menu') showMenu('menu'); NET.lastScr = 'lobby'; return; }
     if (d.g !== NET.guestGame || !R || !R.mirror) {
+      if (!d.o) return;                         // a new race: wait for the snapshot that carries its settings
       NET.guestGame = d.g;
       R = SIM.createRace(Object.assign({}, d.o, { _sub: true, autopilot: false }));
       if (R.rival) { const g = R.rival; R.rival = R.player; R.player = g; }   // head to head: this screen's team is the rival team
@@ -2898,7 +2906,7 @@ return { draw, WD, HD };
     if (screen !== 'race') return;
     if (!mpOn()) { callToggle = true; return; }
     if (NET.h2h) { if (NET.mode === 'host') callToggle = true; else { NET.out.ca++; guestSend(true); } return; }   // head to head: your own change, as in one-player
-    if (iRace()) { if (NET.mode === 'host') NET.shoutOut++; else { NET.out.sh++; guestSend(true); } }   // racing: shout for a change
+    if (iRace()) { NET.shoutSentAt = performance.now(); if (NET.mode === 'host') NET.shoutOut++; else { NET.out.sh++; guestSend(true); } }   // racing: shout for a change
     else if (NET.mode === 'host') callToggle = true; else { NET.out.ca++; guestSend(true); }              // resting: drop in on the next pass
   }
   function netPause(want) {
@@ -2913,7 +2921,8 @@ return { draw, WD, HD };
     c.font = '700 12px ui-monospace, monospace'; const w = c.measureText(txt).width + 20;
     c.fillStyle = racing ? 'rgba(34,197,94,.85)' : 'rgba(245,158,11,.9)'; c.beginPath(); c.roundRect(470 - w / 2, 58, w, 22, 6); c.fill();
     c.fillStyle = '#111'; c.textAlign = 'center'; c.fillText(txt, 470, 73);
-    if (performance.now() - NET.shoutAt < 2500 && screen === 'race') { c.font = '700 16px ui-monospace, monospace'; const t2 = NET.shoutWho + ' wants a change' + (racing ? '' : ' — press R'), w2 = c.measureText(t2).width + 28; c.fillStyle = '#f59e0b'; c.beginPath(); c.roundRect(470 - w2 / 2, 120, w2, 32, 8); c.fill(); c.fillStyle = '#111'; c.fillText(t2, 470, 141); }
+    if (performance.now() - (NET.shoutSentAt || -1e9) < 2500 && screen === 'race') { c.font = '700 16px ui-monospace, monospace'; const t3 = 'Change shouted — ' + nameOf(otherType()) + ' has been told', w3 = c.measureText(t3).width + 28; c.fillStyle = '#4ade80'; c.beginPath(); c.roundRect(470 - w3 / 2, 120, w3, 32, 8); c.fill(); c.fillStyle = '#111'; c.fillText(t3, 470, 141); }
+    else if (performance.now() - NET.shoutAt < 2500 && screen === 'race') { c.font = '700 16px ui-monospace, monospace'; const t2 = NET.shoutWho + ' wants a change' + (racing ? '' : ' — press R'), w2 = c.measureText(t2).width + 28; c.fillStyle = '#f59e0b'; c.beginPath(); c.roundRect(470 - w2 / 2, 120, w2, 32, 8); c.fill(); c.fillStyle = '#111'; c.fillText(t2, 470, 141); }
   }
   setMpControls();
 
