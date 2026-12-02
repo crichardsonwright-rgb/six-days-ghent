@@ -151,8 +151,9 @@
   #mTacMap { display:none; }
   body.mob.tactic #mTacMap { display:block; position:absolute; left:calc(8px + env(safe-area-inset-left)); bottom:8px; width:46vw; height:auto; aspect-ratio:900 / 520; background:rgba(8,10,16,.3); border-radius:10px; pointer-events:none; opacity:.8; }
   body.mob.tactic #mob .tr { z-index:6; }
-  body.mob.tactic #mob .tl, body.mob.tactic #mob .bl, body.mob.tactic #mob .bc, body.mob.tactic #mob .br, body.mob.tactic #mHint, body.mob.tactic #mSlingBar, body.mob.tactic #mLine, body.mob.tactic .grid .radarbox, body.mob.tactic #mRidB { display:none !important; }
+  body.mob.tactic #mob .tl, body.mob.tactic #mob .bl, body.mob.tactic #mob .bc, body.mob.tactic #mob .br, body.mob.tactic #mHint, body.mob.tactic #mLine, body.mob.tactic .grid .radarbox, body.mob.tactic #mRidB { display:none !important; }
   body.mob.tactic #mob .tc { left:33vw; }
+  body.mob.tactic #mSlingBar { left:33vw; bottom:auto; top:calc(64px * var(--k)); transform:translateX(-50%) scale(calc(var(--k) * .8)); transform-origin:50% 0; }
   body.mob.tactic #mTac { display:flex; flex-direction:column; gap:calc(6px * var(--k)); position:absolute; right:0; top:0; bottom:0; width:34vw; padding:calc(8px * var(--k)) calc(10px + env(safe-area-inset-right)) calc(8px * var(--k)) calc(10px * var(--k)); background:rgba(8,10,16,.58); pointer-events:auto; font-size:calc(10px * var(--k)); text-shadow:0 1px 2px #000; }
   #mTacTop { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; } #mTacTop > div { min-width:0; }
   #mTacLine .a { color:#c8ced8; } #mTacLine .m { font-weight:700; } #mTacYou { color:#fbbf24; font-weight:700; }
@@ -778,7 +779,18 @@ const SIM = (() => {
       }
     } else if (rl.state === 'qte') {
       const q = team.qte; if (!q) { rl.state = 'idle'; return; } q.t += dt;
-      if (input && input.slingPress) {
+      if (R.jointSling && team === R.player) {
+        // co-op: both riders time the sling. Both perfect = perfect; any fumble = fumble; otherwise good
+        const grade = tp => { const e = Math.abs(tp - q.ideal); return e <= q.perfectHalf ? 'perfect' : e <= q.goodHalf ? 'good' : 'fumble'; };
+        const done = quality => { team.qte = null; team.lastQte = { quality, err: ((q.t1 != null ? q.t1 : q.ideal) + (q.t2 != null ? q.t2 : q.ideal)) / 2 - q.ideal, time: R.time, a: q.p1 || 'no press', b: q.p2 || 'no press' }; R.qte = null; R.lastQte = team.lastQte; resolveSling(R, team, quality); };
+        if (input && input.slingPress && !q.p1) { q.t1 = input.slingT != null ? input.slingT : q.t; q.p1 = grade(q.t1); }       // the rider racing
+        if (input && input.slingPress2 && !q.p2) { q.t2 = input.slingT2 != null ? input.slingT2 : q.t; q.p2 = grade(q.t2); }   // the rider coming in
+        if (q.p1 && q.p2) done(q.p1 === 'fumble' || q.p2 === 'fumble' ? 'fumble' : q.p1 === 'perfect' && q.p2 === 'perfect' ? 'perfect' : 'good');
+        else if (q.t >= q.dur + (R.qteGrace || 0)) {
+          if (q.p1 || q.p2) done('fumble');                    // one of you never pressed
+          else { team.qte = null; rl.state = 'idle'; team.slings.missed++; team.lastQte = { quality: 'missed', err: 0, time: R.time }; R.qte = null; R.lastQte = team.lastQte; log(R, 'Missed change — ' + p.name + ' goes round again', 'warn'); }
+        }
+      } else if (input && input.slingPress) {
         // a press from the other device carries the time its player saw on their own screen
         const tp = input.slingT != null ? input.slingT : q.t, err = Math.abs(tp - q.ideal);
         const quality = err <= q.perfectHalf ? 'perfect' : err <= q.goodHalf ? 'good' : 'fumble';
@@ -2218,7 +2230,7 @@ return { draw, WD, HD };
     } else { SIX = null; curEv = { event: mode }; eo = { event: mode, minutes: mode === 'madison' ? +$('oLaps').value : 0, night: +$('oNight').value }; }
     sixDone = null; lastRes = null;
     R = SIM.createRace(Object.assign({ crashes: $('oCrash').checked, startRider: $('oStart').value, seed: seedN }, RULES, eo, NET.mode === 'host' && NET.h2h ? { rival: 5, rivalStart: 'R' } : {}));
-    if (NET.mode === 'host') { NET.gameId++; R.qteGrace = 0.35; speed = 1; NET.pendSling = null; NET.pendCall = false; NET.res = ''; }
+    if (NET.mode === 'host') { NET.gameId++; R.qteGrace = 0.35; R.jointSling = !NET.h2h; speed = 1; NET.pendSling = null; NET.pendCall = false; NET.res = ''; }
     $('tCrash').textContent = R.opts.crashes ? 'on' : 'off';
     $('log').innerHTML = ''; logN = 0; $('qtemsg').textContent = '';
     resume();
@@ -2392,7 +2404,7 @@ return { draw, WD, HD };
     c.textAlign = 'center';
     if (q) {
       c.fillStyle = 'rgba(8,10,16,.72)'; c.beginPath(); c.roundRect(X0 - 18, Y - 46, Wd + 36, 96, 10); c.fill();
-      c.fillStyle = '#e6e9ee'; c.font = '700 17px ui-monospace, monospace'; c.fillText('HAND SLING — press X in the green', 450, Y - 20);
+      c.fillStyle = '#e6e9ee'; c.font = '700 17px ui-monospace, monospace'; c.fillText(coop() ? 'HAND SLING — BOTH press X in the green' : 'HAND SLING — press X in the green', 450, Y - 20);
       c.fillStyle = '#0a0d11'; c.fillRect(X0, Y, Wd, 26);
       const f = v => X0 + Wd * v / q.dur;
       c.fillStyle = '#15803d'; c.fillRect(f(q.ideal - q.goodHalf), Y, f(q.ideal + q.goodHalf) - f(q.ideal - q.goodHalf), 26);
@@ -2493,7 +2505,7 @@ return { draw, WD, HD };
     tap('mChange', () => netCall());
     tap('mPauseB', () => netPause('pause'));
     tap('mViewB', () => { if (restingNow()) tacPref = !tacPref; else setView(view === 'cockpit' ? 'top' : 'cockpit'); });
-    tap('mDrop', () => netCall());
+    tap('mDrop', () => { if (R && R.qte) netSling(); else netCall(); });
     const toggleList = () => { const l = $('mList'); l.hidden = !l.hidden; if (!l.hidden) fillList(); };
     tap('mRidB', toggleList); tap('mAllB', toggleList); tap('mListX', toggleList);
   }
@@ -2565,7 +2577,6 @@ return { draw, WD, HD };
     $('mSlingB').hidden = !!R.solo; $('mChange').hidden = !!R.solo || !!R.tt;
     {
       const co = coop() && !R.opts.autopilot, racing = iRace(), lab = co ? (racing ? 'SHOUT' : 'DROP IN') : 'CHANGE';
-      if (co && !racing) $('mSlingB').hidden = true;                   // the racing rider gives the sling
       if ($('mChange').dataset.l !== lab) { $('mChange').dataset.l = lab; $('mChange').textContent = lab; }
       $('mPad').classList.toggle('dim', !racing); $('mSprint').classList.toggle('dim', !racing);
       if (mpOn() && now - (NET.shoutSentAt || -1e9) < 2500 && screen === 'race') {   // you shouted: say so
@@ -2573,7 +2584,8 @@ return { draw, WD, HD };
       } else if (mpOn() && now - NET.shoutAt < 2500 && screen === 'race') {   // your partner wants a change
         $('mToastT').textContent = NET.shoutWho + ' wants a change' + (racing ? '' : ' — tap DROP IN'); $('mToastT').style.color = '#111'; $('mToastI').style.background = '#111'; $('mToast').style.background = '#f59e0b'; $('mToast').style.opacity = 1;
       } else $('mToast').style.background = '';
-      if (co && !racing && q && screen === 'race') { sh.textContent = 'Your partner is giving the sling…'; sh.style.color = '#c8ced8'; }
+      if (co && q && screen === 'race') { const mine = racing ? q.p1 : q.p2; sh.textContent = mine ? 'You: ' + mine.toUpperCase() + ' — waiting for your partner' : 'HAND SLING — BOTH tap SLING in the green'; if (mine) sh.style.color = mine === 'fumble' ? '#f59e0b' : '#4ade80'; }
+      else if (co && !q && mFlash && mFlash.time === (R.lastQte && R.lastQte.time) && R.lastQte.a && !sb.hidden && sq.hidden && R.time - mFlash.time < 1.6) sh.textContent = mFlash.q.toUpperCase() + ' SLING · ' + R.lastQte.a + ' + ' + R.lastQte.b;
       else if (co && !racing && !q && rl.called && me && sq.hidden && !sb.hidden && SIM.partnerOf(me).role === 'rest') sh.textContent = rl.state === 'approach' ? 'DROPPING IN — your partner is right behind you' : 'CHANGE CALLED · you drop in on the next pass';
     }
     $('mHint').hidden = !sb.hidden || R.time > 25 || screen !== 'race' || view !== 'cockpit';
@@ -2640,7 +2652,7 @@ return { draw, WD, HD };
       $('mTacP').innerHTML = '<div class="w"><b>You · ' + mr.name + ' (resting)</b><span>' + (mr.v * 3.6).toFixed(1) + ' km/h</span></div>' + g('RED BAR ↓', mr.effort, '#ef4444') + g('TANK ↑', mr.reserve / 100, '#22c55e') + '<div></div>'
         + '<div class="w" style="color:#aab2bf"><span>Partner ' + me.name + ' racing · ' + (me.v * 3.6).toFixed(1) + ' km/h' + (me.blown ? ' · <b style="color:#f87171">BLOWN</b>' : '') + '</span><span>red ' + Math.round(me.effort * 100) + '% · tank ' + Math.round(me.reserve) + '%</span></div>';
     }
-    const called = R.player.relay.called; $('mDrop').classList.toggle('on', called); $('mDrop').textContent = called ? (R.player.relay.state === 'approach' ? 'DROPPING IN…' : 'CHANGE CALLED · tap to cancel') : 'DROP IN';
+    const called = R.player.relay.called; $('mDrop').classList.toggle('on', called); if (R.qte) { $('mDrop').classList.add('on'); $('mDrop').textContent = R.qte.p2 ? 'YOU: ' + R.qte.p2.toUpperCase() : 'SLING — tap in the green'; } else $('mDrop').textContent = called ? (R.player.relay.state === 'approach' ? 'DROPPING IN…' : 'CHANGE CALLED · tap to cancel') : 'DROP IN';
   }
 
   /* ---------- two players: one rider each, on two phones (or laptops) ----------
@@ -2780,8 +2792,9 @@ return { draw, WD, HD };
     if (first) {
       if (NET.mode !== 'host') { input.slingPress = slingPress; input.callToggle = callToggle; }
       else {
-        if (iRace()) { if (slingPress) input.slingPress = true; if (NET.pendCall) input.callToggle = true; }
-        else { if (NET.pendSling !== null) { input.slingPress = true; if (NET.pendSling >= 0) input.slingT = NET.pendSling; } if (callToggle) input.callToggle = true; }
+        const rs = NET.pendSling;   // racer's press goes in slot 1, the incoming rider's in slot 2
+        if (iRace()) { if (slingPress) input.slingPress = true; if (NET.pendCall) input.callToggle = true; if (rs !== null) { input.slingPress2 = true; if (rs >= 0) input.slingT2 = rs; } }
+        else { if (rs !== null) { input.slingPress = true; if (rs >= 0) input.slingT = rs; } if (callToggle) input.callToggle = true; if (slingPress) input.slingPress2 = true; }
         NET.pendSling = null; NET.pendCall = false;
       }
     }
@@ -2804,7 +2817,7 @@ return { draw, WD, HD };
     const S = {}; for (const k of RS) S[k] = R[k] === undefined ? null : R[k];
     S.sprint = R.sprint ? { lap: R.sprint.lap, final: R.sprint.final, t: R.sprint.t, order: [] } : null;
     const q = vt === R.player ? R.qte : vt.qte;
-    S.qte = q ? { t: q.t, dur: q.dur, ideal: q.ideal, goodHalf: q.goodHalf, perfectHalf: q.perfectHalf } : null;
+    S.qte = q ? { t: q.t, dur: q.dur, ideal: q.ideal, goodHalf: q.goodHalf, perfectHalf: q.perfectHalf, p1: q.p1 || null, p2: q.p2 || null } : null;
     S.lastQte = (vt === R.player ? R.lastQte : vt.lastQte) || null; S.tt = R.tt || null; S.ttTimes = R.ttTimes || null; S.elim = R.elim || null;
     S.counter = R.counter ? { at: R.counter.at, until: R.counter.until, kind: R.counter.kind } : null;
     S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;
@@ -2898,7 +2911,7 @@ return { draw, WD, HD };
 
   // ---------- what a press means when two people share the team ----------
   function netSling() {
-    if (screen !== 'race' || !iRace()) return;           // the racing rider gives the sling
+    if (screen !== 'race' || (!iRace() && !coop())) return;   // co-op: both riders time the sling
     if (NET.mode === 'guest') { if (R && R.qte) { NET.out.sl++; NET.out.slT = r3(R.qte.t); guestSend(true); } }
     else slingPress = true;
   }
