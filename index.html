@@ -185,6 +185,8 @@
   #mTacP { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 8px; border-top:1px solid #2a3240; padding-top:5px; } #mTacP .w { grid-column:1 / -1; display:flex; justify-content:space-between; }
   #mDrop { min-height:calc(56px * var(--k)); border-radius:12px; border:3px solid #4ade80; background:rgba(34,197,94,.3); font-weight:700 !important; font-size:calc(15px * var(--k)) !important; }
   #mDrop.on { background:rgba(34,197,94,.75); }
+  #mGauge .ds.ssr { animation:ssr .45s ease-in-out infinite alternate; }
+  @keyframes ssr { from { box-shadow:0 0 0 rgba(96,165,250,0); filter:brightness(1); } to { box-shadow:0 0 20px rgba(96,165,250,.95); filter:brightness(1.4); } }
 </style>
 </head>
 <body>
@@ -580,6 +582,7 @@ const SIM = (() => {
     if (EV.tt) { R.timed = false; R.tt = { laps: EV.tt, phase: 'runup', time: null, t0: null, n: 0, team: o.only || 0 }; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; }
     if (EV.elim) { R.timed = false; R.elim = { every: opts.elimEvery || EV.elim, nextLap: opts.elimEvery || EV.elim, order: [], final: false, result: null }; sprintLaps.length = 0; sprintLaps.push(R.elim.nextLap); R.laps = o.laps = 9999; }
     if (EV.practice) { R.timed = false; R.practice = true; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; R.relayPar = Object.assign({}, RELAY_DEF, o.relayPar || {}); }
+    if (o.manual && !EV.solo && !R.relayPar) R.relayPar = Object.assign({}, RELAY_DEF, o.relayPar || {});   // a co-op race: the resting rider is ridden by the second player
     R.sprintLaps = sprintLaps; R.nextSprintLap = sprintLaps[0]; R.toSprint = sprintLaps[0] * LAP;
 
     const playerIdx = Math.min(6, o.teams - 1);
@@ -794,7 +797,7 @@ const SIM = (() => {
     else fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);
     fresh.throttle = out.throttle; fresh.sprint = false; fresh.charge = 0; fresh.slingT = 0; fresh.wheel = null; fresh.targetH = team.ai.tgtH;
     out.role = 'rest'; out.v *= man ? man.outKeep : 0.85; out.manV = undefined; out.targetH = LANE.relay; out.targetV = REST_V; out.sprint = false;
-    team.active = fresh; team.lastDist = fresh.dist;
+    team.active = fresh; team.lastDist = man ? Math.min(team.lastDist, fresh.dist) : fresh.dist;   // the fresh rider may already be over the line the outgoing rider had not reached: still count the crossing
     team.relay.called = false; team.relay.state = 'idle';
     team.slings[quality]++;
     team.ai.changeAt = R.time + 20 + R.rng() * 14;
@@ -2285,6 +2288,20 @@ function drawOwnBike(me, F, o, rock, eff) {
   }
 }
 
+// the pass point: a box in the air on the racing line behind the resting rider
+function drawZone(z) {
+  const rgb = z.col.join(','), n = 4, lo = 0.75, hi = 1.75, fill = 'rgba(' + rgb + ',.13)', edge = 'rgba(' + rgb + ',.9)';
+  const at = (i, h, lift) => pos3(z.s0 + (z.s1 - z.s0) * i / n, h, lift);
+  for (let i = 0; i < n; i++) {
+    poly3([at(i, z.h0, 0.03), at(i + 1, z.h0, 0.03), at(i + 1, z.h1, 0.03), at(i, z.h1, 0.03)], 'rgba(' + rgb + ',.22)');
+    poly3([at(i, z.h0, lo), at(i + 1, z.h0, lo), at(i + 1, z.h0, hi), at(i, z.h0, hi)], fill);
+    poly3([at(i, z.h1, lo), at(i + 1, z.h1, lo), at(i + 1, z.h1, hi), at(i, z.h1, hi)], fill);
+    poly3([at(i, z.h0, hi), at(i + 1, z.h0, hi), at(i + 1, z.h1, hi), at(i, z.h1, hi)], fill);
+    for (const h of [z.h0, z.h1]) for (const l of [lo, hi]) line3(at(i, h, l), at(i + 1, h, l), 0.035, edge);
+  }
+  for (const i of [0, n]) { poly3([at(i, z.h0, lo), at(i, z.h1, lo), at(i, z.h1, hi), at(i, z.h0, hi)], fill); line3(at(i, z.h0, lo), at(i, z.h1, lo), 0.035, edge); line3(at(i, z.h1, lo), at(i, z.h1, hi), 0.035, edge); line3(at(i, z.h1, hi), at(i, z.h0, hi), 0.035, edge); line3(at(i, z.h0, hi), at(i, z.h0, lo), 0.035, edge); }
+}
+
 // ---------- cockpit + HUD ----------
 let eyeS = null, lookS = null, upS = null, effS = 0, yawS = 0, pitchS = 0, lastT = -1e9, lastMe = null;
 const EYE_F = -1.0, EYE_U = 1.95;
@@ -2310,6 +2327,7 @@ function draw(ctx, R, yawT, pitchT, who) {
   const f1 = norm(add(mul(fy, Math.cos(ang)), mul(upL, Math.sin(ang))));
   setCam(eyeW, add(eyeW, f1), upL);
   drawScene(R, me);
+  if (R._zone) drawZone(R._zone);
   drawOwnBike(me, F, sub(eyeS, add(mul(F.f, EYE_F), mul(F.u, EYE_U))), -(0.004 + 0.018 * effS) * sw, effS);
   // riders on the attack carry a flag you can pick out from across the track
   for (const tm of R.teams) {
@@ -2415,7 +2433,7 @@ return { draw, WD, HD };
       curEv = SIM.sixCurrent(SIX); eo = SIM.sixOpts(SIX);
     } else { SIX = null; curEv = { event: mode }; eo = mode === 'practice' ? { event: mode, crashes: false, relayPar: PRAC.par } : { event: mode, minutes: mode === 'madison' ? +$('oLaps').value : 0, night: +$('oNight').value }; }
     sixDone = null; lastRes = null;
-    R = SIM.createRace(Object.assign({ crashes: $('oCrash').checked, startRider: $('oStart').value, seed: seedN }, RULES, eo, NET.mode === 'host' && NET.h2h ? { rival: 5, rivalStart: 'R' } : {}));
+    R = SIM.createRace(Object.assign({ crashes: $('oCrash').checked, startRider: $('oStart').value, seed: seedN }, RULES, eo, NET.mode === 'host' && NET.h2h ? { rival: 5, rivalStart: 'R' } : {}, NET.mode === 'host' && !NET.h2h && mode !== 'practice' ? { manual: true } : {}));
     if (R.practice) { R.jointSling = NET.mode === 'host' ? !NET.h2h : pracRole() === 'both'; if (!mpOn()) setView(pracRole() === 'both' ? 'top' : 'cockpit'); }
     if (NET.mode === 'host') { NET.gameId++; R.qteGrace = 0.35; if (!R.practice) R.jointSling = !NET.h2h; speed = 1; NET.pendSling = null; NET.pendCall = false; NET.res = ''; }
     $('tCrash').textContent = R.opts.crashes ? 'on' : 'off';
@@ -2628,8 +2646,8 @@ return { draw, WD, HD };
       if (me && screen !== 'menu' && R.elim && !R.elim.final) { const ord = SIM.roadOrder(R), p = ord.indexOf(R.player) + 1, last = p === ord.length; c.font = '700 15px ui-monospace, monospace'; c.fillStyle = last ? (blink ? '#ef4444' : '#fca5a5') : p >= ord.length - 1 ? '#f59e0b' : '#22c55e'; c.fillText(last ? 'YOU ARE LAST — MOVE UP' : 'you are ' + p + ' of ' + ord.length, 135, 92); }
       else if (me && screen !== 'menu') {
         const inD = me.draftRed >= 0.08, sl = me.slingT > 0;
-        c.font = '700 15px ui-monospace, monospace'; c.fillStyle = sl ? '#60a5fa' : inD ? '#22c55e' : '#f59e0b';
-        c.fillText(sl ? '» SLINGSHOT »' : inD ? '◀ IN THE DRAFT  −' + Math.round(me.draftRed * 100) + '%' : me.leading ? '≋ LEADING THE GROUP ≋' : '≋ IN THE WIND ≋', 135, 92);
+        c.font = '700 15px ui-monospace, monospace'; c.fillStyle = sl || cueReady(me) ? '#60a5fa' : inD ? '#22c55e' : '#f59e0b';
+        c.fillText(sl ? '» SLINGSHOT »' : cueReady(me) ? '» SLINGSHOT READY — PULL OUT »' : inD ? '◀ IN THE DRAFT  −' + Math.round(me.draftRed * 100) + '%' : me.leading ? '≋ LEADING THE GROUP ≋' : '≋ IN THE WIND ≋', 135, 92);
       }
     }
     // where the head is pointing
@@ -2645,7 +2663,7 @@ return { draw, WD, HD };
   const touch = { steer: 0, thr: 0, sprint: false };
   let tacPref = true;
   const restingNow = () => !!R && !R.opts.autopilot && typeof NET !== 'undefined' && coop() && !iRace() && screen === 'race';
-  const tacOn = () => tacPref && restingNow() && !R.practice;   // in practice the resting rider is riding, not watching
+  const tacOn = () => tacPref && restingNow() && !R.relayPar;   // a resting rider who is being ridden is riding, not watching
   const tacCtx = document.getElementById('mTacMap').getContext('2d');
   let MOB = false, mobPref = 'auto', mobTick = 0, mFlash = null, mBuzz = null;
   try { mobPref = localStorage.getItem('sixdays-phone') || 'auto'; } catch (e) {}
@@ -2692,7 +2710,7 @@ return { draw, WD, HD };
     tap('mSlingB', () => { netSling(); const b = $('mSlingB'); b.style.filter = 'brightness(1.8)'; setTimeout(() => { b.style.filter = ''; }, 140); });
     tap('mChange', () => netCall());
     tap('mPauseB', () => netPause('pause'));
-    tap('mViewB', () => { if (restingNow()) tacPref = !tacPref; else setView(view === 'cockpit' ? 'top' : 'cockpit'); });
+    tap('mViewB', () => { if (restingNow() && !R.relayPar) tacPref = !tacPref; else setView(view === 'cockpit' ? 'top' : 'cockpit'); });
     tap('mDrop', () => { if (R && R.qte) netSling(); else netCall(); });
     const toggleList = () => { const l = $('mList'); l.hidden = !l.hidden; if (!l.hidden) fillList(); };
     tap('mRidB', toggleList); tap('mAllB', toggleList); tap('mListX', toggleList);
@@ -2737,8 +2755,8 @@ return { draw, WD, HD };
     const gr = viewRider() || me;                 // the gauges follow the rider on this screen: your own legs while you rest
     if (gr) {
       { const el = $('mDraft'), a = gr.role === 'active', sl = gr.slingT > 0, inD = gr.draftRed >= 0.08;
-        const t = !a ? 'RESTING · recovering' : R.time < 0 ? 'ROLLING START' : sl ? '» SLINGSHOT »' : inD ? '◀ IN THE DRAFT · saving ' + Math.round(gr.draftRed * 100) + '%' : gr.leading ? '≋ LEADING THE GROUP · in the wind ≋' : '≋ IN THE WIND ≋';
-        if (el.textContent !== t) el.textContent = t; el.style.background = !a || R.time < 0 ? '#3a4352' : sl ? '#2563eb' : inD ? '#15803d' : '#b45309'; }
+        const t = !a ? restCue() : R.time < 0 ? 'ROLLING START' : sl ? '» SLINGSHOT »' : cueReady(gr) ? '» SLINGSHOT READY · pull out to pass »' : inD ? '◀ IN THE DRAFT · saving ' + Math.round(gr.draftRed * 100) + '%' : gr.leading ? '≋ LEADING THE GROUP · in the wind ≋' : '≋ IN THE WIND ≋';
+        if (el.textContent !== t) el.textContent = t; el.classList.toggle('ssr', cueReady(gr)); el.style.background = !a || R.time < 0 ? '#3a4352' : sl || cueReady(gr) ? '#2563eb' : inD ? '#15803d' : '#b45309'; }
       $('mSpd').textContent = (gr.v * 3.6).toFixed(1);
       const spr = gr.sprint && !gr.blown, resting = gr.role === 'rest';
       bar('mEff', resting ? 0 : spr ? 1 : gr.throttle / 1.3, spr ? '#ef4444' : gr.throttle > 1.005 ? '#f59e0b' : '#3b82f6'); $('mEffT').textContent = resting ? 'resting' : spr ? 'SPRINT' : Math.round(gr.throttle * 100) + '%';
@@ -2773,13 +2791,13 @@ return { draw, WD, HD };
       if (mpOn() && now - (NET.shoutSentAt || -1e9) < 2500 && screen === 'race') {   // you shouted: say so
         $('mToastT').textContent = 'Change shouted — ' + nameOf(otherType()) + ' has been told'; $('mToastT').style.color = '#111'; $('mToastI').style.background = '#111'; $('mToast').style.background = '#4ade80'; $('mToast').style.opacity = 1;
       } else if (mpOn() && now - NET.shoutAt < 2500 && screen === 'race') {   // your partner wants a change
-        $('mToastT').textContent = NET.shoutWho + ' wants a change' + (racing ? '' : ' — tap DROP IN'); $('mToastT').style.color = '#111'; $('mToastI').style.background = '#111'; $('mToast').style.background = '#f59e0b'; $('mToast').style.opacity = 1;
+        $('mToastT').textContent = NET.shoutWho + ' wants a change' + (racing ? '' : R.relayPar ? ' — ride down to them' : ' — tap DROP IN'); $('mToastT').style.color = '#111'; $('mToastI').style.background = '#111'; $('mToast').style.background = '#f59e0b'; $('mToast').style.opacity = 1;
       } else $('mToast').style.background = '';
       if (co && q && screen === 'race') { const mine = racing ? q.p1 : q.p2; sh.textContent = mine ? 'You: ' + mine.toUpperCase() + ' — waiting for your partner' : 'HAND SLING — BOTH tap SLING in the green'; if (mine) sh.style.color = mine === 'fumble' ? '#f59e0b' : '#4ade80'; }
       else if (co && !q && mFlash && mFlash.time === (R.lastQte && R.lastQte.time) && R.lastQte.a && !sb.hidden && sq.hidden && R.time - mFlash.time < 1.6) sh.textContent = mFlash.q.toUpperCase() + ' SLING · ' + R.lastQte.a + ' + ' + R.lastQte.b;
       else if (co && !racing && !q && rl.called && me && sq.hidden && !sb.hidden && SIM.partnerOf(me).role === 'rest') sh.textContent = rl.state === 'approach' ? 'DROPPING IN — your partner is right behind you' : 'CHANGE CALLED · you drop in on the next pass';
     }
-    if (R.practice) pracMob();
+    if (R.relayPar) pracMob();
     $('mHint').hidden = !sb.hidden || R.time > 25 || screen !== 'race' || view !== 'cockpit';
     if (++mobTick % 4) return;               // the words at about 15 a second
     // top left: the next sprint (or the time-trial clock)
@@ -3006,6 +3024,14 @@ return { draw, WD, HD };
     return input;
   }
   const kmh = v => (v * 3.6).toFixed(0);
+  // the strip on the resting rider's gauges: what to do to make the change
+  function restCue() {
+    if (!R.relayPar || R.solo) return 'RESTING · recovering';
+    const rl = R.player.relay, P = R.relayPar, lat = rl.lat || 0;
+    if (R.qte) return 'LOCKED IN · time the sling';
+    if ((rl.cd || 0) > 0) return 'RESTING · recovering';
+    return rl.inLine ? 'LINED UP ✓ sling starts as your partner arrives' : lat > P.boxWid ? 'RESTING · come down ' + (lat - P.boxWid).toFixed(1) + ' m to change' : 'TOO CLOSE · move up the track a little';
+  }
   function pracRender() {
     const on = !!R && !!R.practice && !R.opts.autopilot && screen === 'race';
     document.body.classList.toggle('prac', on);
@@ -3046,8 +3072,8 @@ return { draw, WD, HD };
   function pracMob() {
     const vr = viewRider(), rest = !!vr && vr.role === 'rest';
     $('mPad').classList.remove('dim'); $('mSprint').classList.toggle('dim', rest); $('mSlingB').hidden = false;
-    const call = !mpOn() && pracRole() === 'racer';
-    $('mChange').hidden = !call; if (call && $('mChange').dataset.l !== 'CALL') { $('mChange').dataset.l = 'CALL'; $('mChange').textContent = 'CALL'; }
+    const call = !mpOn() && pracRole() === 'racer', shout = mpOn() && !R.practice && !rest;   // in a race the racing rider can still shout for a change
+    $('mChange').hidden = !(call || shout); if (call && $('mChange').dataset.l !== 'CALL') { $('mChange').dataset.l = 'CALL'; $('mChange').textContent = 'CALL'; }
   }
   // the tuning panel
   {
@@ -3084,6 +3110,79 @@ return { draw, WD, HD };
     $('tuneCopy').addEventListener('click', () => { const t = changed(); $('tuneOut').textContent = t; try { navigator.clipboard.writeText(t).catch(() => {}); } catch (e) {} });
     $('pFill').addEventListener('click', () => { if (R && R.practice && NET.mode !== 'guest') for (const r of R.player.riders) { r.effort = 0; r.blown = false; r.reserve = r.maxReserve; } });
   }
+  // ---------- cues: the pass point, the slingshot glow, and combo call-outs (display only) ----------
+  const CUE = { race: null, items: [], lastT: -1e9, seenT: 0, prev: {}, broken: false };
+  const CUE_COL = { off: [251, 191, 36], on: [74, 222, 128], lock: [96, 165, 250] };
+  // where the hand sling starts: a box behind the resting rider that the racing rider rides into
+  function cueZone() {
+    if (!R || R.opts.autopilot || screen !== 'race' || R.solo || R.time < 0) return null;
+    const t = R.player, a = t.active, p = a ? SIM.partnerOf(a) : null, rl = t.relay, q = R.qte;
+    if (!a || !p || p.role !== 'rest') return null;
+    if (R.relayPar) { const P = R.relayPar; return { s0: p.s - P.passDist, s1: p.s + 1, h0: p.h - P.boxWid / W, h1: p.h - P.boxMin / W, col: CUE_COL[q ? 'lock' : rl.inLine ? 'on' : 'off'] }; }
+    if (!rl.called && !q) return null;
+    const len = Math.max(1.5, a.v * SIM.pathFactor(a.s, a.h) - p.v * SIM.pathFactor(p.s, p.h));
+    return { s0: p.s - Math.min(len, 9), s1: p.s, h0: Math.max(0.02, a.h - 0.06), h1: Math.min(0.98, a.h + 0.06), col: CUE_COL[q ? 'lock' : rl.state === 'approach' ? 'on' : 'off'] };
+  }
+  const cueReady = r => !!r && !!R && !R.opts.autopilot && R.time >= 0 && r.role === 'active' && !(r.slingT > 0) && r.charge > 0.3;
+  // watch the team for slipstreams, slings and dives; events close together join into one line
+  function cueTrack() {
+    if (!R || R.opts.autopilot) { CUE.items = []; CUE.race = null; return; }
+    const t = R.player, a = t.active, now = R.time, lq = R.lastQte;
+    if (CUE.race !== R || now < CUE.seenT - 0.5) { CUE.race = R; CUE.items = []; CUE.lastT = -1e9; CUE.broken = false; CUE.prev = { q: lq ? lq.time : null }; }
+    CUE.seenT = now;
+    const pv = CUE.prev;
+    if (CUE.items.length && now - CUE.lastT > 6) { CUE.items = []; CUE.broken = false; }
+    const add = (k, v, col, id) => { if (CUE.broken) { CUE.items = []; CUE.broken = false; } const it = { k, v, col, id, at: performance.now(), live: !!id }; CUE.items.push(it); if (CUE.items.length > 5) CUE.items.shift(); CUE.lastT = now; return it; };
+    if (a && pv.id === a.id && a.slingT > (pv.slingT || 0) + 1) add('SLIPSTREAM', 1.2 * Math.max(pv.charge || 0, a.charge || 0) * 3.6, '#60a5fa');
+    if (lq && lq.time !== pv.q) {
+      pv.q = lq.time;
+      if (lq.quality === 'missed') { CUE.items = []; }
+      else {
+        const prac = lq.vOut !== undefined && lq.vRest !== undefined;
+        const v = prac ? (lq.vOut - lq.vRest) * 3.6 : lq.quality === 'perfect' ? 1.2 * 3.6 : lq.quality === 'good' ? null : -3.5 * 3.6;
+        if (lq.quality === 'fumble') { CUE.items = []; add('FUMBLED SLING', v, '#f87171'); CUE.broken = true; }
+        else add(lq.quality.toUpperCase() + ' SLING', v, lq.quality === 'perfect' ? '#4ade80' : '#a3e635');
+      }
+    }
+    const divers = a ? [a] : []; if (a && R.relayPar) { const p = SIM.partnerOf(a); if (p && p.role === 'rest') divers.push(p); }
+    for (const it of CUE.items) if (it.live && !divers.some(r => 'd' + r.id === it.id && r.diveT > 0)) it.live = false;
+    for (const r of divers) {
+      const kmh = r.diveT > 0 ? r.diveBoost * 3.6 : 0; if (kmh < 2) continue;
+      const it = CUE.items.find(x => x.live && x.id === 'd' + r.id);
+      if (it) { if (kmh > it.v + 0.5) { it.v = kmh; CUE.lastT = now; } } else if (!CUE.broken || true) add('DROP IN', kmh, '#fbbf24', 'd' + r.id);
+    }
+    pv.id = a ? a.id : -1; pv.slingT = a ? a.slingT : 0; pv.charge = a ? a.charge : 0;
+  }
+  function cueDraw() {
+    if (!R || R.opts.autopilot || screen !== 'race') return;
+    const c = octx, now = performance.now();
+    // slingshot wound up on a wheel: the edge of your vision glows blue, stronger the more it is charged
+    const gr = viewRider();
+    if (gr && gr.role === 'active' && !(gr.slingT > 0) && gr.charge >= 0.15 && R.time >= 0) {
+      const al = (0.25 + 0.5 * Math.min(1, gr.charge)) * (0.72 + 0.28 * Math.sin(now / 150));
+      const g = c.createRadialGradient(450, 260, 190, 450, 260, 520); g.addColorStop(0, 'rgba(59,130,246,0)'); g.addColorStop(0.55, 'rgba(59,130,246,' + (al * 0.35).toFixed(3) + ')'); g.addColorStop(1, 'rgba(96,165,250,' + al.toFixed(3) + ')');
+      c.fillStyle = g; c.fillRect(0, 0, 900, 520);
+    }
+    const its = CUE.items; if (!its.length || R.time - CUE.lastT > 3.2 || R.time < CUE.lastT) return;
+    const txt = it => it.k + (it.v === null || it.v === undefined ? '' : ' ' + (it.v >= 0 ? '+' : '−') + Math.abs(Math.round(it.v)));
+    const parts = its.map(txt), newest = its.reduce((m, it) => Math.max(m, it.at), 0), pop = 1 + 0.35 * Math.max(0, 1 - (now - newest) / 220);
+    const fade = Math.min(1, (3.2 - (R.time - CUE.lastT)) / 0.5);
+    let fs = 24; const font = () => 'italic 800 ' + fs + 'px system-ui, "Segoe UI", Arial, sans-serif';
+    const width = () => { c.font = font(); return parts.reduce((w, p, i) => w + c.measureText(p).width + (i ? c.measureText('  +  ').width : 0), 0); };
+    let wd = width(); while (wd > 640 && fs > 13) { fs -= 1; wd = width(); }
+    const total = its.reduce((s, it) => s + (typeof it.v === 'number' ? it.v : 0), 0), combo = its.length > 1 && !CUE.broken;
+    const cx = 450, cy = 236, bh = combo ? fs + 44 : fs + 20;
+    c.save(); c.globalAlpha = Math.max(0, fade); c.translate(cx, cy); c.scale(pop, pop);
+    c.fillStyle = 'rgba(8,10,16,.74)'; c.beginPath(); c.roundRect(-wd / 2 - 18, -fs - 6, wd + 36, bh, 10); c.fill();
+    c.textAlign = 'left'; c.font = font(); let x = -wd / 2;
+    parts.forEach((p, i) => {
+      if (i) { c.fillStyle = '#e6e9ee'; c.shadowBlur = 0; c.fillText('  +  ', x, 0); x += c.measureText('  +  ').width; }
+      c.fillStyle = its[i].col; c.shadowColor = its[i].col; c.shadowBlur = its[i].at === newest ? 16 : 5; c.fillText(p, x, 0); x += c.measureText(p).width;
+    });
+    c.shadowBlur = 0;
+    if (combo) { c.textAlign = 'center'; c.font = 'italic 800 15px system-ui, "Segoe UI", Arial, sans-serif'; c.fillStyle = '#fde047'; c.fillText('COMBO ×' + its.length + '  ·  ' + (total >= 0 ? '+' : '−') + Math.abs(Math.round(total)) + ' km/h', 0, 24); }
+    c.restore();
+  }
   function tickInput(first) {
     const loc = {
       steer: Math.max(-1, Math.min(1, (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.steer)),
@@ -3099,7 +3198,7 @@ return { draw, WD, HD };
       }
       return { byTeam: { [R.player.num]: li, [R.rival.num]: ri } };
     }
-    if (R.practice) return pracInput(first, loc);
+    if (R.relayPar) return pracInput(first, loc);
     const src = NET.mode === 'host' && !iRace() ? { steer: NET.remote.st, thr: NET.remote.thr, sprint: !!NET.remote.sp } : loc;
     const input = { steer: src.steer, throttleDelta: src.thr * 0.5 * DT, sprint: src.sprint };
     if (first) {
@@ -3134,7 +3233,7 @@ return { draw, WD, HD };
     S.lastQte = (vt === R.player ? R.lastQte : vt.lastQte) || null; S.tt = R.tt || null; S.ttTimes = R.ttTimes || null; S.elim = R.elim || null;
     S.counter = R.counter ? { at: R.counter.at, until: R.counter.until, kind: R.counter.kind } : null;
     S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;
-    if (R.practice) { const rl = R.player.relay; S.rl = { gap: r3(rl.gap), lat: r3(rl.lat), closing: r3(rl.closing), inLine: !!rl.inLine, reach: r3(rl.reach), cd: r3(rl.cd), passT: r3(rl.passT) }; S.par = R.relayPar; }
+    if (R.relayPar) { const rl = R.player.relay; S.rl = { gap: r3(rl.gap), lat: r3(rl.lat), closing: r3(rl.closing), inLine: !!rl.inLine, reach: r3(rl.reach), cd: r3(rl.cd), passT: r3(rl.passT) }; S.par = R.relayPar; }
     S.gEscN = R.gEsc && R.gEsc.all ? R.gEsc.all.length : 0; S.esc = R.escapeTeam ? R.escapeTeam.num : 0;
     d.s = S;
     d.evs = R.events.length; d.ev = R.events.slice(-4).map(e => ({ t: e.t, kind: e.kind, text: e.text }));
@@ -3211,7 +3310,7 @@ return { draw, WD, HD };
     const now = performance.now();
     if (!NET.tr || (!force && now - NET.sendAt < 100)) return;
     NET.sendAt = now;
-    const o = NET.out, racing = (iRace() || (R && R.practice)) && screen === 'race';   // in practice the resting rider is ridden too
+    const o = NET.out, racing = (iRace() || (R && R.relayPar)) && screen === 'race';   // a ridden resting rider sends controls too
     NET.tr.send('in', {
       st: racing ? Math.max(-1, Math.min(1, (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.steer)) : 0,
       thr: racing ? Math.max(-1, Math.min(1, (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.thr)) : 0,
@@ -3245,12 +3344,12 @@ return { draw, WD, HD };
   function drawYou() {
     const c = octx, m = NET.h2h ? null : myRider(), racing = iRace();
     if (!NET.h2h && !m) return;
-    const txt = NET.h2h ? 'HEAD TO HEAD · you ride team ' + R.player.num : 'YOU: ' + m.name + (m.role === 'active' ? ' · RACING' : m.role === 'rest' ? ' · RESTING — R to drop in' : ' · ' + m.role);
+    const txt = NET.h2h ? 'HEAD TO HEAD · you ride team ' + R.player.num : 'YOU: ' + m.name + (m.role === 'active' ? ' · RACING' : m.role === 'rest' ? (R.relayPar ? ' · RESTING — ride down beside your partner to change' : ' · RESTING — R to drop in') : ' · ' + m.role);
     c.font = '700 12px ui-monospace, monospace'; const w = c.measureText(txt).width + 20;
     c.fillStyle = racing ? 'rgba(34,197,94,.85)' : 'rgba(245,158,11,.9)'; c.beginPath(); c.roundRect(470 - w / 2, 58, w, 22, 6); c.fill();
     c.fillStyle = '#111'; c.textAlign = 'center'; c.fillText(txt, 470, 73);
     if (performance.now() - (NET.shoutSentAt || -1e9) < 2500 && screen === 'race') { c.font = '700 16px ui-monospace, monospace'; const t3 = 'Change shouted — ' + nameOf(otherType()) + ' has been told', w3 = c.measureText(t3).width + 28; c.fillStyle = '#4ade80'; c.beginPath(); c.roundRect(470 - w3 / 2, 120, w3, 32, 8); c.fill(); c.fillStyle = '#111'; c.fillText(t3, 470, 141); }
-    else if (performance.now() - NET.shoutAt < 2500 && screen === 'race') { c.font = '700 16px ui-monospace, monospace'; const t2 = NET.shoutWho + ' wants a change' + (racing ? '' : ' — press R'), w2 = c.measureText(t2).width + 28; c.fillStyle = '#f59e0b'; c.beginPath(); c.roundRect(470 - w2 / 2, 120, w2, 32, 8); c.fill(); c.fillStyle = '#111'; c.fillText(t2, 470, 141); }
+    else if (performance.now() - NET.shoutAt < 2500 && screen === 'race') { c.font = '700 16px ui-monospace, monospace'; const t2 = NET.shoutWho + ' wants a change' + (racing ? '' : R.relayPar ? ' — ride down to them' : ' — press R'), w2 = c.measureText(t2).width + 28; c.fillStyle = '#f59e0b'; c.beginPath(); c.roundRect(470 - w2 / 2, 120, w2, 32, 8); c.fill(); c.fillStyle = '#111'; c.fillText(t2, 470, 141); }
   }
   setMpControls();
 
@@ -3323,8 +3422,8 @@ return { draw, WD, HD };
       if (me && screen !== 'menu') {
         const inD = me.draftRed >= 0.08, sl = me.slingT > 0;
         c.font = '700 20px ui-monospace, monospace';
-        c.fillStyle = sl ? '#60a5fa' : inD ? '#22c55e' : '#f59e0b';
-        c.fillText(sl ? '» SLINGSHOT »' : inD ? '◀ IN THE DRAFT  −' + Math.round(me.draftRed * 100) + '%' : me.leading ? '≋ LEADING THE GROUP ≋' : '≋ IN THE WIND ≋', OX, OY + 30);
+        c.fillStyle = sl || cueReady(me) ? '#60a5fa' : inD ? '#22c55e' : '#f59e0b';
+        c.fillText(sl ? '» SLINGSHOT »' : cueReady(me) ? '» SLINGSHOT READY — PULL OUT »' : inD ? '◀ IN THE DRAFT  −' + Math.round(me.draftRed * 100) + '%' : me.leading ? '≋ LEADING THE GROUP ≋' : '≋ IN THE WIND ≋', OX, OY + 30);
         c.font = '600 13px ui-monospace, monospace';
         if (me.diveT > 0 && me.diveBoost > 0.15) { c.fillStyle = '#60a5fa'; c.fillText('DIVE +' + (me.diveBoost * 3.6).toFixed(1) + ' km/h' + (me.diveBend ? ' (bend)' : ' (straight)'), OX, OY + 54); }
         else if (!sl && me.charge > 0.5) { c.fillStyle = '#60a5fa'; c.fillText('slingshot ready — pull out to pass', OX, OY + 54); }
@@ -3344,7 +3443,7 @@ return { draw, WD, HD };
     for (const r of R.riders) if (r.role === 'down') { const [x, y] = P(r.s, r.h); c.fillStyle = '#ef4444'; c.font = 'bold 14px monospace'; c.fillText('✕', x, y + 5); }
   }
   function drawRadar() {
-    const vr0 = R && R.practice ? viewRider() : null, flip = vr0 && vr0.role === 'rest';   // the resting rider needs to see who is coming up behind
+    const vr0 = R && R.relayPar ? viewRider() : null, flip = vr0 && vr0.role === 'rest';   // the resting rider needs to see who is coming up behind
     const c = rctx, Wd = 210, Hd = 520, padX = 14, back = flip ? 30 : 16, ahead = flip ? 16 : 30, py = Hd / (back + ahead), px = (Wd - 2 * padX);
     c.clearRect(0, 0, Wd, Hd);
     c.fillStyle = '#b08a5a'; c.fillRect(padX, 0, px, Hd);
@@ -3357,7 +3456,7 @@ return { draw, WD, HD };
     c.fillText('sprint', lx(LANE.sprint), Hd - 4); c.fillText('race', lx(LANE.race), Hd - 4); c.fillText('relay', lx(LANE.relay), Hd - 4);
     if (!R || !viewRider()) return;
     const me = viewRider();
-    if (R.practice) pracRadar(c, me, lx, d => Hd - (d + back) * py);
+    if (R.relayPar) pracRadar(c, me, lx, d => Hd - (d + back) * py);
     const yOf = d => Hd - (d + back) * py;
     // bends ahead/behind are tinted
     for (let d = -back; d < ahead; d += 1) if (SIM.isBend(SIM.mod(me.s + d, LAP))) { c.fillStyle = 'rgba(40,20,0,.16)'; c.fillRect(padX, yOf(d + 1), px, py + 0.5); }
@@ -3399,11 +3498,12 @@ return { draw, WD, HD };
     $(resTxt).textContent = r.reserve.toFixed(0) + '% (max ' + r.maxReserve.toFixed(0) + ')';
   }
   function render() {
+    if (R) R._zone = cueZone();
     const tac = tacOn(); document.body.classList.toggle('tactic', tac && MOB);
     if (tac && MOB) { if (view === 'cockpit') drawCockpitView(); else drawOval(); drawOval(tacCtx); }
     else if (view === 'cockpit' && !tac) drawCockpitView(); else drawOval();
     if (!MOB) { drawSling(); drawHud(); if (view === 'cockpit' && !R.tt) drawRiders(); if (R.tt) drawTT(); }
-    drawToast(); if (MOB) mobRender();
+    cueTrack(); cueDraw(); drawToast(); if (MOB) mobRender();
     drawRadar();
     pracRender();
     if (!R) return;
@@ -3503,7 +3603,7 @@ return { draw, WD, HD };
   // back to the opening screen from the menu, a pause or the results: any link is dropped and the race in hand is abandoned
   $('bHome').addEventListener('click', () => { if (NET.mode !== 'solo') leaveGame(); else if (R && !R.opts.autopilot) demoRace(); showHome(); });
   showHome();
-  window.__game = { get PRAC() { return PRAC; }, get R() { return R; }, get NET() { return NET; }, keys, touch, get MOB() { return MOB; }, get screen() { return screen; }, get PLAY() { return PLAY; } };
+  window.__game = { get CUE() { return CUE; }, get PRAC() { return PRAC; }, get R() { return R; }, get NET() { return NET; }, keys, touch, get MOB() { return MOB; }, get screen() { return screen; }, get PLAY() { return PLAY; } };
 })();
 </script>
 <script>

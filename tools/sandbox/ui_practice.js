@@ -39,6 +39,14 @@
     return input;
   }
   const kmh = v => (v * 3.6).toFixed(0);
+  // the strip on the resting rider's gauges: what to do to make the change
+  function restCue() {
+    if (!R.relayPar || R.solo) return 'RESTING · recovering';
+    const rl = R.player.relay, P = R.relayPar, lat = rl.lat || 0;
+    if (R.qte) return 'LOCKED IN · time the sling';
+    if ((rl.cd || 0) > 0) return 'RESTING · recovering';
+    return rl.inLine ? 'LINED UP ✓ sling starts as your partner arrives' : lat > P.boxWid ? 'RESTING · come down ' + (lat - P.boxWid).toFixed(1) + ' m to change' : 'TOO CLOSE · move up the track a little';
+  }
   function pracRender() {
     const on = !!R && !!R.practice && !R.opts.autopilot && screen === 'race';
     document.body.classList.toggle('prac', on);
@@ -79,8 +87,8 @@
   function pracMob() {
     const vr = viewRider(), rest = !!vr && vr.role === 'rest';
     $('mPad').classList.remove('dim'); $('mSprint').classList.toggle('dim', rest); $('mSlingB').hidden = false;
-    const call = !mpOn() && pracRole() === 'racer';
-    $('mChange').hidden = !call; if (call && $('mChange').dataset.l !== 'CALL') { $('mChange').dataset.l = 'CALL'; $('mChange').textContent = 'CALL'; }
+    const call = !mpOn() && pracRole() === 'racer', shout = mpOn() && !R.practice && !rest;   // in a race the racing rider can still shout for a change
+    $('mChange').hidden = !(call || shout); if (call && $('mChange').dataset.l !== 'CALL') { $('mChange').dataset.l = 'CALL'; $('mChange').textContent = 'CALL'; }
   }
   // the tuning panel
   {
