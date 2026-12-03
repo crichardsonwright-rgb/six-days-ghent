@@ -1,8 +1,9 @@
   // ---------- changeover practice: controls, read-out and tuning panel ----------
   let sling2 = false, pracTick = 0;
-  const PRAC = { par: Object.assign({}, SIM.RELAY_DEF, { autoPace: 13.9 }) };
+  const SANDBOX = /*__SANDBOX__*/true;   // the sandbox page has the settings panel; in the game the settings are fixed
+  const PRAC = { par: Object.assign({}, SIM.RELAY_DEF, { autoPace: 16.1 }) };   // autopilot partner at bunch pace, 58 km/h
   PRAC.def = Object.assign({}, PRAC.par);
-  try { const sv = JSON.parse(localStorage.getItem('sixdays-relay2') || '{}'); for (const k in PRAC.def) if (typeof sv[k] === 'number' && isFinite(sv[k])) PRAC.par[k] = sv[k]; } catch (e) {}
+  if (SANDBOX) try { const sv = JSON.parse(localStorage.getItem('sixdays-relay3') || '{}'); for (const k in PRAC.def) if (typeof sv[k] === 'number' && isFinite(sv[k])) PRAC.par[k] = sv[k]; } catch (e) {}
   if (isTouch()) $('oPrac').value = 'rester';
   const pracRole = () => { const v = $('oPrac').value; return v === 'both' && MOB ? 'rester' : v; };
   const c1 = x => Math.max(-1, Math.min(1, x));
@@ -63,7 +64,7 @@
     if (lq && lq.quality === 'missed') ls.textContent = 'Last: MISSED (nobody pressed)';
     else if (lq && lq.vOut !== undefined) ls.textContent = 'Last: ' + lq.quality.toUpperCase() + (lq.a ? ' (' + lq.a + ' + ' + lq.b + ')' : '') + ' · ' + (lq.passT || 0).toFixed(1) + ' s pass · racing ' + kmh(lq.vRacer) + ', resting ' + kmh(lq.vRest) + ' → out at ' + kmh(lq.vOut) + ' km/h (jump ' + (lq.vOut >= lq.vRest ? '+' : '') + ((lq.vOut - lq.vRest) * 3.6).toFixed(0) + ')';
     else ls.textContent = 'No sling yet';
-    $('pTuneB').hidden = NET.mode === 'guest'; $('pFill').hidden = NET.mode === 'guest';
+    $('pTuneB').hidden = !SANDBOX || NET.mode === 'guest'; $('pFill').hidden = NET.mode === 'guest';
   }
   // the sling zone on the radar: where the racing rider has to be for the sling to start
   function pracRadar(c, me, lx, yOf) {
@@ -89,7 +90,7 @@
       ['tMin', 'Shortest pass (big speed difference)', 0.3, 1.5, 0.1, 's'], ['tMax', 'Longest pass (matched speeds)', 1, 5, 0.25, 's'], ['winMul', 'Timing window size', 0.5, 3, 0.1, '×'], ['cooldown', 'Wait before another sling', 0, 10, 0.5, 's'],
       ['The throw (speed it can add to the fresh rider)'],
       ['throwPerfect', 'Perfect sling', 0, 30, 1, 'kmh'], ['throwGood', 'Good sling', 0, 30, 1, 'kmh'], ['throwFumble', 'Fumble', 0, 10, 0.5, 'kmh'],
-      ['fadeFrom', 'Throw weakens above this racing speed', 30, 60, 1, 'kmh'], ['fadeTo', '…down to its weakest at', 45, 70, 1, 'kmh'], ['fadeMin', 'Weakest throw (share of full)', 0, 1, 0.05, '×'],
+      ['fadeFrom', 'Throw weakens above this racing speed', 30, 65, 1, 'kmh'], ['fadeTo', '…down to its weakest at', 45, 75, 1, 'kmh'], ['fadeMin', 'Weakest throw (share of full)', 0, 1, 0.05, '×'],
       ['overPerfect', 'Perfect: may pass the racing speed by', 0, 10, 0.5, 'kmh'], ['overGood', 'Good: may pass the racing speed by', 0, 10, 0.5, 'kmh'], ['fumbleLoss', 'Speed lost on a fumble', 0, 15, 0.5, 'kmh'],
       ['outKeep', 'Speed the outgoing rider keeps', 0.5, 1, 0.05, '×'],
       ['Riding the resting rider (top speed is threshold pace)'],
@@ -101,7 +102,7 @@
     const box = $('tuneList'), els = {};
     const shown = (k, u) => u === 'kmh' ? PRAC.par[k] * 3.6 : PRAC.par[k];
     const label = (m) => { const v = shown(m[0], m[5]); return (m[4] >= 1 ? v.toFixed(0) : m[4] >= 0.1 ? v.toFixed(1) : v.toFixed(2)) + ' ' + (m[5] === 'kmh' ? 'km/h' : m[5]); };
-    const save = () => { try { localStorage.setItem('sixdays-relay2', JSON.stringify(PRAC.par)); } catch (e) {} if (R && R.practice && R.relayPar && NET.mode !== 'guest') Object.assign(R.relayPar, PRAC.par); };
+    const save = () => { try { localStorage.setItem('sixdays-relay3', JSON.stringify(PRAC.par)); } catch (e) {} if (R && R.practice && R.relayPar && NET.mode !== 'guest') Object.assign(R.relayPar, PRAC.par); };
     for (const m of M) {
       if (m.length === 1) { const h = document.createElement('h4'); h.textContent = m[0]; box.appendChild(h); continue; }
       const row = document.createElement('label'), nm = document.createElement('span'), val = document.createElement('b'), inp = document.createElement('input');

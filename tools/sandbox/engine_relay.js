@@ -15,8 +15,8 @@
     cooldown: 3.0,    // s: after a sling or a miss before another can start
     // the throw: how much speed it can add to the fresh rider
     throwPerfect: 5.0, throwGood: 3.0, throwFumble: 0.5,   // m/s, at low speed
-    fadeFrom: 11.1,   // m/s (40 km/h): above this racing speed the throw gets weaker...
-    fadeTo: 16.7,     // m/s (60 km/h): ...down to
+    fadeFrom: 15.0,   // m/s (54 km/h, the slow end of bunch pace): above this racing speed the throw gets weaker...
+    fadeTo: 18.33,    // m/s (66 km/h, attack pace): ...down to
     fadeMin: 0.5,     // this share of its strength
     overPerfect: 0.5, overGood: 0,   // m/s: how far past the racing rider's speed the throw may take the fresh rider
     fumbleLoss: 1.0,  // m/s lost on a fumble

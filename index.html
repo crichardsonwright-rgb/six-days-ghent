@@ -154,6 +154,21 @@
   #mpStatus { margin-top:8px; font-weight:700; } #mpCode { font-size:22px; letter-spacing:.25em; color:#fff; }
   #mYou { font-weight:700; margin-top:2px; }
   #mob .dim { opacity:.3; }
+  /* changeover practice: read-out and tuning panel */
+  #prac { position:fixed; left:calc(14px + env(safe-area-inset-left)); top:14px; z-index:5; width:300px; padding:8px 10px; background:rgba(8,10,16,.8); border:1px solid #2a3240; border-radius:10px; font:12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color:#e6e9ee; }
+  #prac[hidden], #tune[hidden] { display:none; }
+  body.mob #prac { transform:scale(calc(var(--k) * .82)); transform-origin:0 0; left:calc(8px + env(safe-area-inset-left)); top:8px; }
+  #prac .ph { display:flex; flex-direction:column; margin-bottom:4px; } #prac .ph span { color:#fbbf24; font-size:11px; }
+  #prac .pr { display:flex; justify-content:space-between; gap:8px; } #prac .pr span { color:#8b95a5; flex:none; } #prac .pr b { text-align:right; font-weight:600; }
+  #pState { margin-top:5px; font-weight:700; min-height:2.7em; } #pLast { color:#c8ced8; font-size:11px; border-top:1px solid #2a3240; padding-top:4px; min-height:2.7em; }
+  #prac .pb { display:flex; gap:6px; margin-top:6px; } #prac .pb button, #tune button { flex:1; min-height:36px; font:inherit; font-weight:700; color:#e6e9ee; background:#222a36; border:1px solid #3a4352; border-radius:6px; cursor:pointer; touch-action:manipulation; }
+  #tune { position:fixed; right:0; top:0; bottom:0; z-index:6; width:min(340px, 46vw); overflow-y:auto; padding:10px calc(12px + env(safe-area-inset-right)) 14px 12px; background:rgba(8,10,16,.93); border-left:1px solid #2a3240; font:12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color:#e6e9ee; touch-action:pan-y; -webkit-user-select:none; user-select:none; }
+  #tune .th { display:flex; justify-content:space-between; align-items:center; gap:8px; } #tune .th button { flex:none; width:48px; }
+  #tune h4 { margin:12px 0 4px; font-size:10px; letter-spacing:.06em; text-transform:uppercase; color:#8b95a5; font-weight:600; }
+  #tune label { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 8px; margin-bottom:6px; } #tune label b { font-weight:600; white-space:nowrap; } #tune input[type=range] { grid-column:1 / -1; width:100%; height:26px; margin:0; accent-color:#60a5fa; }
+  #tune .tb { display:flex; gap:6px; margin-top:10px; } #tuneOut { margin-top:8px; color:#c8ced8; -webkit-user-select:text; user-select:text; }
+  body.prac #mob .tl, body.prac #mLine { display:none !important; }
+
   /* co-op, while you rest: the race from above with the placings beside it */
   #mTac { display:none; }
   #mTacMap { display:none; }
@@ -287,6 +302,23 @@
   <div id="mList" hidden><button class="x" id="mListX" aria-label="Close rider list">◀</button><div style="font-size:.8em;color:#8b95a5;margin:6px 0 8px">ON THE ROAD · KM/H · LAPS · PTS · STATUS</div><table id="mListT"></table></div>
 </div>
 <div id="turn">Turn your phone sideways to race.<br><span style="font-weight:400;font-size:14px;color:#8b95a5">The game is laid out for a phone held in landscape.</span></div>
+<div id="prac" hidden>
+  <div class="ph"><b>CHANGEOVER PRACTICE</b><span id="pRole"></span></div>
+  <div class="pr"><span>Where</span><b id="pGap"></b></div>
+  <div class="pr"><span>Side gap</span><b id="pLat"></b></div>
+  <div class="pr"><span>Closing</span><b id="pClose"></b></div>
+  <div class="pr"><span>Racing / resting</span><b id="pSpd"></b></div>
+  <div id="pState"></div>
+  <div id="pLast"></div>
+  <div class="pb"><button id="pTuneB">TUNE</button><button id="pFill">REFILL ENERGY</button></div>
+</div>
+<div id="tune" hidden>
+  <div class="th"><b>Changeover settings</b><button id="tuneX" aria-label="Close settings">✕</button></div>
+  <div class="note" style="margin-top:4px">Changes apply straight away and are remembered on this device.</div>
+  <div id="tuneList"></div>
+  <div class="tb"><button id="tuneReset">Reset</button><button id="tuneCopy">Show what I changed</button></div>
+  <div id="tuneOut"></div>
+</div>
 <div class="overlay" id="home">
   <div class="card" style="width:min(660px,100%)">
     <h1>Six Days of Ghent</h1>
@@ -306,7 +338,7 @@
     <h2>Two players</h2>
     <div id="mp">
       <div class="opts">
-        <label class="opt"><span>Mode</span><select id="oMpMode"><option value="coop">Co-op: share a team, one rider each</option><option value="h2h">Head to head: a team each</option></select></label>
+        <label class="opt"><span>Mode</span><select id="oMpMode"><option value="coop">Co-op: share a team, one rider each</option><option value="h2h">Head to head: a team each</option><option value="practice">Practice: changeovers on an empty track (co-op)</option></select></label>
         <label class="opt"><span>Your rider (co-op)</span><select id="oMine"><option value="S">Sprinter — Van Aerde</option><option value="R">Roller — Lindqvist</option></select></label>
         <div class="opt"><button id="bHost">Host</button><span id="mpCode"></span></div>
         <div class="opt"><span>Code <input type="text" id="iCode" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Race code"></span><button id="bJoin">Join</button></div>
@@ -323,6 +355,7 @@
       <label class="opt"><span>Sim speed (debug; also <kbd>[</kbd> <kbd>]</kbd>)</span><select id="oSpeed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
       <label class="opt"><span>Night (carried fatigue)</span><select id="oNight"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
       <label class="opt"><span>Phone layout (touch controls)</span><select id="oPhone"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></label>
+      <label class="opt" style="display:none"><span>One player: you ride</span><select id="oPrac"><option value="both">Both riders (keyboard: WASD + arrows)</option><option value="racer">The racing rider (partner on autopilot)</option><option value="rester">The resting rider (partner on autopilot)</option></select></label>
       <label class="opt"><span>Rider who starts (rides, in one-rider events)</span><select id="oStart"><option value="R">Roller — Lindqvist</option><option value="S">Sprinter — Van Aerde</option></select></label>
     </div>
     <div class="note" id="setNote" hidden>The host sets the race.</div>
@@ -451,6 +484,7 @@ const SIM = (() => {
 
   // ---------- events ----------
   const EVENTS = {
+    practice: { name: 'Changeover practice', placing: [], practice: true, rank: 'laps', lapPts: 0, sprintPts: [0, 0, 0, 0] },
     madison:  { name: 'Madison', lapPts: 20, placing: [20, 12, 10, 8, 6, 4], laps: 0, lapsCount: true, rank: 'laps' },
     points:   { name: 'Points race', placing: [10, 6, 5, 4, 3, 2], laps: 50, solo: true, lapsCount: true, rank: 'points', lapPts: 20, pick: { type: 'R', p: 0.8 } },
     elim:     { name: 'Elimination', placing: [10, 6, 5, 4, 3, 2], solo: true, elim: 3, rank: 'elim', lapPts: 0, sprintPts: [0, 0, 0, 0], pick: { type: 'S', p: 0.6 } },
@@ -545,6 +579,7 @@ const SIM = (() => {
     if (EV.noSprints) { R.timed = false; }
     if (EV.tt) { R.timed = false; R.tt = { laps: EV.tt, phase: 'runup', time: null, t0: null, n: 0, team: o.only || 0 }; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; }
     if (EV.elim) { R.timed = false; R.elim = { every: opts.elimEvery || EV.elim, nextLap: opts.elimEvery || EV.elim, order: [], final: false, result: null }; sprintLaps.length = 0; sprintLaps.push(R.elim.nextLap); R.laps = o.laps = 9999; }
+    if (EV.practice) { R.timed = false; R.practice = true; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; R.relayPar = Object.assign({}, RELAY_DEF, o.relayPar || {}); }
     R.sprintLaps = sprintLaps; R.nextSprintLap = sprintLaps[0]; R.toSprint = sprintLaps[0] * LAP;
 
     const playerIdx = Math.min(6, o.teams - 1);
@@ -614,6 +649,7 @@ const SIM = (() => {
       act.role = 'active'; act.dist = -4 - k * 2.3 - o.rollIn * 13.4; act.s = mod(act.dist, LAP); act.h = LANE.sprint; act.targetH = LANE.sprint; act.v = 14;
       rest.role = R.solo ? 'off' : 'rest'; rest.s = mod(60 + k * (LAP / o.teams), LAP); rest.h = LANE.relay; rest.v = REST_V;
       team.active = act; team.lastDist = act.dist;
+      if (R.practice && !team.isPlayer) { team.out = true; team.active = null; act.role = 'off'; rest.role = 'off'; }   // an empty track: just the one team
       if (R.tt) {
         // a timed run: one team on the track. The partner rides the run-up and launches the timed rider with a sling
         if (!R.tt.team) R.tt.team = R.player.num;
@@ -747,14 +783,17 @@ const SIM = (() => {
 
   // ---------- relays / hand slings ----------
   function resolveSling(R, team, quality) {
-    const out = team.active, fresh = partnerOf(out);
-    fresh.role = 'active'; fresh.dist = out.dist; fresh.s = out.s; fresh.latV = 0;
+    const out = team.active, fresh = partnerOf(out), man = R.relayPar && team === R.player && !R.opts.autopilot ? R.relayPar : null;
+    fresh.role = 'active'; fresh.latV = 0;
+    if (man) fresh.dist = out.dist + sd(out, fresh);          // the fresh rider carries on from where they are, not from the outgoing rider's place
+    else { fresh.dist = out.dist; fresh.s = out.s; }
     if (!(team.isPlayer && !R.opts.autopilot)) fresh.h = out.h;   // thrown straight into the outgoing rider's place in the line
     team.lastSling = { q: quality, t: R.time, seen: false };
     if (quality === 'fumble' && !(team.isPlayer && !R.opts.autopilot)) fresh.h = clamp(out.h + 0.11, 0.02, 0.98);   // a fumbled change lands beside the line, not in it
-    fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);
+    if (man) fresh.v = slingSpeed(man, quality, out.v, fresh.v);
+    else fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);
     fresh.throttle = out.throttle; fresh.sprint = false; fresh.charge = 0; fresh.slingT = 0; fresh.wheel = null; fresh.targetH = team.ai.tgtH;
-    out.role = 'rest'; out.v *= 0.85; out.targetH = LANE.relay; out.targetV = REST_V; out.sprint = false;
+    out.role = 'rest'; out.v *= man ? man.outKeep : 0.85; out.manV = undefined; out.targetH = LANE.relay; out.targetV = REST_V; out.sprint = false;
     team.active = fresh; team.lastDist = fresh.dist;
     team.relay.called = false; team.relay.state = 'idle';
     team.slings[quality]++;
@@ -773,6 +812,7 @@ const SIM = (() => {
     const p = partnerOf(a); const rl = team.relay;
     if (p.role !== 'rest') { rl.state = 'idle'; return; }
     const human = team.isPlayer && !R.opts.autopilot;
+    if (R.relayPar && human && team === R.player) return manualRelay(R, team, dt, input || {});
     const gap = mod(p.s - a.s, LAP);     // active is `gap` metres behind partner
     if (rl.state === 'idle') {
       p.targetH = LANE.relay; p.targetV = REST_V;
@@ -823,7 +863,116 @@ const SIM = (() => {
       }
     }
   }
-  function restKinematics(r, dt, R) {
+  // ---------- the changeover, ridden by both riders (simplified rules, 3 Dec) ----------
+  // The resting rider is ridden like any other (speed and position), up to their threshold pace, so resting never costs energy.
+  // A sling can be made at any speeds: it starts when the two are lined up and the racing rider is inside the zone, and is then locked in.
+  // While locked in, both riders are held to the speed they came in at (or their threshold pace if they were over it).
+  // Closely matched speeds = a long pass: a slow, easy timing bar, the fresh rider is already near full speed, and the throw adds little.
+  // A big speed difference = a quick pass: a fast bar, a bigger jump from the throw, but the fresh rider still comes out short of full speed.
+  const RELAY_DEF = {
+    // the sling zone
+    boxWid: 1.5,      // m: the resting rider must be no more than this far up the track from the racing rider
+    boxMin: 0.3,      // m: and at least this far (not on top of each other)
+    passDist: 6.0,    // m: the sling starts when the racing rider is this close behind; the pass is over when that distance is closed
+    tMin: 0.5,        // s: shortest pass (big speed difference)
+    tMax: 2.5,        // s: longest pass (matched speeds)
+    winMul: 1.0,      // timing window, as a multiple of the rider's Hand Sling stat window (which also grows with the length of the pass)
+    cooldown: 3.0,    // s: after a sling or a miss before another can start
+    // the throw: how much speed it can add to the fresh rider
+    throwPerfect: 5.0, throwGood: 3.0, throwFumble: 0.5,   // m/s, at low speed
+    fadeFrom: 15.0,   // m/s (54 km/h, the slow end of bunch pace): above this racing speed the throw gets weaker...
+    fadeTo: 18.33,    // m/s (66 km/h, attack pace): ...down to
+    fadeMin: 0.5,     // this share of its strength
+    overPerfect: 0.5, overGood: 0,   // m/s: how far past the racing rider's speed the throw may take the fresh rider
+    fumbleLoss: 1.0,  // m/s lost on a fumble
+    outKeep: 0.85,    // share of speed the outgoing rider keeps
+    // riding the resting rider (top speed is the rider's own threshold pace)
+    vMin: 6.0,        // m/s
+    vRate: 2.0,       // m/s of target speed per second of full push on the control
+    acc: 2.0, dec: 2.5,      // m/s2
+    latRate: 1.6,     // m/s up and down the track
+    hMin: 0.14,       // lowest line the resting rider may take (share of track width)
+    diveMul: 1.0,     // speed gained by dropping down the banking, as a multiple of what the racing rider gets
+    climbMul: 1.0,    // speed lost by climbing it
+    diveHold: 2.0,    // s: after a dive the speed is held this long before it fades
+    coast: 0.6,       // m/s2: how quickly speed above the chosen pace fades after that (easing the control brakes harder)
+    // autopilot (one-player practice)
+    autoOff: 0.85,    // m above the racing rider's line
+    autoV: 10.5       // m/s when dropping in
+  };
+  function slingSpeed(P, quality, vRacer, vRest) {
+    const fade = 1 - (1 - P.fadeMin) * clamp((vRacer - P.fadeFrom) / Math.max(0.1, P.fadeTo - P.fadeFrom), 0, 1);   // harder to throw at speed
+    if (quality === 'fumble') return Math.max(5, vRest + P.throwFumble * fade - P.fumbleLoss);
+    const S = (quality === 'perfect' ? P.throwPerfect : P.throwGood) * fade, over = quality === 'perfect' ? P.overPerfect : P.overGood;
+    return vRest + Math.max(0, Math.min(S, vRacer - vRest + over));
+  }
+  function manualRelay(R, team, dt, input) {
+    const a = team.active, p = partnerOf(a), rl = team.relay, P = R.relayPar;
+    let g = mod(p.s - a.s, LAP); if (g > LAP / 2) g -= LAP;               // the resting rider is g metres ahead of the racing rider
+    const lat = (p.h - a.h) * W, closing = a.v * pathFactor(a.s, a.h) - p.v * pathFactor(p.s, p.h);
+    rl.gap = g; rl.lat = lat; rl.closing = closing; rl.reach = P.passDist; rl.inLine = lat >= P.boxMin && lat <= P.boxWid;
+    rl.passT = clamp(P.passDist / Math.max(closing, 0.1), P.tMin, P.tMax);  // how long the pass would take at these speeds
+    if (rl.state !== 'qte') {
+      rl.state = 'idle'; rl.cd = Math.max(0, (rl.cd || 0) - dt);
+      if (rl.cd <= 0 && rl.inLine && g >= -1 && g <= P.passDist) {
+        const ideal = rl.passT, win = a.par.slingWin * P.winMul * ideal;   // a longer pass is easier to time
+        rl.state = 'qte';                                                  // locked in: drifting apart now does not cancel it
+        team.qte = { team, t: 0, dur: ideal * 1.4 + 0.2, ideal, goodHalf: win / 2, perfectHalf: win * a.par.slingPerfect / 2, manual: true,
+          capA: Math.min(a.v, a.par.vThr), capP: Math.min(p.v, p.par.vThr) };
+        R.qte = team.qte;
+      }
+      return;
+    }
+    const q = team.qte; if (!q) { rl.state = 'idle'; return; } q.t += dt;
+    // locked in: both hold the speed they came in at (threshold pace at most), no sprinting
+    a.sprint = false; a.throttle = Math.min(a.throttle, 1.0); if (a.v > q.capA) a.v = q.capA;
+    const grade = tp => { const e = Math.abs(tp - q.ideal); return e <= q.perfectHalf ? 'perfect' : e <= q.goodHalf ? 'good' : 'fumble'; };
+    const finish = (quality, err, extra) => {
+      const info = Object.assign({ quality, err, time: R.time, vRacer: a.v, vRest: p.v, closing, lat, passT: q.ideal }, extra);
+      team.qte = null; R.qte = null; resolveSling(R, team, quality);
+      info.vOut = team.active.v; team.lastQte = info; R.lastQte = info; rl.cd = P.cooldown; rl.called = false;
+    };
+    const missed = () => { team.qte = null; R.qte = null; rl.state = 'idle'; rl.cd = P.cooldown; team.slings.missed++; team.lastQte = { quality: 'missed', err: 0, time: R.time }; R.lastQte = team.lastQte; log(R, 'Missed change', 'warn'); };
+    const late = q.t >= q.dur + (R.qteGrace || 0);
+    if (R.jointSling) {
+      if (input.slingPress && !q.p1) { q.t1 = input.slingT != null ? input.slingT : q.t; q.p1 = grade(q.t1); }       // the rider racing
+      if (input.slingPress2 && !q.p2) { q.t2 = input.slingT2 != null ? input.slingT2 : q.t; q.p2 = grade(q.t2); }   // the rider coming in
+      const both = (x, y) => x === 'fumble' || y === 'fumble' ? 'fumble' : x === 'perfect' && y === 'perfect' ? 'perfect' : 'good';
+      if (q.p1 && q.p2) finish(both(q.p1, q.p2), (q.t1 + q.t2) / 2 - q.ideal, { a: q.p1, b: q.p2 });
+      else if (late) { if (q.p1 || q.p2) finish('fumble', 0, { a: q.p1 || 'no press', b: q.p2 || 'no press' }); else missed(); }
+    } else if (input.slingPress || input.slingPress2) {
+      const tp = input.slingT != null ? input.slingT : input.slingT2 != null ? input.slingT2 : q.t;
+      finish(grade(tp), tp - q.ideal);
+    } else if (late) missed();
+  }
+  function restManual(r, dt, R, input) {
+    const P = R.relayPar, rl = r.team.relay, a = r.team.active, ri = input.rest, q = r.team.qte;
+    const vTop = q ? q.capP : r.par.vThr;                                  // threshold pace at most; while locked in, the speed they came in at
+    let h1, braking = false;
+    if (ri && !input.restAuto) {                                           // ridden by a player
+      r.targetV = clamp((r.manV ? r.targetV : r.v) + (ri.thr || 0) * P.vRate * dt, P.vMin, vTop); r.manV = 1;
+      h1 = clamp(r.h + (ri.steer || 0) * P.latRate * dt / W, P.hMin, 0.97); braking = (ri.thr || 0) < 0;
+    } else {                                                               // autopilot: waits in the relay lane, drops in when a change is called
+      const drop = rl.called && a;
+      r.targetH = drop ? clamp(a.h + P.autoOff / W, P.hMin, 0.95) : LANE.relay; r.targetV = Math.min(drop ? P.autoV : REST_V, vTop); r.manV = undefined;
+      h1 = r.h + clamp(r.targetH - r.h, -P.latRate * dt / W, P.latRate * dt / W);
+    }
+    // the banking: dropping down it gives speed (most in the bends), climbing it costs speed
+    const dh = h1 - r.h; r.h = h1;
+    if (dh < 0) { const v0 = r.v; r.v = Math.sqrt(r.v * r.v + 2 * G * -dh * (isBend(r.s) ? BANK_BEND : BANK_STRAIGHT) * r.par.dive * P.diveMul); if (r.diveT <= 0) r.diveBoost = 0; r.diveBoost += r.v - v0; r.diveT = P.diveHold; }
+    else if (dh > 0) r.v = Math.sqrt(Math.max(r.v * r.v - 2 * G * dh * BANK_CLIMB * P.climbMul, P.vMin * P.vMin));
+    if (r.diveT > 0) r.diveT -= dt;
+    r.v += clamp(r.targetV - r.v, -(braking ? P.dec : r.diveT > 0 ? 0 : P.coast) * dt, P.acc * dt);   // speed from a dive is kept for a while, not braked away
+    if (r.v > vTop) r.v = vTop;
+    r.s = mod(r.s + r.v * pathFactor(r.s, r.h) * dt, LAP);
+    const rec = clamp(1 - (r.v - REST_V) / Math.max(0.5, r.par.vThr - REST_V), 0, 1);   // full recovery at relay-lane pace, none at threshold pace, never a cost
+    r.effort = clamp(r.effort - dt / (r.par.drainT * (R.restDrainMul || 1)) * rec, 0, 1);
+    if (r.blown && r.effort < 0.5) r.blown = false;
+    r.reserve = clamp(r.reserve + dt * 100 / 2400 * rec, 0, r.maxReserve);
+    r.draftRed = 0; r.intensity = 0.3; r.pUsed = 0;
+  }
+  function restKinematics(r, dt, R, input) {
+    if (R && R.relayPar && r.team === R.player && !R.opts.autopilot) return restManual(r, dt, R, input || {});
     const dv = r.targetV - r.v;
     r.v += clamp(dv, -1.5 * dt, 2.5 * dt);
     r.h += clamp(r.targetH - r.h, -0.25 * dt, 0.25 * dt);
@@ -1747,7 +1896,7 @@ const SIM = (() => {
     computeNeighbours(R, act);
     const neutral = R.time < 0;      // countdown: everyone rolls round in line at 80%, nothing can be done yet
     if (neutral) { for (const team of R.teams) if (team.active) { const r = team.active; r.throttle = 0.8; r.sprint = false; r.targetH = LANE.sprint; } input = {}; }
-    else if (R.lab) labTactics(R); else if (R.tt) {} else if (R.elim) elimTactics(R); else if (R.opts.moves) moveTactics(R); else updateTactics(R);
+    else if (R.lab) labTactics(R); else if (R.tt || R.practice) {} else if (R.elim) elimTactics(R); else if (R.opts.moves) moveTactics(R); else updateTactics(R);
     const tin = t => (input.byTeam && input.byTeam[t.num]) || input;   // head to head: each human team has its own controls
     for (const team of R.teams) {
       if (neutral) break;
@@ -1764,7 +1913,7 @@ const SIM = (() => {
     for (const r of act2) if (r.role === 'active') physicsActive(R, r, dt, act2, tin(r.team));
     resolveOverlaps(act2);
     for (const r of R.riders) {
-      if (r.role === 'rest') restKinematics(r, dt, R);
+      if (r.role === 'rest') restKinematics(r, dt, R, tin(r.team));
       else if (r.role === 'down') {
         r.downT -= dt;
         if (r.downT <= 0) {
@@ -1894,7 +2043,7 @@ const SIM = (() => {
       R.mainBunch = best; R.mainFront = bFront; R.mainTail = bTail;
     }
     for (const t of live) {
-      if (R.lab || R.elim || R.tt) break;
+      if (R.lab || R.elim || R.tt || R.practice) break;
       const diff = t.active.dist - median;
       if (R.opts.moves ? t.active.dist - LAP >= bTail - 2.5 : diff > LAP - 12) {   // on the back wheel of the main bunch: that is the lap
         t.lapGain++; t.points += (R.lapPts !== undefined ? R.lapPts : LAP_PTS); t.active.dist -= LAP; t.lastDist -= LAP;
@@ -1922,7 +2071,7 @@ const SIM = (() => {
     return used * (0.25 - 0.15 * r.stats.resil / 100) + (r.crashFat || 0);
   }
 
-  return { EVENTS, eventResult, sixNew, sixProgramme, sixCurrent, sixOpts, sixApply, sixRanking, createLab, moveCommitment, isBend, LAP, W, R_BEND, STRAIGHT, LANE, BIKE_LEN, BIKE_WID, STAT_KEYS, STAT_NAMES, PLAYER_TEAM, derive, createRace, step, standings, roadOrder, posXY, pathFactor, partnerOf, fatigueGain, mod, sd };
+  return { RELAY_DEF, EVENTS, eventResult, sixNew, sixProgramme, sixCurrent, sixOpts, sixApply, sixRanking, createLab, moveCommitment, isBend, LAP, W, R_BEND, STRAIGHT, LANE, BIKE_LEN, BIKE_WID, STAT_KEYS, STAT_NAMES, PLAYER_TEAM, derive, createRace, step, standings, roadOrder, posXY, pathFactor, partnerOf, fatigueGain, mod, sd };
 })();
 if (typeof module !== 'undefined') module.exports = SIM;
 
@@ -2259,15 +2408,16 @@ return { draw, WD, HD };
   function start() {
     if (NET.mode === 'guest' || (NET.mode === 'host' && !peerHere()) || (PLAY === 'mp' && NET.mode === 'solo')) return;
     seedN++;
-    const mode = $('oMode').value; let eo;
+    const mode = NET.mode === 'host' && $('oMpMode').value === 'practice' ? 'practice' : $('oMode').value; let eo;
     if (mode.indexOf('six') === 0) {
       const len = mode === 'six-full' ? 'full' : 'short';
       if (!SIX || SIX.length !== len || SIX.night > 6) SIX = SIM.sixNew(len);
       curEv = SIM.sixCurrent(SIX); eo = SIM.sixOpts(SIX);
-    } else { SIX = null; curEv = { event: mode }; eo = { event: mode, minutes: mode === 'madison' ? +$('oLaps').value : 0, night: +$('oNight').value }; }
+    } else { SIX = null; curEv = { event: mode }; eo = mode === 'practice' ? { event: mode, crashes: false, relayPar: PRAC.par } : { event: mode, minutes: mode === 'madison' ? +$('oLaps').value : 0, night: +$('oNight').value }; }
     sixDone = null; lastRes = null;
     R = SIM.createRace(Object.assign({ crashes: $('oCrash').checked, startRider: $('oStart').value, seed: seedN }, RULES, eo, NET.mode === 'host' && NET.h2h ? { rival: 5, rivalStart: 'R' } : {}));
-    if (NET.mode === 'host') { NET.gameId++; R.qteGrace = 0.35; R.jointSling = !NET.h2h; speed = 1; NET.pendSling = null; NET.pendCall = false; NET.res = ''; }
+    if (R.practice) { R.jointSling = NET.mode === 'host' ? !NET.h2h : pracRole() === 'both'; if (!mpOn()) setView(pracRole() === 'both' ? 'top' : 'cockpit'); }
+    if (NET.mode === 'host') { NET.gameId++; R.qteGrace = 0.35; if (!R.practice) R.jointSling = !NET.h2h; speed = 1; NET.pendSling = null; NET.pendCall = false; NET.res = ''; }
     $('tCrash').textContent = R.opts.crashes ? 'on' : 'off';
     $('log').innerHTML = ''; logN = 0; $('qtemsg').textContent = '';
     resume();
@@ -2278,7 +2428,7 @@ return { draw, WD, HD };
   $('oSpeed').addEventListener('change', () => { speed = +$('oSpeed').value; });
 
   // ---------- input ----------
-  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyX', 'KeyR', 'BracketLeft', 'BracketRight'];
+  const GAME_KEYS = ['Enter', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyX', 'KeyR', 'BracketLeft', 'BracketRight'];
   window.addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') return;
     if (e.code === 'Escape') { if (screen === 'pause') netPause('resume'); else if (screen === 'race') netPause('pause'); e.preventDefault(); return; }
@@ -2286,6 +2436,7 @@ return { draw, WD, HD };
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     if (!e.repeat) {
       if (e.code === 'KeyX') netSling();
+      if (e.code === 'Enter' && R && R.practice && !mpOn()) sling2 = true;
       if (e.code === 'KeyR') netCall();
       if (e.code === 'BracketRight' && !mpOn()) speed = Math.min(4, speed * 2);
       if (e.code === 'BracketLeft' && !mpOn()) speed = Math.max(1, speed / 2);
@@ -2370,7 +2521,7 @@ return { draw, WD, HD };
     return 'in the bunch';
   }
   function drawRiders() {
-    if (!R || R.time < 0) return;
+    if (!R || R.time < 0 || R.practice) return;
     const c = octx, mono = 'ui-monospace, monospace', road = SIM.roadOrder(R), rest = R.teams.filter(t => !road.includes(t)), all = road.concat(rest);
     const x = 10, y = 112, rowH = 20, w = 318, st = SIM.standings(R);
     c.fillStyle = 'rgba(8,10,16,.58)'; c.beginPath(); c.roundRect(x, y, w, all.length * rowH + 24, 8); c.fill();
@@ -2418,7 +2569,7 @@ return { draw, WD, HD };
       gauge(674, 488, 206, 'NIGHT RESERVE', p.reserve / 100, '#22c55e', Math.round(p.reserve) + '%');
     }
     // the race in one line: top centre
-    if (R.time >= 0) {
+    if (R.time >= 0 && !R.practice) {
       const road = SIM.roadOrder(R), mv = R.move, inMove = mv ? R.teams.filter(t => t.active && mv.lap0[t.num] !== undefined && (t.ai.mode === 'move' || ((t === R.player) && t.active.dist > R.bunchFront + 5))) : [];
       const home = R.teams.filter(t => t.ai.home && t.active), ch = R.teams.filter(t => t.ai.chasing).length;
       let txt = '', col = '#e6e9ee';
@@ -2468,7 +2619,7 @@ return { draw, WD, HD };
       c.fillStyle = 'rgba(8,10,16,.55)'; c.fillRect(300, 14, 300, screen === 'race' ? 118 : 34);
       c.fillStyle = '#c8ced8'; c.font = '600 13px ui-monospace, monospace'; c.fillText(screen === 'race' ? 'ROLLING START · everyone at 80% until the line' : 'READY · press Start race', 450, 36);
       if (screen === 'race') { c.fillStyle = '#f59e0b'; c.font = '700 72px ui-monospace, monospace'; c.fillText(String(Math.ceil(-R.time)), 450, 112); }
-    } else if (!MOB) {
+    } else if (!MOB && !R.practice) {
       const laps = R.toSprint / LAP, final = !R.timed && R.nextSprintLap === R.laps, live = !!R.sprint, blink = Math.floor(performance.now() / 250) % 2 === 0;
       c.fillStyle = 'rgba(8,10,16,.55)'; c.fillRect(10, 10, 250, 96);
       c.fillStyle = '#aab2bf'; c.font = '600 11px ui-monospace, monospace'; c.fillText(live ? 'SPRINT LAP ' + R.sprint.lap : (final ? 'FINAL SPRINT · double points' : nextLabel()), 135, 27);
@@ -2494,7 +2645,7 @@ return { draw, WD, HD };
   const touch = { steer: 0, thr: 0, sprint: false };
   let tacPref = true;
   const restingNow = () => !!R && !R.opts.autopilot && typeof NET !== 'undefined' && coop() && !iRace() && screen === 'race';
-  const tacOn = () => tacPref && restingNow();
+  const tacOn = () => tacPref && restingNow() && !R.practice;   // in practice the resting rider is riding, not watching
   const tacCtx = document.getElementById('mTacMap').getContext('2d');
   let MOB = false, mobPref = 'auto', mobTick = 0, mFlash = null, mBuzz = null;
   try { mobPref = localStorage.getItem('sixdays-phone') || 'auto'; } catch (e) {}
@@ -2628,6 +2779,7 @@ return { draw, WD, HD };
       else if (co && !q && mFlash && mFlash.time === (R.lastQte && R.lastQte.time) && R.lastQte.a && !sb.hidden && sq.hidden && R.time - mFlash.time < 1.6) sh.textContent = mFlash.q.toUpperCase() + ' SLING · ' + R.lastQte.a + ' + ' + R.lastQte.b;
       else if (co && !racing && !q && rl.called && me && sq.hidden && !sb.hidden && SIM.partnerOf(me).role === 'rest') sh.textContent = rl.state === 'approach' ? 'DROPPING IN — your partner is right behind you' : 'CHANGE CALLED · you drop in on the next pass';
     }
+    if (R.practice) pracMob();
     $('mHint').hidden = !sb.hidden || R.time > 25 || screen !== 'race' || view !== 'cockpit';
     if (++mobTick % 4) return;               // the words at about 15 a second
     // top left: the next sprint (or the time-trial clock)
@@ -2718,6 +2870,7 @@ return { draw, WD, HD };
   function viewRider() {
     if (!R) return null;
     if (coop() && !R.opts.autopilot) { const m = myRider(); if (m && (m.role === 'active' || m.role === 'rest')) return m; }
+    if (R.practice && !mpOn() && pracRole() === 'rester' && R.player.active) { const p = SIM.partnerOf(R.player.active); if (p.role === 'rest') return p; }
     return R.player.active;
   }
   function mpStatus(msg, kind) {
@@ -2812,6 +2965,125 @@ return { draw, WD, HD };
     if ((d.pz | 0) > NET.seen.pz) { NET.seen.pz = d.pz | 0; if (d.pzw === 'pause' && screen === 'race') showMenu('pause'); else if (d.pzw === 'resume' && screen === 'pause') resume(); }
   }
   // one engine tick's input, put together from both players
+  // ---------- changeover practice: controls, read-out and tuning panel ----------
+  let sling2 = false, pracTick = 0;
+  const SANDBOX = false;   // the sandbox page has the settings panel; in the game the settings are fixed
+  const PRAC = { par: Object.assign({}, SIM.RELAY_DEF, { autoPace: 16.1 }) };   // autopilot partner at bunch pace, 58 km/h
+  PRAC.def = Object.assign({}, PRAC.par);
+  if (SANDBOX) try { const sv = JSON.parse(localStorage.getItem('sixdays-relay3') || '{}'); for (const k in PRAC.def) if (typeof sv[k] === 'number' && isFinite(sv[k])) PRAC.par[k] = sv[k]; } catch (e) {}
+  if (isTouch()) $('oPrac').value = 'rester';
+  const pracRole = () => { const v = $('oPrac').value; return v === 'both' && MOB ? 'rester' : v; };
+  const c1 = x => Math.max(-1, Math.min(1, x));
+  // the partner on autopilot holds a steady pace on the racing line
+  function autoRacer() {
+    const me = R.player.active, vt = PRAC.par.autoPace;
+    if (!me) return { steer: 0, thr: 0, sprint: false };
+    const want = 0.15 * vt * vt * vt / (me.par.pThr * (me.cond || 1)) + 0.15 * (vt - me.v);
+    return { steer: 0, thr: c1((want - me.throttle) * 4), sprint: false };
+  }
+  function pracInput(first, loc) {
+    const rm = NET.remote, remote = { steer: rm.st, thr: rm.thr, sprint: !!rm.sp }, role = pracRole();
+    let rc, rs;                                    // who rides the racing rider, who rides the resting rider
+    if (NET.mode === 'host') { if (iRace()) { rc = loc; rs = remote; } else { rc = remote; rs = loc; } }
+    else if (role === 'both') {
+      rc = { steer: c1((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + touch.steer), thr: c1((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + touch.thr), sprint: loc.sprint };
+      rs = { steer: (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), thr: (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0) };
+    } else if (role === 'racer') { rc = loc; rs = null; }
+    else { rs = loc; rc = autoRacer(); }
+    const input = { steer: rc.steer, throttleDelta: rc.thr * 0.5 * DT, sprint: rc.sprint, rest: rs ? { steer: rs.steer, thr: rs.thr } : null, restAuto: !rs };
+    if (first) {
+      if (NET.mode === 'host') {
+        const ps = NET.pendSling;                 // racer's press in slot 1, the incoming rider's in slot 2
+        if (iRace()) { if (slingPress) input.slingPress = true; if (ps !== null) { input.slingPress2 = true; if (ps >= 0) input.slingT2 = ps; } }
+        else { if (ps !== null) { input.slingPress = true; if (ps >= 0) input.slingT = ps; } if (slingPress) input.slingPress2 = true; }
+        NET.pendSling = null; NET.pendCall = false;
+      } else {
+        if (slingPress) input.slingPress = true; if (sling2) input.slingPress2 = true;
+        if (callToggle && role === 'racer') input.callToggle = true;
+        sling2 = false;
+      }
+    }
+    return input;
+  }
+  const kmh = v => (v * 3.6).toFixed(0);
+  function pracRender() {
+    const on = !!R && !!R.practice && !R.opts.autopilot && screen === 'race';
+    document.body.classList.toggle('prac', on);
+    $('prac').hidden = !on; if (!on) { $('tune').hidden = true; return; }
+    if (++pracTick % 4) return;
+    const me = R.player.active, p = me ? SIM.partnerOf(me) : null, rl = R.player.relay, P = R.relayPar, vr = viewRider();
+    if (!me || !p || p.role !== 'rest') { $('pState').textContent = ''; return; }
+    $('pRole').textContent = !mpOn() && pracRole() === 'both' ? 'WASD + X racing · arrows + Enter resting' : vr && vr.role === 'rest' ? 'you: RESTING rider' : 'you: RACING rider';
+    const g = rl.gap || 0, lat = rl.lat || 0, cl = rl.closing || 0, dist = g >= -0.5 ? Math.max(0, g) : SIM.LAP + g;
+    $('pGap').textContent = g >= -0.5 ? 'resting rider ' + dist.toFixed(0) + ' m ahead' : 'next pass in ' + dist.toFixed(0) + ' m' + (cl > 0.3 ? ' · ' + (dist / cl).toFixed(0) + ' s' : '');
+    $('pLat').textContent = lat.toFixed(1) + ' m ' + (rl.inLine ? '✓' : lat > P.boxWid ? '· too wide (max ' + P.boxWid.toFixed(1) + ')' : '· too close');
+    $('pLat').style.color = rl.inLine ? '#4ade80' : '#fbbf24';
+    $('pClose').textContent = (cl >= 0 ? '+' : '') + (cl * 3.6).toFixed(0) + ' km/h · ' + ((rl.passT || 0) >= P.tMax - 0.01 ? 'long' : (rl.passT || 0) <= P.tMin + 0.01 ? 'quick' : 'medium') + ' pass, ' + (rl.passT || 0).toFixed(1) + ' s';
+    $('pClose').style.color = '#e6e9ee';
+    $('pSpd').textContent = kmh(me.v) + ' / ' + kmh(p.v) + ' km/h' + (p.diveT > 0 && p.diveBoost > 0.15 ? ' · dive +' + (p.diveBoost * 3.6).toFixed(0) : '');
+    const st = $('pState');
+    if (R.qte) { st.textContent = 'LOCKED IN — speeds held · time the sling'; st.style.color = '#60a5fa'; }
+    else if ((rl.cd || 0) > 0) { st.textContent = 'Next sling possible in ' + Math.ceil(rl.cd) + ' s'; st.style.color = '#8b95a5'; }
+    else if (!rl.inLine) { st.textContent = lat > P.boxWid ? 'Resting rider: come down ' + (lat - P.boxWid).toFixed(1) + ' m to line up' : 'Resting rider: move up the track a little'; st.style.color = '#fbbf24'; }
+    else if (g >= -1) { st.textContent = 'LINED UP ✓ sling starts in ' + Math.max(0, g - P.passDist).toFixed(0) + ' m'; st.style.color = '#4ade80'; }
+    else { st.textContent = 'Lined up ✓ waiting for the pass'; st.style.color = '#4ade80'; }
+    const lq = R.lastQte, ls = $('pLast');
+    if (lq && lq.quality === 'missed') ls.textContent = 'Last: MISSED (nobody pressed)';
+    else if (lq && lq.vOut !== undefined) ls.textContent = 'Last: ' + lq.quality.toUpperCase() + (lq.a ? ' (' + lq.a + ' + ' + lq.b + ')' : '') + ' · ' + (lq.passT || 0).toFixed(1) + ' s pass · racing ' + kmh(lq.vRacer) + ', resting ' + kmh(lq.vRest) + ' → out at ' + kmh(lq.vOut) + ' km/h (jump ' + (lq.vOut >= lq.vRest ? '+' : '') + ((lq.vOut - lq.vRest) * 3.6).toFixed(0) + ')';
+    else ls.textContent = 'No sling yet';
+    $('pTuneB').hidden = !SANDBOX || NET.mode === 'guest'; $('pFill').hidden = NET.mode === 'guest';
+  }
+  // the sling zone on the radar: where the racing rider has to be for the sling to start
+  function pracRadar(c, me, lx, yOf) {
+    const a = R.player.active, p = a ? SIM.partnerOf(a) : null, rl = R.player.relay, P = R.relayPar;
+    if (!p || p.role !== 'rest' || !P) return;
+    const dp = p === me ? 0 : SIM.sd(me, p), x0 = lx(p.h - P.boxWid / W), x1 = lx(p.h - P.boxMin / W), y0 = yOf(dp), y1 = yOf(dp - P.passDist);
+    c.fillStyle = R.qte ? 'rgba(96,165,250,.5)' : rl.inLine ? 'rgba(74,222,128,.4)' : 'rgba(251,191,36,.35)';
+    c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.strokeStyle = R.qte ? '#2563eb' : rl.inLine ? '#15803d' : '#b45309'; c.lineWidth = 2; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  // phone buttons in practice: both riders are ridden, so nothing is greyed out except the sprint while resting
+  function pracMob() {
+    const vr = viewRider(), rest = !!vr && vr.role === 'rest';
+    $('mPad').classList.remove('dim'); $('mSprint').classList.toggle('dim', rest); $('mSlingB').hidden = false;
+    const call = !mpOn() && pracRole() === 'racer';
+    $('mChange').hidden = !call; if (call && $('mChange').dataset.l !== 'CALL') { $('mChange').dataset.l = 'CALL'; $('mChange').textContent = 'CALL'; }
+  }
+  // the tuning panel
+  {
+    const M = [
+      ['The sling zone and the pass'],
+      ['boxWid', 'Side gap allowed', 0.5, 4, 0.1, 'm'], ['passDist', 'Zone length (the sling starts this far behind)', 2, 15, 0.5, 'm'],
+      ['tMin', 'Shortest pass (big speed difference)', 0.3, 1.5, 0.1, 's'], ['tMax', 'Longest pass (matched speeds)', 1, 5, 0.25, 's'], ['winMul', 'Timing window size', 0.5, 3, 0.1, '×'], ['cooldown', 'Wait before another sling', 0, 10, 0.5, 's'],
+      ['The throw (speed it can add to the fresh rider)'],
+      ['throwPerfect', 'Perfect sling', 0, 30, 1, 'kmh'], ['throwGood', 'Good sling', 0, 30, 1, 'kmh'], ['throwFumble', 'Fumble', 0, 10, 0.5, 'kmh'],
+      ['fadeFrom', 'Throw weakens above this racing speed', 30, 65, 1, 'kmh'], ['fadeTo', '…down to its weakest at', 45, 75, 1, 'kmh'], ['fadeMin', 'Weakest throw (share of full)', 0, 1, 0.05, '×'],
+      ['overPerfect', 'Perfect: may pass the racing speed by', 0, 10, 0.5, 'kmh'], ['overGood', 'Good: may pass the racing speed by', 0, 10, 0.5, 'kmh'], ['fumbleLoss', 'Speed lost on a fumble', 0, 15, 0.5, 'kmh'],
+      ['outKeep', 'Speed the outgoing rider keeps', 0.5, 1, 0.05, '×'],
+      ['Riding the resting rider (top speed is threshold pace)'],
+      ['vMin', 'Slowest speed', 15, 35, 1, 'kmh'], ['vRate', 'How fast the speed control moves', 2, 20, 1, 'kmh'], ['acc', 'Acceleration', 0.5, 5, 0.25, 'm/s²'], ['dec', 'Braking', 0.5, 5, 0.25, 'm/s²'],
+      ['latRate', 'Speed up and down the track', 0.5, 4, 0.1, 'm/s'], ['diveMul', 'Speed gained diving down the banking', 0, 3, 0.1, '×'], ['climbMul', 'Speed lost climbing it', 0, 3, 0.1, '×'], ['diveHold', 'Dive speed held for', 0.5, 5, 0.25, 's'], ['coast', 'How fast it then fades', 0.1, 3, 0.1, 'm/s²'],
+      ['Autopilot partner (one-player practice)'],
+      ['autoPace', 'Racing rider pace', 40, 62, 1, 'kmh'], ['autoV', 'Resting rider drop-in speed', 25, 55, 1, 'kmh'], ['autoOff', 'Resting rider side gap', 0.3, 3, 0.05, 'm']
+    ];
+    const box = $('tuneList'), els = {};
+    const shown = (k, u) => u === 'kmh' ? PRAC.par[k] * 3.6 : PRAC.par[k];
+    const label = (m) => { const v = shown(m[0], m[5]); return (m[4] >= 1 ? v.toFixed(0) : m[4] >= 0.1 ? v.toFixed(1) : v.toFixed(2)) + ' ' + (m[5] === 'kmh' ? 'km/h' : m[5]); };
+    const save = () => { try { localStorage.setItem('sixdays-relay3', JSON.stringify(PRAC.par)); } catch (e) {} if (R && R.practice && R.relayPar && NET.mode !== 'guest') Object.assign(R.relayPar, PRAC.par); };
+    for (const m of M) {
+      if (m.length === 1) { const h = document.createElement('h4'); h.textContent = m[0]; box.appendChild(h); continue; }
+      const row = document.createElement('label'), nm = document.createElement('span'), val = document.createElement('b'), inp = document.createElement('input');
+      nm.textContent = m[1]; inp.type = 'range'; inp.min = m[2]; inp.max = m[3]; inp.step = m[4]; inp.value = shown(m[0], m[5]); val.textContent = label(m);
+      inp.addEventListener('input', () => { PRAC.par[m[0]] = m[5] === 'kmh' ? +inp.value / 3.6 : +inp.value; val.textContent = label(m); save(); });
+      row.appendChild(nm); row.appendChild(val); row.appendChild(inp); box.appendChild(row); els[m[0]] = { inp, val, m };
+    }
+    const changed = () => M.filter(m => m.length > 1 && Math.abs(PRAC.par[m[0]] - PRAC.def[m[0]]) > 1e-6).map(m => m[1] + ': ' + label(m)).join('; ') || 'All settings at their defaults';
+    $('pTuneB').addEventListener('click', () => { $('tune').hidden = !$('tune').hidden; $('tuneOut').textContent = ''; });
+    $('tuneX').addEventListener('click', () => { $('tune').hidden = true; });
+    $('tuneReset').addEventListener('click', () => { Object.assign(PRAC.par, PRAC.def); for (const k in els) { els[k].inp.value = shown(k, els[k].m[5]); els[k].val.textContent = label(els[k].m); } save(); $('tuneOut').textContent = 'Back to the defaults.'; });
+    $('tuneCopy').addEventListener('click', () => { const t = changed(); $('tuneOut').textContent = t; try { navigator.clipboard.writeText(t).catch(() => {}); } catch (e) {} });
+    $('pFill').addEventListener('click', () => { if (R && R.practice && NET.mode !== 'guest') for (const r of R.player.riders) { r.effort = 0; r.blown = false; r.reserve = r.maxReserve; } });
+  }
   function tickInput(first) {
     const loc = {
       steer: Math.max(-1, Math.min(1, (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.steer)),
@@ -2827,6 +3099,7 @@ return { draw, WD, HD };
       }
       return { byTeam: { [R.player.num]: li, [R.rival.num]: ri } };
     }
+    if (R.practice) return pracInput(first, loc);
     const src = NET.mode === 'host' && !iRace() ? { steer: NET.remote.st, thr: NET.remote.thr, sprint: !!NET.remote.sp } : loc;
     const input = { steer: src.steer, throttleDelta: src.thr * 0.5 * DT, sprint: src.sprint };
     if (first) {
@@ -2847,7 +3120,7 @@ return { draw, WD, HD };
   const RS = ['time', 'lapsDone', 'laps', 'nextSprintLap', 'toSprint', 'median', 'bunchFront', 'mainTail', 'timed', 'clock', 'endLaps', 'finished', 'over', 'escapeLead', 'chaseLevel', 'nChasers', 'homeHold', 'moveT', 'commit', 'respThr'];
   function encodeSnap() {
     const scr = screen === 'menu' ? 'lobby' : screen;
-    const d = { g: NET.gameId, hr: NET.mine, hh: NET.h2h ? 1 : 0, scr, sh: NET.shoutOut };
+    const d = { g: NET.gameId, hr: NET.mine, hh: NET.h2h ? 1 : 0, hp: $('oMpMode').value === 'practice' ? 1 : 0, scr, sh: NET.shoutOut };
     if (scr === 'lobby' || !R || R.opts.autopilot) { d.scr = 'lobby'; return d; }
     NET.snapN = (NET.snapN || 0) + 1; if (NET.snapN % 8 === 1 || NET.oGame !== NET.gameId) { d.o = R.opts; NET.oGame = NET.gameId; }   // the race settings only now and then: they never change mid-race
     d.r = R.riders.map(r => [RC.indexOf(r.role)].concat(RN.map(k => r3(r[k])), [RB.reduce((a, k, i) => a | (r[k] ? 1 << i : 0), 0), r.nb.lead ? r.nb.lead.id : -1, r3(r.nb.leadGap), r3(r.nb.gapAny), r3(r.nb.gapBack), r.nb.behind | 0]));
@@ -2861,6 +3134,7 @@ return { draw, WD, HD };
     S.lastQte = (vt === R.player ? R.lastQte : vt.lastQte) || null; S.tt = R.tt || null; S.ttTimes = R.ttTimes || null; S.elim = R.elim || null;
     S.counter = R.counter ? { at: R.counter.at, until: R.counter.until, kind: R.counter.kind } : null;
     S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;
+    if (R.practice) { const rl = R.player.relay; S.rl = { gap: r3(rl.gap), lat: r3(rl.lat), closing: r3(rl.closing), inLine: !!rl.inLine, reach: r3(rl.reach), cd: r3(rl.cd), passT: r3(rl.passT) }; S.par = R.relayPar; }
     S.gEscN = R.gEsc && R.gEsc.all ? R.gEsc.all.length : 0; S.esc = R.escapeTeam ? R.escapeTeam.num : 0;
     d.s = S;
     d.evs = R.events.length; d.ev = R.events.slice(-4).map(e => ({ t: e.t, kind: e.kind, text: e.text }));
@@ -2879,7 +3153,7 @@ return { draw, WD, HD };
   // ---------- guest ----------
   function guestReceive(d) {
     const first = !NET.snapAt; NET.snapAt = performance.now();
-    NET.h2h = !!d.hh; $('oMpMode').value = NET.h2h ? 'h2h' : 'coop';
+    NET.h2h = !!d.hh; $('oMpMode').value = NET.h2h ? 'h2h' : d.hp ? 'practice' : 'coop';
     if (d.hr === 'S' || d.hr === 'R') { const m = d.hr === 'S' ? 'R' : 'S'; if (m !== NET.mine || first) { NET.mine = m; $('oMine').value = m; } }
     if (first || NET.stKind !== 'green' || NET.lastMode !== NET.h2h) { NET.lastMode = NET.h2h; mpStatus('Linked. ' + (NET.h2h ? 'Head to head: you ride team 6 (light blue), the host rides team 7 (white).' : 'Co-op: you ride ' + nameOf(NET.mine) + ', the host rides ' + nameOf(otherType()) + '.') + ' The host starts the race.', 'green'); }
     if (NET.shoutSeen < 0) NET.shoutSeen = d.sh | 0;
@@ -2906,6 +3180,7 @@ return { draw, WD, HD };
     for (const k of RS) R[k] = S[k];
     R.sprint = S.sprint; R.qte = S.qte ? Object.assign({ team: R.player }, S.qte) : null; R._qt0 = S.qte ? S.qte.t : 0;
     R.lastQte = S.lastQte; R.tt = S.tt || undefined; if (S.ttTimes) R.ttTimes = S.ttTimes; R.elim = S.elim || undefined;
+    if (S.rl) Object.assign(R.player.relay, S.rl); if (S.par) R.relayPar = S.par;
     R.counter = S.counter; R.move = S.move; R.gEsc = { all: new Array(S.gEscN) }; R.escapeTeam = R.teams.find(t => t.num === S.esc) || null;
     d.r.forEach((a, i) => {
       const r = R.riders[i]; if (!r) return;
@@ -2936,7 +3211,7 @@ return { draw, WD, HD };
     const now = performance.now();
     if (!NET.tr || (!force && now - NET.sendAt < 100)) return;
     NET.sendAt = now;
-    const o = NET.out, racing = iRace() && screen === 'race';
+    const o = NET.out, racing = (iRace() || (R && R.practice)) && screen === 'race';   // in practice the resting rider is ridden too
     NET.tr.send('in', {
       st: racing ? Math.max(-1, Math.min(1, (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.steer)) : 0,
       thr: racing ? Math.max(-1, Math.min(1, (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.thr)) : 0,
@@ -3033,6 +3308,9 @@ return { draw, WD, HD };
       c.textAlign = 'center'; c.fillStyle = '#8b95a5'; c.font = '600 13px ui-monospace, monospace';
       c.fillText(screen === 'race' ? 'ROLLING START · everyone at 80% until the line' : 'READY · press Start race', OX, OY - 62);
       if (screen === 'race') { c.fillStyle = '#f59e0b'; c.font = '700 84px ui-monospace, monospace'; c.fillText(String(Math.ceil(-R.time)), OX, OY + 22); }
+    } else if (R.practice) {
+      c.textAlign = 'center'; c.fillStyle = '#8b95a5'; c.font = '600 14px ui-monospace, monospace'; c.fillText('CHANGEOVER PRACTICE', OX, OY - 20);
+      const lq = R.lastQte; if (lq && lq.vOut !== undefined) { c.fillStyle = '#e6e9ee'; c.font = '700 20px ui-monospace, monospace'; c.fillText(lq.quality.toUpperCase() + ' · out at ' + (lq.vOut * 3.6).toFixed(0) + ' km/h', OX, OY + 14); }
     } else {
       const laps = R.toSprint / LAP, final = !R.timed && R.nextSprintLap === R.laps, live = !!R.sprint;
       const blink = Math.floor(performance.now() / 250) % 2 === 0;
@@ -3066,7 +3344,8 @@ return { draw, WD, HD };
     for (const r of R.riders) if (r.role === 'down') { const [x, y] = P(r.s, r.h); c.fillStyle = '#ef4444'; c.font = 'bold 14px monospace'; c.fillText('✕', x, y + 5); }
   }
   function drawRadar() {
-    const c = rctx, Wd = 210, Hd = 520, padX = 14, back = 16, ahead = 30, py = Hd / (back + ahead), px = (Wd - 2 * padX);
+    const vr0 = R && R.practice ? viewRider() : null, flip = vr0 && vr0.role === 'rest';   // the resting rider needs to see who is coming up behind
+    const c = rctx, Wd = 210, Hd = 520, padX = 14, back = flip ? 30 : 16, ahead = flip ? 16 : 30, py = Hd / (back + ahead), px = (Wd - 2 * padX);
     c.clearRect(0, 0, Wd, Hd);
     c.fillStyle = '#b08a5a'; c.fillRect(padX, 0, px, Hd);
     c.fillStyle = '#12303f'; c.fillRect(0, 0, padX, Hd);
@@ -3078,6 +3357,7 @@ return { draw, WD, HD };
     c.fillText('sprint', lx(LANE.sprint), Hd - 4); c.fillText('race', lx(LANE.race), Hd - 4); c.fillText('relay', lx(LANE.relay), Hd - 4);
     if (!R || !viewRider()) return;
     const me = viewRider();
+    if (R.practice) pracRadar(c, me, lx, d => Hd - (d + back) * py);
     const yOf = d => Hd - (d + back) * py;
     // bends ahead/behind are tinted
     for (let d = -back; d < ahead; d += 1) if (SIM.isBend(SIM.mod(me.s + d, LAP))) { c.fillStyle = 'rgba(40,20,0,.16)'; c.fillRect(padX, yOf(d + 1), px, py + 0.5); }
@@ -3125,6 +3405,7 @@ return { draw, WD, HD };
     if (!MOB) { drawSling(); drawHud(); if (view === 'cockpit' && !R.tt) drawRiders(); if (R.tt) drawTT(); }
     drawToast(); if (MOB) mobRender();
     drawRadar();
+    pracRender();
     if (!R) return;
     if (mpOn() && !MOB && !R.opts.autopilot) drawYou();
     if (NET.mode === 'guest') return;           // the detail panels are the host's
@@ -3222,7 +3503,7 @@ return { draw, WD, HD };
   // back to the opening screen from the menu, a pause or the results: any link is dropped and the race in hand is abandoned
   $('bHome').addEventListener('click', () => { if (NET.mode !== 'solo') leaveGame(); else if (R && !R.opts.autopilot) demoRace(); showHome(); });
   showHome();
-  window.__game = { get R() { return R; }, get NET() { return NET; }, keys, touch, get MOB() { return MOB; }, get screen() { return screen; }, get PLAY() { return PLAY; } };
+  window.__game = { get PRAC() { return PRAC; }, get R() { return R; }, get NET() { return NET; }, keys, touch, get MOB() { return MOB; }, get screen() { return screen; }, get PLAY() { return PLAY; } };
 })();
 </script>
 <script>

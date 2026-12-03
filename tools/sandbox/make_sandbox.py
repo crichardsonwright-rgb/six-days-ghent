@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""Builds sandbox.html (the changeover practice sandbox) from the game's index.html.
-Usage: make_sandbox.py <index.html> <sandbox.html>
+"""Adds changeover practice to the game page.
+  make_sandbox.py <index.html> <sandbox.html>     builds the stand-alone sandbox page (practice is the only event; settings panel)
+  make_sandbox.py --app <index.html> <out.html>   adds Practice to the game itself as a multiplayer mode (fixed settings)
+If the game page already has practice in it (--app run before), strip is not possible: start from a page without it.
 Every edit is an exact-text replacement that must match once, so a change in the main game shows up as an error here."""
 import sys, os
+APP = sys.argv[1] == '--app'
+if APP: sys.argv.pop(1)
 src, dst = sys.argv[1], sys.argv[2]
 here = os.path.dirname(os.path.abspath(__file__))
 s = open(src).read()
+if 'RELAY_DEF' in s: sys.exit('this page already has changeover practice in it')
 def rep(a, b, n=1):
     global s
     c = s.count(a)
     assert c == n, ('expected %d, found %d: %s' % (n, c, a[:90]))
     s = s.replace(a, b)
 eng = open(os.path.join(here, 'engine_relay.js')).read()
-ui = open(os.path.join(here, 'ui_practice.js')).read()
+ui = open(os.path.join(here, 'ui_practice.js')).read().replace('/*__SANDBOX__*/true', 'false' if APP else 'true')
 css = open(os.path.join(here, 'practice.css')).read()
 html = open(os.path.join(here, 'practice.html')).read()
 
 # ---------------- page ----------------
-rep('<title>Six Days of Ghent</title>', '<title>Six Days — changeover sandbox</title>')
-rep('<link rel="manifest" href="manifest.webmanifest">\n', '')
-rep("if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});", "")
+if not APP:
+    rep('<title>Six Days of Ghent</title>', '<title>Six Days — changeover sandbox</title>')
+    rep('<link rel="manifest" href="manifest.webmanifest">\n', '')
+    rep("if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});", "")
 rep("  #mob .dim { opacity:.3; }", "  #mob .dim { opacity:.3; }\n" + css)
 rep('<div class="overlay" id="home">', html + '<div class="overlay" id="home">')
 
@@ -44,10 +50,17 @@ rep("      if (R.lab || R.elim || R.tt) break;", "      if (R.lab || R.elim || R
 rep("  return { EVENTS, eventResult,", "  return { RELAY_DEF, EVENTS, eventResult,")
 
 # ---------------- menu ----------------
-i = s.index('<select id="oMode">'); j = s.index('</select>', i)
-s = s[:i] + '<select id="oMode"><option value="practice" selected>Changeover practice (empty track, one team)</option>' + s[j:]
+if APP:
+    # in the game, practice is a multiplayer mode: co-op on an empty track
+    rep('<option value="h2h">Head to head: a team each</option></select>', '<option value="h2h">Head to head: a team each</option><option value="practice">Practice: changeovers on an empty track (co-op)</option></select>')
+    rep("    const mode = $('oMode').value; let eo;", "    const mode = NET.mode === 'host' && $('oMpMode').value === 'practice' ? 'practice' : $('oMode').value; let eo;")
+    rep("    NET.h2h = !!d.hh; $('oMpMode').value = NET.h2h ? 'h2h' : 'coop';", "    NET.h2h = !!d.hh; $('oMpMode').value = NET.h2h ? 'h2h' : d.hp ? 'practice' : 'coop';")
+    rep("hh: NET.h2h ? 1 : 0, scr, sh: NET.shoutOut };", "hh: NET.h2h ? 1 : 0, hp: $('oMpMode').value === 'practice' ? 1 : 0, scr, sh: NET.shoutOut };")
+else:
+    i = s.index('<select id="oMode">'); j = s.index('</select>', i)
+    s = s[:i] + '<select id="oMode"><option value="practice" selected>Changeover practice (empty track, one team)</option>' + s[j:]
 rep('      <label class="opt"><span>Rider who starts (rides, in one-rider events)</span>',
-    '      <label class="opt"><span>One player: you ride</span><select id="oPrac"><option value="both">Both riders (keyboard: WASD + arrows)</option><option value="racer">The racing rider (partner on autopilot)</option><option value="rester">The resting rider (partner on autopilot)</option></select></label>\n      <label class="opt"><span>Rider who starts (rides, in one-rider events)</span>')
+    '      <label class="opt"' + (' style="display:none"' if APP else '') + '><span>One player: you ride</span><select id="oPrac"><option value="both">Both riders (keyboard: WASD + arrows)</option><option value="racer">The racing rider (partner on autopilot)</option><option value="rester">The resting rider (partner on autopilot)</option></select></label>\n      <label class="opt"><span>Rider who starts (rides, in one-rider events)</span>')
 
 # ---------------- UI ----------------
 rep("    } else { SIX = null; curEv = { event: mode }; eo = { event: mode,", "    } else { SIX = null; curEv = { event: mode }; eo = mode === 'practice' ? { event: mode, crashes: false, relayPar: PRAC.par } : { event: mode,")
