@@ -627,7 +627,7 @@ const SIM = (() => {
     sprintLaps.push(o.laps);
     }
     if (EV.noSprints) { R.timed = false; }
-    if (EV.tt) { R.timed = false; R.tt = { laps: EV.tt, phase: 'runup', time: null, t0: null, n: 0, team: o.only || 0 }; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; }
+    if (EV.tt) { R.timed = false; R.tt = { laps: EV.tt, wind: 3, windLap: 1, kick: [1.4, 0.6, -1.2], phase: 'windup', time: null, t0: null, n: 0, team: o.only || 0 }; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; }
     if (EV.elim) { R.timed = false; R.elim = { every: opts.elimEvery || EV.elim, nextLap: opts.elimEvery || EV.elim, order: [], final: false, result: null }; sprintLaps.length = 0; sprintLaps.push(R.elim.nextLap); R.laps = o.laps = 9999; }
     if (EV.practice) { R.timed = false; R.practice = true; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; R.relayPar = Object.assign({}, RELAY_DEF, o.relayPar || {}); }
     if (o.manual && !EV.solo && !R.relayPar) R.relayPar = Object.assign({}, RELAY_DEF, o.relayPar || {});   // a co-op race: the resting rider is ridden by the second player
@@ -707,9 +707,11 @@ const SIM = (() => {
         if (!R.tt.team) R.tt.team = R.player.num;
         if (team.num !== R.tt.team) { team.out = true; team.active = null; act.role = 'off'; rest.role = 'off'; }
         else {
-          rest.role = 'active'; rest.dist = -(LAP + 60); rest.s = mod(rest.dist, LAP); rest.h = 0.5; rest.targetH = 0.5; rest.v = 12; rest.throttle = 1.1;
-          act.role = 'rest'; act.s = mod(-110, LAP); act.h = LANE.relay; act.v = REST_V;
-          team.active = rest; team.lastDist = rest.dist; team.relay.called = true; team.ttRider = act;
+          // the wind-up: the partner paces for three laps with the timed rider on the wheel, and releases them at the start line
+          const w0 = R.tt.wind * LAP;
+          rest.role = 'active'; rest.dist = -w0 - 2; rest.s = mod(rest.dist, LAP); rest.h = 0.45; rest.targetH = 0.45; rest.v = 11.5; rest.throttle = 0.6;
+          act.role = 'active'; act.dist = rest.dist - BIKE_LEN - 0.6; act.s = mod(act.dist, LAP); act.h = 0.45; act.targetH = 0.45; act.v = 11.5; act.throttle = 0.6; act.follow = rest;
+          team.active = rest; team.lastDist = rest.dist; team.ttRider = act; team.ttLead = rest;
         }
       }
     });
@@ -776,6 +778,7 @@ const SIM = (() => {
 
   // ---------- contact & crashes ----------
   function contact(R, a, b, kind, sev) {
+    if (R.tt) return;                             // a pacer and the rider on their wheel: nobody else on the track, nothing to crash into
     if (a.contactCd > 0 || b.contactCd > 0) return;
     a.contactCd = b.contactCd = 1.5;
     R.stats.contacts++;
@@ -860,6 +863,7 @@ const SIM = (() => {
     }
   }
   function relayUpdate(R, team, dt, input) {
+    if (R.tt) return;                             // time trials have their own hand-over: see ttWind
     const a = team.active; if (!a) return;
     const p = partnerOf(a); const rl = team.relay;
     if (p.role !== 'rest') { rl.state = 'idle'; return; }
@@ -1582,16 +1586,66 @@ const SIM = (() => {
   }
 
   // ---------- time trials: run-up, launch, then the clock ----------
+  // The rider on the wheel during the wind-up: stays as close in the slipstream as they can and answers every change of pace.
+  // A steady lift costs them nothing; a sudden one makes them sprint to hold the wheel, and that goes on the red bar they need for the timed laps.
+  function ttFollow(R, r) {
+    const L = r.follow, gap = sd(r, L) - BIKE_LEN;                                  // my front wheel to the pacer's back wheel
+    r.targetH = L.h; r.gapWant = 0.3;
+    const vDes = L.v + clamp(0.9 * (gap - 0.5), -0.5, 2.5);
+    const need = powerFor(r, vDes, 1 - r.draftRed) + 0.9 * (vDes - r.v);
+    r.throttle = clamp(need, 0.2, 1.3);
+    r.sprint = !r.blown && (need > 1.45 || (gap > 2.5 && r.v < L.v + 0.5));
+  }
+  // The hand-over: when the pacer's front wheel reaches the start line the timed rider is released and takes over
+  function ttWind(R, team, dt, input) {
+    const T = R.tt, lead = team.ttLead, fol = team.ttRider;
+    if (!lead || T.phase !== 'windup' || lead.role !== 'active') return;
+    const human = team.isPlayer && !R.opts.autopilot, toLine = -lead.dist, tGo = toLine / Math.max(5, lead.v);
+    T.windLap = clamp(T.wind - Math.floor(Math.max(0, toLine) / LAP), 1, T.wind);
+    const release = (quality, err) => {
+      const reach = sd(fol, lead), near = reach > 0 && reach < 6;                   // a rider who has lost the wheel cannot be thrown
+      if (!near && quality !== 'missed') quality = 'fumble';
+      team.qte = null; team.lastQte = { quality, err, time: R.time }; if (team === R.player) { R.qte = null; R.lastQte = team.lastQte; }
+      team.slings[quality]++; team.lastSling = { q: quality, t: R.time, seen: true };
+      const top = Math.max(fol.v, lead.v);
+      if (near) fol.v = quality === 'perfect' ? top + T.kick[0] : quality === 'good' ? top + T.kick[1] : Math.max(8, fol.v + T.kick[2]);
+      fol.follow = null; fol.sprint = false; fol.throttle = 1.3; fol.charge = 0; fol.wheel = null; fol.targetH = fol.h;
+      lead.role = 'rest'; lead.targetH = LANE.relay; lead.targetV = REST_V; lead.sprint = false; lead.v *= 0.9;
+      team.active = fol; team.lastDist = fol.dist; T.phase = T.t0 !== null ? 'timed' : 'runin'; T.release = { quality, v: fol.v, gap: reach - BIKE_LEN, red: fol.effort };
+      log(R, 'Release ' + quality.toUpperCase() + ': ' + lead.name + ' → ' + fol.name + ' at ' + (fol.v * 3.6).toFixed(1) + ' km/h', quality === 'perfect' || quality === 'good' ? 'good' : 'warn');
+    };
+    if (human) {
+      if (!team.qte && tGo <= 1.5) { const win = lead.par.slingWin; team.qte = { team, t: 0, dur: 2.1, ideal: 1.5, goodHalf: win / 2, perfectHalf: win * lead.par.slingPerfect / 2 }; if (team === R.player) R.qte = team.qte; }
+      const q = team.qte; if (!q) return;
+      q.t = q.ideal - tGo;                                                              // the marker is the pacer's wheel; the middle of the green is the line
+      if (input && (input.slingPress || input.slingPress2)) {
+        const tp = input.slingPress ? (input.slingT != null ? input.slingT : q.t) : (input.slingT2 != null ? input.slingT2 : q.t), e = Math.abs(tp - q.ideal);
+        release(e <= q.perfectHalf ? 'perfect' : e <= q.goodHalf ? 'good' : 'fumble', tp - q.ideal);
+      } else if (q.t >= q.dur + (R.qteGrace || 0)) release('missed', 0);            // no press: the rider comes round on their own
+    } else if (toLine <= 0) {
+      const roll = R.rng(), sl = lead.stats.sling / 100, pf = 0.2 + 0.5 * sl, ff = 0.03 + 0.10 * (1 - sl);
+      release(roll < ff ? 'fumble' : roll < ff + pf ? 'perfect' : 'good', 0);
+    }
+  }
   function ttAI(R, team, dt, act) {
     const r = team.active, ai = team.ai, T = R.tt; if (!r) return;
     r.sprint = false; r.gapWant = 0.25;
-    if (r !== team.ttRider) { r.throttle = 1.12; r.targetH = 0.5; team.relay.called = true; return; }      // the launcher: build speed high on the track
+    if (T.phase === 'windup' && r === team.ttLead) {
+      // the pacer: lift the speed steadily to what the rider on the wheel can follow without going over threshold, dropping to the black line for the last half lap
+      const fol = team.ttRider, toLine = Math.max(0, -r.dist), prog = clamp(1 - toLine / (T.wind * LAP), 0, 1);
+      const vHold = fol.par.vThr / Math.cbrt(1 - 0.85 * fol.par.draftMax);
+      const vEnd = Math.min(0.985 * r.par.vTop, vHold * 1.02), vDes = 11.5 + (vEnd - 11.5) * Math.pow(prog, 0.8);
+      r.targetH = toLine < 0.5 * LAP ? 0.08 : 0.45;
+      r.throttle = clamp(powerFor(r, vDes, r.par.ttDrag) + 0.8 * (vDes - r.v), 0.3, 1.3);
+      r.sprint = !r.blown && toLine < 130 && r.v < vEnd - 0.3;
+      return;
+    }
     const toLine = LAP - mod(r.dist, LAP), left = T.t0 === null ? toLine + T.laps * LAP : toLine + (T.laps - 1 - T.n) * LAP;
     const budget = r.par.burstT * 18.5;                                          // how far a full sprint lasts
-    r.throttle = 1.3;
-    if (T.t0 === null) { r.targetH = toLine < 28 ? 0.06 : 0.7; if (toLine < 28 && left <= budget + 28) r.sprint = true; }   // wind up high, then dive for the line
-    else { r.targetH = 0.06; if (left <= budget || r.blown) r.sprint = true; }
-    if (T.laps === 1 && toLine < 28) r.sprint = true;                             // a single lap: everything from the dive
+    r.throttle = 1.3; r.targetH = 0.06;
+    if (T.t0 === null) { if (left <= budget + 28) r.sprint = true; }
+    else if (left <= budget || r.blown) r.sprint = true;
+    if (T.laps === 1) r.sprint = true;                                            // a single lap: everything
   }
 
   // ---------- eliminations: the danger is at the back ----------
@@ -1866,7 +1920,7 @@ const SIM = (() => {
     if (r.role !== 'active') return;                 // crashed during contact
     // lateral movement
     let latT;
-    const human = r.team.isPlayer && !R.opts.autopilot;
+    const human = r.team.isPlayer && !R.opts.autopilot && !r.follow;
     if (human) {
       latT = (input.steer || 0) * 2.4;
       if (!input.steer) {
@@ -1960,6 +2014,7 @@ const SIM = (() => {
         if (inp.callToggle) { team.relay.called = !team.relay.called; log(R, team.relay.called ? 'Change called — partner will drop in on the next pass' : 'Change cancelled', 'info'); }
       } else if (R.lab) labAI(R, team, dt, act); else if (R.tt) ttAI(R, team, dt, act); else if (R.elim) elimAI(R, team, dt, act); else aiTeam(R, team, dt, act);
     }
+    if (R.tt) for (const team of R.teams) { if (team.out) continue; const f = team.ttRider; if (f && f.follow && f.role === 'active') ttFollow(R, f); ttWind(R, team, dt, tin(team)); }
     if (!neutral) for (const team of R.teams) if (!team.out) relayUpdate(R, team, dt, tin(team));
     const act2 = R.riders.filter(r => r.role === 'active');
     for (const r of act2) if (r.role === 'active') physicsActive(R, r, dt, act2, tin(r.team));
@@ -2008,7 +2063,17 @@ const SIM = (() => {
     }
     R.toSprint = Math.max(0, R.nextSprintLap * LAP - frontNorm);
     if (R.tt && R.time > 150 && !R.finished) { R.finished = true; R.over = 'finish'; }
-    if (R.tt && R.tt.phase === 'runup' && R.teams.some(t => t.active && t.active === t.ttRider)) R.tt.phase = 'runin';
+    if (R.tt && !R.finished) {
+      // the stopwatch runs on the timed rider's own wheel: it starts when that wheel reaches the start line, whether or not they have been released yet
+      const T = R.tt, tm = R.teams.find(t => t.num === T.team), f = tm && tm.ttRider;
+      if (f && f.role === 'active') {
+        if (T.t0 === null && f.dist >= 0) { T.t0 = R.time - f.dist / Math.max(1, f.v); headline(R, 'sprint', 'The clock is running'); }
+        if (T.t0 !== null) {
+          T.n = Math.min(T.laps, Math.floor(f.dist / LAP)); if (T.phase === 'runin') T.phase = 'timed';
+          if (f.dist >= T.laps * LAP) { T.time = R.time - (f.dist - T.laps * LAP) / Math.max(1, f.v) - T.t0; T.phase = 'done'; R.finished = true; R.over = 'finish'; }
+        }
+      }
+    }
     // ----- the elimination judge -----
     if (R.elim && !R.finished) {
       const E = R.elim, inRace = R.teams.filter(t => !E.order.includes(t.num) && !t.out);
@@ -2041,11 +2106,6 @@ const SIM = (() => {
       const d = t.active.dist;
       if (Math.floor(d / LAP) > Math.floor(t.lastDist / LAP)) {
         crossers.push([t, mod(d, LAP)]);
-        if (R.tt && t.active === t.ttRider) {                                   // the stopwatch: started and stopped on the line, corrected for the overshoot
-          const tx = R.time - mod(d, LAP) / Math.max(1, t.active.v);
-          if (R.tt.t0 === null) { R.tt.t0 = tx; R.tt.phase = 'timed'; headline(R, 'sprint', 'The clock is running'); }
-          else if (++R.tt.n >= R.tt.laps) { R.tt.time = tx - R.tt.t0; R.tt.phase = 'done'; R.finished = true; R.over = 'finish'; }
-        }
       }
       t.lastDist = d;
     }
@@ -2482,8 +2542,8 @@ return { draw, WD, HD };
     ['scratch', 'Scratch', 'One rider, 25 laps. First over the line wins.', 'about 5 minutes'],
     ['elim', 'Elimination', 'One rider. Every 3 laps the last rider over the line is out.', 'about 6 minutes'],
     ['teamelim', 'Team elimination', 'Both riders. Every 10 laps the last team over the line is out.', 'about 17 minutes'],
-    ['flying', 'Flying lap', 'One timed lap, launched by a sling from your partner.', 'about 1 minute'],
-    ['tt500', '500 m time trial', 'Three timed laps from a flying start.', 'about 2 minutes']
+    ['flying', 'Flying lap', 'Pace your partner up to speed for three laps, release them at the line, then ride one timed lap.', 'about 1 minute'],
+    ['tt500', '500 m time trial', 'Three laps of wind-up pacing your partner, a release at the line, then three timed laps.', 'about 1 minute']
   ];
   const WIZ = { step: 'type', mode: 'madison', mins: '5', rider: 'R', crash: true };
   const oneRider = m => { const E = SIM.EVENTS[m]; return !!E && (!!E.solo || !!E.tt); };
@@ -2510,7 +2570,7 @@ return { draw, WD, HD };
       T.textContent = P ? P[0] : E[1]; S.textContent = P ? P[1] : E[2];
       let h = '';
       if (m === 'madison') h += '<div class="setrow"><span>Length<small>So many minutes on the clock, then 50 laps to the finish</small></span>' + seg('mins', [...$('oLaps').options].map(o => [o.value, o.value + ' min']), WIZ.mins) + '</div>';
-      if (!P) h += '<div class="setrow"><span>' + (oneRider(m) ? 'Your rider' : 'Rider who starts') + '<small>' + (oneRider(m) ? (SIM.EVENTS[m].tt ? 'Rides the timed laps; your other rider gives the launch' : 'Only one of your pair rides this event') : 'Your other rider waits in the relay lane for the first change') + '</small></span>' + seg('rider', riderOpts(), WIZ.rider) + '</div>';
+      if (!P) h += '<div class="setrow"><span>' + (oneRider(m) ? 'Your rider' : 'Rider who starts') + '<small>' + (oneRider(m) ? (SIM.EVENTS[m].tt ? 'Rides the timed laps. You start on your other rider, pacing the three wind-up laps' : 'Only one of your pair rides this event') : 'Your other rider waits in the relay lane for the first change') + '</small></span>' + seg('rider', riderOpts(), WIZ.rider) + '</div>';
       h += '<div class="setrow"><span>Crashes<small>Touching wheels can bring riders down</small></span>' + seg('crash', [['1', 'On'], ['0', 'Off']], WIZ.crash ? '1' : '0') + '</div>';
       if (P) h += '<div class="note" style="margin-top:10px">Before each one-rider event you choose which of your pair rides it. Your progress is saved on this device after every event.' + (sv ? ' <b style="color:var(--amber)">Starting this replaces your saved race (' + esc(saveLine(sv)) + ').</b>' : '') + '</div>';
       h += '<div class="foot"><span class="note">' + (MOB ? 'Thumb pad to ride, hold SPRINT to sprint. ' : 'W / S effort, A / D steer, Space sprint, R change, X sling. ') + 'Pause any time for the full controls.</span><span><button class="primary" id="wStart">' + (P ? 'Start the first race ▸' : 'Start race ▸') + '</button></span></div>';
@@ -2558,7 +2618,7 @@ return { draw, WD, HD };
       head = '<h2>Next race: ' + EVNAME(nx.event) + (nx.minutes ? ' (' + nx.minutes + ' minutes + 50 laps)' : '') + ' — ' + evWhere(nx) + '</h2>' + nightStrip(nx);
       {
         const E = SIM.EVENTS[nx.event], one = oneRider(nx.event), want = E.pick ? E.pick.type : 'R'; $('oStart').value = want;
-        head += '<div class="setrow" style="border-top:0"><span>' + (one ? 'Your rider for this event' : 'Rider who starts') + '<small>' + (E.tt ? 'Rides the timed laps; your other rider gives the launch' : one ? 'Only one of your pair rides it' : 'Your other rider waits in the relay lane for the first change') + '</small></span>'
+        head += '<div class="setrow" style="border-top:0"><span>' + (one ? 'Your rider for this event' : 'Rider who starts') + '<small>' + (E.tt ? 'Rides the timed laps. You start on your other rider, pacing the three wind-up laps' : one ? 'Only one of your pair rides it' : 'Your other rider waits in the relay lane for the first change') + '</small></span>'
           + seg('rider', [['S', 'Sprinter — ' + SIM.PLAYER_TEAM.S.name + ' · tank ' + tankOf(0) + '%'], ['R', 'Roller — ' + SIM.PLAYER_TEAM.R.name + ' · tank ' + tankOf(1) + '%']], want) + '</div>';
       }
     } else if (SIX) {
@@ -2704,17 +2764,29 @@ return { draw, WD, HD };
     lines.forEach((l, i) => c.fillText(l, 470, 88 + i * 23)); c.globalAlpha = 1;
   }
   // ---------- time trials: phase, stopwatch and the times to beat ----------
+  // what the time-trial panel says, shared by the laptop and phone layouts
+  function ttText() {
+    const T = R.tt, q = R.qte, tm = R.teams.find(t => t.num === T.team) || R.player, fol = tm.ttRider, lead = tm.ttLead, me = tm.active;
+    if (T.phase === 'windup') {
+      const toLine = lead ? Math.max(0, -lead.dist) : 0, gap = fol && lead ? SIM.sd(fol, lead) - BIKE_LEN : 0, bad = fol && (fol.blown || gap > 3 || fol.effort > 0.35);
+      const hint = T.t0 !== null ? 'THE CLOCK IS RUNNING · RELEASE NOW' : q ? (MOB ? 'TAP SLING ON THE LINE' : 'PRESS X ON THE LINE') : !fol ? '' : fol.blown ? 'PARTNER HAS BLOWN · ease off' : gap > 3 ? 'PARTNER OFF THE WHEEL · ' + Math.round(gap) + ' m' : fol.effort > 0.35 ? 'partner in the red ' + Math.round(fol.effort * 100) + '% · lift it gently' : 'partner on your wheel · red ' + Math.round(fol.effort * 100) + '%';
+      return { head: 'WIND-UP · lap ' + (T.windLap || 1) + ' of ' + T.wind + ' · to the line', big: toLine > LAP ? (toLine / LAP).toFixed(1) + ' LAPS' : Math.round(toLine) + ' m', col: '#e6e9ee', hint, hcol: q ? '#22c55e' : bad ? '#ef4444' : '#f59e0b' };
+    }
+    if (T.phase === 'runin') return { head: 'RELEASED · ' + (T.release ? T.release.quality.toUpperCase() + ' at ' + (T.release.v * 3.6).toFixed(0) + ' km/h' : ''), big: 'GO', col: '#22c55e', hint: 'the clock starts on the line', hcol: '#f59e0b' };
+    if (T.phase === 'timed') return { head: 'ON THE CLOCK · lap ' + Math.min(T.laps, T.n + 1) + ' of ' + T.laps, big: (R.time - T.t0).toFixed(2) + ' s', col: '#22c55e', hint: 'hold the black line', hcol: '#f59e0b' };
+    return { head: 'FINISHED', big: T.time ? T.time.toFixed(3) + ' s' : '–', col: '#e6e9ee', hint: '', hcol: '#f59e0b' };
+  }
   function drawTT() {
     const c = octx, T = R.tt, mono = 'ui-monospace, monospace', me = R.player.active;
     c.fillStyle = '#0b0e14'; c.beginPath(); c.roundRect(8, 8, 254, 100, 8); c.fill();
     c.textAlign = 'center';
     const toLine = me ? LAP - (((me.dist % LAP) + LAP) % LAP) : 0;
-    const head = T.phase === 'runup' ? 'RUN-UP · build speed, stay high' : T.phase === 'runin' ? 'WIND UP HIGH · dive for the line' : T.phase === 'timed' ? 'ON THE CLOCK · lap ' + Math.min(T.laps, T.n + 1) + ' of ' + T.laps : 'FINISHED';
+    const tx = ttText(), head = tx.head;
     c.fillStyle = '#aab2bf'; c.font = '600 11px ' + mono; c.fillText(head, 135, 28);
-    c.font = '700 30px ' + mono; c.fillStyle = T.phase === 'timed' ? '#22c55e' : '#e6e9ee';
-    c.fillText(T.phase === 'timed' ? (R.time - T.t0).toFixed(2) + ' s' : T.phase === 'done' && T.time ? T.time.toFixed(3) + ' s' : T.phase === 'runin' ? Math.round(toLine) + ' m' : 'READY', 135, 62);
-    c.font = '700 13px ' + mono; c.fillStyle = '#f59e0b';
-    c.fillText(T.phase === 'runup' ? (R.qte ? 'PRESS X TO LAUNCH' : 'your partner is waiting up the track') : T.phase === 'runin' ? 'to the line' : T.phase === 'timed' ? 'hold the black line' : '', 135, 90);
+    c.font = '700 30px ' + mono; c.fillStyle = tx.col;
+    c.fillText(tx.big, 135, 62);
+    c.font = '700 12px ' + mono; c.fillStyle = tx.hcol;
+    c.fillText(tx.hint, 135, 90);
     // the times to beat
     const times = Object.keys(R.ttTimes || {}).map(n => ({ n: +n, time: R.ttTimes[n] })).sort((a, b) => a.time - b.time).slice(0, 8);
     c.fillStyle = 'rgba(8,10,16,.58)'; c.beginPath(); c.roundRect(10, 112, 250, times.length * 20 + 26, 8); c.fill();
@@ -2786,7 +2858,7 @@ return { draw, WD, HD };
     if (p) {
       box(664, 426, 226, 84);
       c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = '700 12px ' + mono; c.fillText('Partner · ' + p.name, 674, 443);
-      const gap = ((p.s - me.s) % LAP + LAP) % LAP; c.textAlign = 'right'; c.fillStyle = '#aab2bf'; c.font = '600 10px ' + mono; c.fillText(p.role === 'rest' ? Math.round(gap) + ' m ahead' : p.role === 'off' ? 'not riding' : p.role, 880, 443);
+      const gap = ((p.s - me.s) % LAP + LAP) % LAP; c.textAlign = 'right'; c.fillStyle = '#aab2bf'; c.font = '600 10px ' + mono; c.fillText(p.follow ? 'on your wheel' : p.role === 'rest' ? Math.round(gap) + ' m ahead' : p.role === 'off' ? 'not riding' : p.role, 880, 443);
       gauge(674, 464, 206, 'RED BAR', p.effort, '#ef4444', Math.round(p.effort * 100) + '%');
       gauge(674, 488, 206, 'NIGHT RESERVE', p.reserve / 100, '#22c55e', Math.round(p.reserve) + '%');
     }
@@ -2814,7 +2886,7 @@ return { draw, WD, HD };
     c.textAlign = 'center';
     if (q) {
       c.fillStyle = 'rgba(8,10,16,.72)'; c.beginPath(); c.roundRect(X0 - 18, Y - 46, Wd + 36, 96, 10); c.fill();
-      c.fillStyle = '#e6e9ee'; c.font = '700 17px ui-monospace, monospace'; c.fillText(coop() ? 'HAND SLING — BOTH press X in the green' : 'HAND SLING — press X in the green', 450, Y - 20);
+      c.fillStyle = '#e6e9ee'; c.font = '700 17px ui-monospace, monospace'; c.fillText(R.tt ? 'RELEASE — press X as you reach the line' : coop() ? 'HAND SLING — BOTH press X in the green' : 'HAND SLING — press X in the green', 450, Y - 20);
       c.fillStyle = '#0a0d11'; c.fillRect(X0, Y, Wd, 26);
       const f = v => X0 + Wd * v / q.dur;
       c.fillStyle = '#15803d'; c.fillRect(f(q.ideal - q.goodHalf), Y, f(q.ideal + q.goodHalf) - f(q.ideal - q.goodHalf), 26);
@@ -2972,7 +3044,7 @@ return { draw, WD, HD };
     const sb = $('mSlingBar'), sh = $('mSlingH'), sq = $('mSlingQ');
     if (q && screen === 'race') {
       sb.hidden = false; sq.hidden = false; sh.style.color = '#e6e9ee';
-      sh.textContent = R.tt ? 'LAUNCH — tap SLING in the green' : 'HAND SLING — tap SLING in the green';
+      sh.textContent = R.tt ? 'RELEASE — tap SLING as you reach the line' : 'HAND SLING — tap SLING in the green';
       const f = v => (Math.max(0, Math.min(1, v / q.dur)) * 100).toFixed(2) + '%';
       sq.innerHTML = '<i style="left:' + f(q.ideal - q.goodHalf) + ';width:calc(' + f(q.ideal + q.goodHalf) + ' - ' + f(q.ideal - q.goodHalf) + ');background:#15803d"></i><i style="left:' + f(q.ideal - q.perfectHalf) + ';width:calc(' + f(q.ideal + q.perfectHalf) + ' - ' + f(q.ideal - q.perfectHalf) + ');background:#4ade80"></i><em style="left:' + f(q.t) + '"></em>';
       if (q !== mBuzz && q.t >= q.ideal - q.perfectHalf) { mBuzz = q; try { navigator.vibrate && navigator.vibrate(25); } catch (e) {} }   // a tap on the wrist at the start of the perfect zone, where the phone allows it
@@ -3009,10 +3081,10 @@ return { draw, WD, HD };
     let L = '', B = '', D = '', bc = '#e6e9ee', dc = '#e6e9ee';
     if (R.tt) {
       const T = R.tt, toLine = me ? LAP - (((me.dist % LAP) + LAP) % LAP) : 0;
-      L = T.phase === 'runup' ? 'RUN-UP · build speed, stay high' : T.phase === 'runin' ? 'WIND UP HIGH · dive for the line' : T.phase === 'timed' ? 'ON THE CLOCK · lap ' + Math.min(T.laps, T.n + 1) + ' of ' + T.laps : 'FINISHED';
-      B = T.phase === 'timed' ? (R.time - T.t0).toFixed(2) + ' s' : T.phase === 'done' && T.time ? T.time.toFixed(3) + ' s' : T.phase === 'runin' ? Math.round(toLine) + ' m' : 'READY';
-      bc = T.phase === 'timed' ? '#22c55e' : '#e6e9ee';
-      D = T.phase === 'runup' ? (q ? 'TAP SLING TO LAUNCH' : 'partner waiting up the track') : T.phase === 'runin' ? 'to the line' : T.phase === 'timed' ? 'hold the black line' : ''; dc = '#f59e0b';
+      const tx = ttText(); L = tx.head; B = tx.big; bc = tx.col; D = tx.hint; dc = tx.hcol;
+
+
+
     } else if (R.time < 0) { L = 'ROLLING START · 80% to the line'; B = String(Math.ceil(-R.time)); bc = '#f59e0b'; }
     else {
       const laps = R.toSprint / LAP, final = !R.timed && R.nextSprintLap === R.laps, live = !!R.sprint;
