@@ -789,7 +789,7 @@ const SIM = (() => {
     if (!(team.isPlayer && !R.opts.autopilot)) fresh.h = out.h;   // thrown straight into the outgoing rider's place in the line
     team.lastSling = { q: quality, t: R.time, seen: false };
     if (quality === 'fumble' && !(team.isPlayer && !R.opts.autopilot)) fresh.h = clamp(out.h + 0.11, 0.02, 0.98);   // a fumbled change lands beside the line, not in it
-    if (man) fresh.v = slingSpeed(man, quality, out.v, fresh.v, fresh.diveT > 0 ? fresh.diveBoost : 0);
+    if (man) fresh.v = slingSpeed(man, quality, out.v, fresh.v);
     else fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);
     fresh.throttle = out.throttle; fresh.sprint = false; fresh.charge = 0; fresh.slingT = 0; fresh.wheel = null; fresh.targetH = team.ai.tgtH;
     out.role = 'rest'; out.v *= man ? man.outKeep : 0.85; out.manV = undefined; out.targetH = LANE.relay; out.targetV = REST_V; out.sprint = false;
@@ -862,70 +862,72 @@ const SIM = (() => {
       }
     }
   }
-  // ---------- the changeover, ridden by both riders ----------
-  // The resting rider is ridden like any other: speed and position on the track. There is no "call": the sling
-  // starts when the two riders are lined up and close enough (the sling zone), and once started it is locked in.
-  // How fast the fresh rider leaves depends on how fast they were going, how fast the racing rider arrived, and the timing.
+  // ---------- the changeover, ridden by both riders (simplified rules, 3 Dec) ----------
+  // The resting rider is ridden like any other (speed and position), up to their threshold pace, so resting never costs energy.
+  // A sling can be made at any speeds: it starts when the two are lined up and the racing rider is inside the zone, and is then locked in.
+  // While locked in, both riders are held to the speed they came in at (or their threshold pace if they were over it).
+  // Closely matched speeds = a long pass: a slow, easy timing bar, the fresh rider is already near full speed, and the throw adds little.
+  // A big speed difference = a quick pass: a fast bar, a bigger jump from the throw, but the fresh rider still comes out short of full speed.
   const RELAY_DEF = {
     // the sling zone
     boxWid: 1.5,      // m: the resting rider must be no more than this far up the track from the racing rider
     boxMin: 0.3,      // m: and at least this far (not on top of each other)
-    boxLen: 2.0,      // m: the sling starts when the racing rider is this close behind...
-    lead: 1.0,        // s: ...or this long from drawing level, whichever is further
-    after: 0.6,       // s: how long the timing bar runs on past the ideal moment
-    minClose: 0.5,    // m/s: the racing rider must be closing at least this fast
-    maxClose: 7.0,    // m/s: closing faster than this costs one grade (perfect -> good -> fumble)
-    winMul: 1.0,      // timing window, as a multiple of the rider's Hand Sling stat window
+    passDist: 6.0,    // m: the sling starts when the racing rider is this close behind; the pass is over when that distance is closed
+    tMin: 0.5,        // s: shortest pass (big speed difference)
+    tMax: 2.5,        // s: longest pass (matched speeds)
+    winMul: 1.0,      // timing window, as a multiple of the rider's Hand Sling stat window (which also grows with the length of the pass)
     cooldown: 3.0,    // s: after a sling or a miss before another can start
-    // the launch: out = resting speed + share x (racing speed - resting speed) + bonus
-    trPerfect: 0.9, trGood: 0.6, trFumble: 0.2,
-    bonusPerfect: 0.8, bonusGood: 0, bonusFumble: -1.0,   // m/s
-    vOutMin: 6.0,     // m/s
+    // the throw: how much speed it can add to the fresh rider
+    throwPerfect: 5.0, throwGood: 3.0, throwFumble: 0.5,   // m/s, at low speed
+    fadeFrom: 11.1,   // m/s (40 km/h): above this racing speed the throw gets weaker...
+    fadeTo: 16.7,     // m/s (60 km/h): ...down to
+    fadeMin: 0.5,     // this share of its strength
+    overPerfect: 0.5, overGood: 0,   // m/s: how far past the racing rider's speed the throw may take the fresh rider
+    fumbleLoss: 1.0,  // m/s lost on a fumble
     outKeep: 0.85,    // share of speed the outgoing rider keeps
-    // riding the resting rider
-    vMin: 6.0, vMax: 15.5,   // m/s
+    // riding the resting rider (top speed is the rider's own threshold pace)
+    vMin: 6.0,        // m/s
     vRate: 2.0,       // m/s of target speed per second of full push on the control
     acc: 2.0, dec: 2.5,      // m/s2
     latRate: 1.6,     // m/s up and down the track
     hMin: 0.14,       // lowest line the resting rider may take (share of track width)
     diveMul: 1.0,     // speed gained by dropping down the banking, as a multiple of what the racing rider gets
     climbMul: 1.0,    // speed lost by climbing it
-    diveHold: 2.0,    // s: after a dive the speed is held this long, and a sling inside it gets the dive bonus
-    diveCarry: 1.0,   // share of the dive's speed gain added on top of the launch (not on a fumble)
-    coast: 0.6,       // m/s2: how quickly speed above the chosen pace bleeds away (easing the control brakes harder)
-    vDiveMax: 17.5,   // m/s: the most a dive can take the resting rider to
-    vFree: 12.5,      // m/s: at this speed the resting rider stops recovering; above it the red bar fills
+    diveHold: 2.0,    // s: after a dive the speed is held this long before it fades
+    coast: 0.6,       // m/s2: how quickly speed above the chosen pace fades after that (easing the control brakes harder)
     // autopilot (one-player practice)
     autoOff: 0.85,    // m above the racing rider's line
     autoV: 10.5       // m/s when dropping in
   };
-  function slingSpeed(P, quality, vRacer, vRest, dive) {
-    const tr = quality === 'perfect' ? P.trPerfect : quality === 'good' ? P.trGood : P.trFumble;
-    const bn = quality === 'perfect' ? P.bonusPerfect : quality === 'good' ? P.bonusGood : P.bonusFumble;
-    return Math.max(P.vOutMin, vRest + tr * Math.max(0, vRacer - vRest) + bn + (quality === 'fumble' ? 0 : P.diveCarry * (dive || 0)));
+  function slingSpeed(P, quality, vRacer, vRest) {
+    const fade = 1 - (1 - P.fadeMin) * clamp((vRacer - P.fadeFrom) / Math.max(0.1, P.fadeTo - P.fadeFrom), 0, 1);   // harder to throw at speed
+    if (quality === 'fumble') return Math.max(5, vRest + P.throwFumble * fade - P.fumbleLoss);
+    const S = (quality === 'perfect' ? P.throwPerfect : P.throwGood) * fade, over = quality === 'perfect' ? P.overPerfect : P.overGood;
+    return vRest + Math.max(0, Math.min(S, vRacer - vRest + over));
   }
   function manualRelay(R, team, dt, input) {
     const a = team.active, p = partnerOf(a), rl = team.relay, P = R.relayPar;
     let g = mod(p.s - a.s, LAP); if (g > LAP / 2) g -= LAP;               // the resting rider is g metres ahead of the racing rider
     const lat = (p.h - a.h) * W, closing = a.v * pathFactor(a.s, a.h) - p.v * pathFactor(p.s, p.h);
-    const reach = Math.max(closing * P.lead, P.boxLen);
-    rl.gap = g; rl.lat = lat; rl.closing = closing; rl.reach = reach; rl.inLine = lat >= P.boxMin && lat <= P.boxWid;
+    rl.gap = g; rl.lat = lat; rl.closing = closing; rl.reach = P.passDist; rl.inLine = lat >= P.boxMin && lat <= P.boxWid;
+    rl.passT = clamp(P.passDist / Math.max(closing, 0.1), P.tMin, P.tMax);  // how long the pass would take at these speeds
     if (rl.state !== 'qte') {
       rl.state = 'idle'; rl.cd = Math.max(0, (rl.cd || 0) - dt);
-      if (rl.cd <= 0 && rl.inLine && closing >= P.minClose && g >= -0.5 && g <= reach) {
-        const ideal = clamp(g / Math.max(closing, 0.1), 0.3, P.lead), win = a.par.slingWin * P.winMul;
+      if (rl.cd <= 0 && rl.inLine && g >= -1 && g <= P.passDist) {
+        const ideal = rl.passT, win = a.par.slingWin * P.winMul * ideal;   // a longer pass is easier to time
         rl.state = 'qte';                                                  // locked in: drifting apart now does not cancel it
-        team.qte = { team, t: 0, dur: ideal + P.after, ideal, goodHalf: win / 2, perfectHalf: win * a.par.slingPerfect / 2, manual: true };
+        team.qte = { team, t: 0, dur: ideal * 1.4 + 0.2, ideal, goodHalf: win / 2, perfectHalf: win * a.par.slingPerfect / 2, manual: true,
+          capA: Math.min(a.v, a.par.vThr), capP: Math.min(p.v, p.par.vThr) };
         R.qte = team.qte;
       }
       return;
     }
     const q = team.qte; if (!q) { rl.state = 'idle'; return; } q.t += dt;
+    // locked in: both hold the speed they came in at (threshold pace at most), no sprinting
+    a.sprint = false; a.throttle = Math.min(a.throttle, 1.0); if (a.v > q.capA) a.v = q.capA;
     const grade = tp => { const e = Math.abs(tp - q.ideal); return e <= q.perfectHalf ? 'perfect' : e <= q.goodHalf ? 'good' : 'fumble'; };
-    const finish = (timing, err, extra) => {
-      let quality = timing;
-      if (quality !== 'fumble' && closing > P.maxClose) quality = quality === 'perfect' ? 'good' : 'fumble';   // arriving too fast to catch cleanly
-      const info = Object.assign({ quality, timing, err, time: R.time, vRacer: a.v, vRest: p.v, closing, lat, tooFast: quality !== timing, dive: p.diveT > 0 ? p.diveBoost : 0 }, extra);
+    const finish = (quality, err, extra) => {
+      const info = Object.assign({ quality, err, time: R.time, vRacer: a.v, vRest: p.v, closing, lat, passT: q.ideal }, extra);
       team.qte = null; R.qte = null; resolveSling(R, team, quality);
       info.vOut = team.active.v; team.lastQte = info; R.lastQte = info; rl.cd = P.cooldown; rl.called = false;
     };
@@ -943,23 +945,26 @@ const SIM = (() => {
     } else if (late) missed();
   }
   function restManual(r, dt, R, input) {
-    const P = R.relayPar, rl = r.team.relay, a = r.team.active, ri = input.rest;
+    const P = R.relayPar, rl = r.team.relay, a = r.team.active, ri = input.rest, q = r.team.qte;
+    const vTop = q ? q.capP : r.par.vThr;                                  // threshold pace at most; while locked in, the speed they came in at
+    let h1, braking = false;
     if (ri && !input.restAuto) {                                           // ridden by a player
-      r.targetV = clamp((r.manV ? r.targetV : r.v) + (ri.thr || 0) * P.vRate * dt, P.vMin, P.vMax); r.manV = 1;
-      var h1 = clamp(r.h + (ri.steer || 0) * P.latRate * dt / W, P.hMin, 0.97), braking = (ri.thr || 0) < 0;
+      r.targetV = clamp((r.manV ? r.targetV : r.v) + (ri.thr || 0) * P.vRate * dt, P.vMin, vTop); r.manV = 1;
+      h1 = clamp(r.h + (ri.steer || 0) * P.latRate * dt / W, P.hMin, 0.97); braking = (ri.thr || 0) < 0;
     } else {                                                               // autopilot: waits in the relay lane, drops in when a change is called
       const drop = rl.called && a;
-      r.targetH = drop ? clamp(a.h + P.autoOff / W, P.hMin, 0.95) : LANE.relay; r.targetV = drop ? P.autoV : REST_V; r.manV = undefined;
-      var h1 = r.h + clamp(r.targetH - r.h, -P.latRate * dt / W, P.latRate * dt / W), braking = false;
+      r.targetH = drop ? clamp(a.h + P.autoOff / W, P.hMin, 0.95) : LANE.relay; r.targetV = Math.min(drop ? P.autoV : REST_V, vTop); r.manV = undefined;
+      h1 = r.h + clamp(r.targetH - r.h, -P.latRate * dt / W, P.latRate * dt / W);
     }
     // the banking: dropping down it gives speed (most in the bends), climbing it costs speed
     const dh = h1 - r.h; r.h = h1;
-    if (dh < 0) { const v0 = r.v; r.v = Math.min(Math.max(r.v, P.vDiveMax), Math.sqrt(r.v * r.v + 2 * G * -dh * (isBend(r.s) ? BANK_BEND : BANK_STRAIGHT) * r.par.dive * P.diveMul)); if (r.diveT <= 0) r.diveBoost = 0; r.diveBoost += r.v - v0; r.diveT = P.diveHold; }
+    if (dh < 0) { const v0 = r.v; r.v = Math.sqrt(r.v * r.v + 2 * G * -dh * (isBend(r.s) ? BANK_BEND : BANK_STRAIGHT) * r.par.dive * P.diveMul); if (r.diveT <= 0) r.diveBoost = 0; r.diveBoost += r.v - v0; r.diveT = P.diveHold; }
     else if (dh > 0) r.v = Math.sqrt(Math.max(r.v * r.v - 2 * G * dh * BANK_CLIMB * P.climbMul, P.vMin * P.vMin));
     if (r.diveT > 0) r.diveT -= dt;
     r.v += clamp(r.targetV - r.v, -(braking ? P.dec : r.diveT > 0 ? 0 : P.coast) * dt, P.acc * dt);   // speed from a dive is kept for a while, not braked away
+    if (r.v > vTop) r.v = vTop;
     r.s = mod(r.s + r.v * pathFactor(r.s, r.h) * dt, LAP);
-    const rec = clamp(1 - (r.v - REST_V) / Math.max(0.5, P.vFree - REST_V), -1, 1);   // 1 at relay-lane pace, 0 at vFree, negative above
+    const rec = clamp(1 - (r.v - REST_V) / Math.max(0.5, r.par.vThr - REST_V), 0, 1);   // full recovery at relay-lane pace, none at threshold pace, never a cost
     r.effort = clamp(r.effort - dt / (r.par.drainT * (R.restDrainMul || 1)) * rec, 0, 1);
     if (r.blown && r.effort < 0.5) r.blown = false;
     r.reserve = clamp(r.reserve + dt * 100 / 2400 * rec, 0, r.maxReserve);
@@ -2963,7 +2968,7 @@ return { draw, WD, HD };
   let sling2 = false, pracTick = 0;
   const PRAC = { par: Object.assign({}, SIM.RELAY_DEF, { autoPace: 13.9 }) };
   PRAC.def = Object.assign({}, PRAC.par);
-  try { const sv = JSON.parse(localStorage.getItem('sixdays-relay') || '{}'); for (const k in PRAC.def) if (typeof sv[k] === 'number' && isFinite(sv[k])) PRAC.par[k] = sv[k]; } catch (e) {}
+  try { const sv = JSON.parse(localStorage.getItem('sixdays-relay2') || '{}'); for (const k in PRAC.def) if (typeof sv[k] === 'number' && isFinite(sv[k])) PRAC.par[k] = sv[k]; } catch (e) {}
   if (isTouch()) $('oPrac').value = 'rester';
   const pracRole = () => { const v = $('oPrac').value; return v === 'both' && MOB ? 'rester' : v; };
   const c1 = x => Math.max(-1, Math.min(1, x));
@@ -3011,19 +3016,18 @@ return { draw, WD, HD };
     $('pGap').textContent = g >= -0.5 ? 'resting rider ' + dist.toFixed(0) + ' m ahead' : 'next pass in ' + dist.toFixed(0) + ' m' + (cl > 0.3 ? ' · ' + (dist / cl).toFixed(0) + ' s' : '');
     $('pLat').textContent = lat.toFixed(1) + ' m ' + (rl.inLine ? '✓' : lat > P.boxWid ? '· too wide (max ' + P.boxWid.toFixed(1) + ')' : '· too close');
     $('pLat').style.color = rl.inLine ? '#4ade80' : '#fbbf24';
-    $('pClose').textContent = (cl >= 0 ? '+' : '') + (cl * 3.6).toFixed(0) + ' km/h' + (cl > P.maxClose ? ' · too fast' : cl < P.minClose ? ' · not closing' : ' ✓');
-    $('pClose').style.color = cl > P.maxClose || cl < P.minClose ? '#fbbf24' : '#4ade80';
+    $('pClose').textContent = (cl >= 0 ? '+' : '') + (cl * 3.6).toFixed(0) + ' km/h · ' + ((rl.passT || 0) >= P.tMax - 0.01 ? 'long' : (rl.passT || 0) <= P.tMin + 0.01 ? 'quick' : 'medium') + ' pass, ' + (rl.passT || 0).toFixed(1) + ' s';
+    $('pClose').style.color = '#e6e9ee';
     $('pSpd').textContent = kmh(me.v) + ' / ' + kmh(p.v) + ' km/h' + (p.diveT > 0 && p.diveBoost > 0.15 ? ' · dive +' + (p.diveBoost * 3.6).toFixed(0) : '');
     const st = $('pState');
-    if (R.qte) { st.textContent = 'LOCKED IN — time the sling'; st.style.color = '#60a5fa'; }
+    if (R.qte) { st.textContent = 'LOCKED IN — speeds held · time the sling'; st.style.color = '#60a5fa'; }
     else if ((rl.cd || 0) > 0) { st.textContent = 'Next sling possible in ' + Math.ceil(rl.cd) + ' s'; st.style.color = '#8b95a5'; }
     else if (!rl.inLine) { st.textContent = lat > P.boxWid ? 'Resting rider: come down ' + (lat - P.boxWid).toFixed(1) + ' m to line up' : 'Resting rider: move up the track a little'; st.style.color = '#fbbf24'; }
-    else if (cl < P.minClose) { st.textContent = 'Lined up, but the racing rider is not catching'; st.style.color = '#fbbf24'; }
-    else if (g >= -0.5) { st.textContent = 'LINED UP ✓ sling starts in ' + Math.max(0, g - (rl.reach || 0)).toFixed(0) + ' m' + (cl > P.maxClose ? ' — arriving too fast, costs a grade' : ''); st.style.color = cl > P.maxClose ? '#fbbf24' : '#4ade80'; }
+    else if (g >= -1) { st.textContent = 'LINED UP ✓ sling starts in ' + Math.max(0, g - P.passDist).toFixed(0) + ' m'; st.style.color = '#4ade80'; }
     else { st.textContent = 'Lined up ✓ waiting for the pass'; st.style.color = '#4ade80'; }
     const lq = R.lastQte, ls = $('pLast');
     if (lq && lq.quality === 'missed') ls.textContent = 'Last: MISSED (nobody pressed)';
-    else if (lq && lq.vOut !== undefined) ls.textContent = 'Last: ' + lq.quality.toUpperCase() + (lq.a ? ' (' + lq.a + ' + ' + lq.b + ')' : '') + (lq.tooFast ? ' · arrived too fast' : '') + ' · racing in at ' + kmh(lq.vRacer) + ', resting at ' + kmh(lq.vRest) + (lq.dive > 0.15 ? ' + dive ' + (lq.dive * 3.6).toFixed(0) : '') + ' → out at ' + kmh(lq.vOut) + ' km/h';
+    else if (lq && lq.vOut !== undefined) ls.textContent = 'Last: ' + lq.quality.toUpperCase() + (lq.a ? ' (' + lq.a + ' + ' + lq.b + ')' : '') + ' · ' + (lq.passT || 0).toFixed(1) + ' s pass · racing ' + kmh(lq.vRacer) + ', resting ' + kmh(lq.vRest) + ' → out at ' + kmh(lq.vOut) + ' km/h (jump ' + (lq.vOut >= lq.vRest ? '+' : '') + ((lq.vOut - lq.vRest) * 3.6).toFixed(0) + ')';
     else ls.textContent = 'No sling yet';
     $('pTuneB').hidden = NET.mode === 'guest'; $('pFill').hidden = NET.mode === 'guest';
   }
@@ -3031,7 +3035,7 @@ return { draw, WD, HD };
   function pracRadar(c, me, lx, yOf) {
     const a = R.player.active, p = a ? SIM.partnerOf(a) : null, rl = R.player.relay, P = R.relayPar;
     if (!p || p.role !== 'rest' || !P) return;
-    const dp = p === me ? 0 : SIM.sd(me, p), x0 = lx(p.h - P.boxWid / W), x1 = lx(p.h - P.boxMin / W), y0 = yOf(dp), y1 = yOf(dp - Math.max(rl.reach || P.boxLen, P.boxLen));
+    const dp = p === me ? 0 : SIM.sd(me, p), x0 = lx(p.h - P.boxWid / W), x1 = lx(p.h - P.boxMin / W), y0 = yOf(dp), y1 = yOf(dp - P.passDist);
     c.fillStyle = R.qte ? 'rgba(96,165,250,.5)' : rl.inLine ? 'rgba(74,222,128,.4)' : 'rgba(251,191,36,.35)';
     c.fillRect(x0, y0, x1 - x0, y1 - y0);
     c.strokeStyle = R.qte ? '#2563eb' : rl.inLine ? '#15803d' : '#b45309'; c.lineWidth = 2; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
@@ -3046,23 +3050,24 @@ return { draw, WD, HD };
   // the tuning panel
   {
     const M = [
-      ['The sling zone'],
-      ['boxWid', 'Side gap allowed', 0.5, 4, 0.1, 'm'], ['boxLen', 'Starts when this close behind', 0.5, 8, 0.5, 'm'], ['lead', '…or this long before drawing level', 0.4, 2, 0.1, 's'],
-      ['minClose', 'Slowest closing speed', 0, 10, 1, 'kmh'], ['maxClose', 'Fastest clean closing speed', 5, 60, 1, 'kmh'], ['winMul', 'Timing window size', 0.5, 3, 0.1, '×'], ['cooldown', 'Wait before another sling', 0, 10, 0.5, 's'],
-      ['The launch (share of the speed difference passed on)'],
-      ['trPerfect', 'Perfect sling', 0, 1.2, 0.05, '×'], ['trGood', 'Good sling', 0, 1.2, 0.05, '×'], ['trFumble', 'Fumble', 0, 1.2, 0.05, '×'],
-      ['bonusPerfect', 'Perfect: extra speed', -10, 10, 0.5, 'kmh'], ['bonusGood', 'Good: extra speed', -10, 10, 0.5, 'kmh'], ['bonusFumble', 'Fumble: extra speed', -15, 5, 0.5, 'kmh'],
+      ['The sling zone and the pass'],
+      ['boxWid', 'Side gap allowed', 0.5, 4, 0.1, 'm'], ['passDist', 'Zone length (the sling starts this far behind)', 2, 15, 0.5, 'm'],
+      ['tMin', 'Shortest pass (big speed difference)', 0.3, 1.5, 0.1, 's'], ['tMax', 'Longest pass (matched speeds)', 1, 5, 0.25, 's'], ['winMul', 'Timing window size', 0.5, 3, 0.1, '×'], ['cooldown', 'Wait before another sling', 0, 10, 0.5, 's'],
+      ['The throw (speed it can add to the fresh rider)'],
+      ['throwPerfect', 'Perfect sling', 0, 30, 1, 'kmh'], ['throwGood', 'Good sling', 0, 30, 1, 'kmh'], ['throwFumble', 'Fumble', 0, 10, 0.5, 'kmh'],
+      ['fadeFrom', 'Throw weakens above this racing speed', 30, 60, 1, 'kmh'], ['fadeTo', '…down to its weakest at', 45, 70, 1, 'kmh'], ['fadeMin', 'Weakest throw (share of full)', 0, 1, 0.05, '×'],
+      ['overPerfect', 'Perfect: may pass the racing speed by', 0, 10, 0.5, 'kmh'], ['overGood', 'Good: may pass the racing speed by', 0, 10, 0.5, 'kmh'], ['fumbleLoss', 'Speed lost on a fumble', 0, 15, 0.5, 'kmh'],
       ['outKeep', 'Speed the outgoing rider keeps', 0.5, 1, 0.05, '×'],
-      ['Riding the resting rider'],
-      ['vMin', 'Slowest speed', 15, 35, 1, 'kmh'], ['vMax', 'Fastest speed', 40, 65, 1, 'kmh'], ['vRate', 'How fast the speed control moves', 2, 20, 1, 'kmh'], ['acc', 'Acceleration', 0.5, 5, 0.25, 'm/s²'], ['dec', 'Braking', 0.5, 5, 0.25, 'm/s²'],
-      ['latRate', 'Speed up and down the track', 0.5, 4, 0.1, 'm/s'], ['diveMul', 'Speed gained diving down the banking', 0, 3, 0.1, '×'], ['climbMul', 'Speed lost climbing it', 0, 3, 0.1, '×'], ['diveHold', 'Dive speed held for', 0.5, 5, 0.25, 's'], ['diveCarry', 'Dive bonus added to the launch', 0, 2, 0.1, '×'], ['coast', 'How fast dive speed fades', 0.1, 3, 0.1, 'm/s²'], ['vDiveMax', 'Top speed from a dive', 45, 75, 1, 'kmh'], ['vFree', 'Speed at which recovery stops', 36, 60, 1, 'kmh'],
+      ['Riding the resting rider (top speed is threshold pace)'],
+      ['vMin', 'Slowest speed', 15, 35, 1, 'kmh'], ['vRate', 'How fast the speed control moves', 2, 20, 1, 'kmh'], ['acc', 'Acceleration', 0.5, 5, 0.25, 'm/s²'], ['dec', 'Braking', 0.5, 5, 0.25, 'm/s²'],
+      ['latRate', 'Speed up and down the track', 0.5, 4, 0.1, 'm/s'], ['diveMul', 'Speed gained diving down the banking', 0, 3, 0.1, '×'], ['climbMul', 'Speed lost climbing it', 0, 3, 0.1, '×'], ['diveHold', 'Dive speed held for', 0.5, 5, 0.25, 's'], ['coast', 'How fast it then fades', 0.1, 3, 0.1, 'm/s²'],
       ['Autopilot partner (one-player practice)'],
       ['autoPace', 'Racing rider pace', 40, 62, 1, 'kmh'], ['autoV', 'Resting rider drop-in speed', 25, 55, 1, 'kmh'], ['autoOff', 'Resting rider side gap', 0.3, 3, 0.05, 'm']
     ];
     const box = $('tuneList'), els = {};
     const shown = (k, u) => u === 'kmh' ? PRAC.par[k] * 3.6 : PRAC.par[k];
     const label = (m) => { const v = shown(m[0], m[5]); return (m[4] >= 1 ? v.toFixed(0) : m[4] >= 0.1 ? v.toFixed(1) : v.toFixed(2)) + ' ' + (m[5] === 'kmh' ? 'km/h' : m[5]); };
-    const save = () => { try { localStorage.setItem('sixdays-relay', JSON.stringify(PRAC.par)); } catch (e) {} if (R && R.practice && R.relayPar && NET.mode !== 'guest') Object.assign(R.relayPar, PRAC.par); };
+    const save = () => { try { localStorage.setItem('sixdays-relay2', JSON.stringify(PRAC.par)); } catch (e) {} if (R && R.practice && R.relayPar && NET.mode !== 'guest') Object.assign(R.relayPar, PRAC.par); };
     for (const m of M) {
       if (m.length === 1) { const h = document.createElement('h4'); h.textContent = m[0]; box.appendChild(h); continue; }
       const row = document.createElement('label'), nm = document.createElement('span'), val = document.createElement('b'), inp = document.createElement('input');
@@ -3127,7 +3132,7 @@ return { draw, WD, HD };
     S.lastQte = (vt === R.player ? R.lastQte : vt.lastQte) || null; S.tt = R.tt || null; S.ttTimes = R.ttTimes || null; S.elim = R.elim || null;
     S.counter = R.counter ? { at: R.counter.at, until: R.counter.until, kind: R.counter.kind } : null;
     S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;
-    if (R.practice) { const rl = R.player.relay; S.rl = { gap: r3(rl.gap), lat: r3(rl.lat), closing: r3(rl.closing), inLine: !!rl.inLine, reach: r3(rl.reach), cd: r3(rl.cd) }; S.par = R.relayPar; }
+    if (R.practice) { const rl = R.player.relay; S.rl = { gap: r3(rl.gap), lat: r3(rl.lat), closing: r3(rl.closing), inLine: !!rl.inLine, reach: r3(rl.reach), cd: r3(rl.cd), passT: r3(rl.passT) }; S.par = R.relayPar; }
     S.gEscN = R.gEsc && R.gEsc.all ? R.gEsc.all.length : 0; S.esc = R.escapeTeam ? R.escapeTeam.num : 0;
     d.s = S;
     d.evs = R.events.length; d.ev = R.events.slice(-4).map(e => ({ t: e.t, kind: e.kind, text: e.text }));

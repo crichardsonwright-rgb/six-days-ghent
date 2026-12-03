@@ -33,7 +33,7 @@ rep("      if (R.tt) {\n        // a timed run: one team on the track.",
 rep("    const out = team.active, fresh = partnerOf(out);\n    fresh.role = 'active'; fresh.dist = out.dist; fresh.s = out.s; fresh.latV = 0;",
     "    const out = team.active, fresh = partnerOf(out), man = R.relayPar && team === R.player && !R.opts.autopilot ? R.relayPar : null;\n    fresh.role = 'active'; fresh.latV = 0;\n    if (man) fresh.dist = out.dist + sd(out, fresh);          // the fresh rider carries on from where they are, not from the outgoing rider's place\n    else { fresh.dist = out.dist; fresh.s = out.s; }")
 rep("    fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);",
-    "    if (man) fresh.v = slingSpeed(man, quality, out.v, fresh.v, fresh.diveT > 0 ? fresh.diveBoost : 0);\n    else fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);")
+    "    if (man) fresh.v = slingSpeed(man, quality, out.v, fresh.v);\n    else fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);")
 rep("    out.role = 'rest'; out.v *= 0.85; out.targetH = LANE.relay;", "    out.role = 'rest'; out.v *= man ? man.outKeep : 0.85; out.manV = undefined; out.targetH = LANE.relay;")
 rep("    if (p.role !== 'rest') { rl.state = 'idle'; return; }\n    const human = team.isPlayer && !R.opts.autopilot;",
     "    if (p.role !== 'rest') { rl.state = 'idle'; return; }\n    const human = team.isPlayer && !R.opts.autopilot;\n    if (R.relayPar && human && team === R.player) return manualRelay(R, team, dt, input || {});")
@@ -60,7 +60,7 @@ rep("    if (coop() && !R.opts.autopilot) { const m = myRider(); if (m && (m.rol
     "    if (coop() && !R.opts.autopilot) { const m = myRider(); if (m && (m.role === 'active' || m.role === 'rest')) return m; }\n    if (R.practice && !mpOn() && pracRole() === 'rester' && R.player.active) { const p = SIM.partnerOf(R.player.active); if (p.role === 'rest') return p; }\n    return R.player.active;")
 rep("    const src = NET.mode === 'host' && !iRace() ?", "    if (R.practice) return pracInput(first, loc);\n    const src = NET.mode === 'host' && !iRace() ?")
 rep("    const o = NET.out, racing = iRace() && screen === 'race';", "    const o = NET.out, racing = (iRace() || (R && R.practice)) && screen === 'race';   // in practice the resting rider is ridden too")
-rep("    S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;", "    S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;\n    if (R.practice) { const rl = R.player.relay; S.rl = { gap: r3(rl.gap), lat: r3(rl.lat), closing: r3(rl.closing), inLine: !!rl.inLine, reach: r3(rl.reach), cd: r3(rl.cd) }; S.par = R.relayPar; }")
+rep("    S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;", "    S.move = R.move ? { lap0: R.move.lap0, t0: R.move.t0 } : null;\n    if (R.practice) { const rl = R.player.relay; S.rl = { gap: r3(rl.gap), lat: r3(rl.lat), closing: r3(rl.closing), inLine: !!rl.inLine, reach: r3(rl.reach), cd: r3(rl.cd), passT: r3(rl.passT) }; S.par = R.relayPar; }")
 rep("    R.counter = S.counter; R.move = S.move;", "    if (S.rl) Object.assign(R.player.relay, S.rl); if (S.par) R.relayPar = S.par;\n    R.counter = S.counter; R.move = S.move;")
 rep("  function tickInput(first) {", ui + "  function tickInput(first) {")
 # views
