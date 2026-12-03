@@ -553,6 +553,7 @@ const SIM = (() => {
       // eliminations: the winner of the last sprint, then the rest in reverse order of going out
       const live = R.teams.filter(t => !R.elim.order.includes(t.num)).sort((a, b) => (b.active ? b.active.dist : -1e9) - (a.active ? a.active.dist : -1e9)).map(t => t.num);
       const nums = (R.elim.result || live).concat(R.elim.result ? [] : R.elim.order.slice().reverse()).concat(R.elim.result ? R.elim.order.slice().reverse().filter(n => !R.elim.result.includes(n)) : []);
+      for (const t of R.teams) if (!nums.includes(t.num)) nums.push(t.num);          // a team taken out by a crash is not in the order of going out: it is placed last
       return nums.map((n, i) => { const t = R.teams.find(q => q.num === n); return { num: n, name: t.name, pos: i + 1, laps: 0, pts: 0, placing: EV.placing[i] || 0, lapsToOverall: 0 }; });
     }
     const rows = R.teams.map(row);
@@ -627,7 +628,7 @@ const SIM = (() => {
     }
     if (EV.noSprints) { R.timed = false; }
     if (EV.tt) { R.timed = false; R.tt = { laps: EV.tt, wind: 3, windLap: 1, kick: [1.4, 0.6, -1.2], phase: 'windup', time: null, t0: null, n: 0, team: o.only || 0 }; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; }
-    if (EV.elim) { R.timed = false; R.elim = { every: opts.elimEvery || EV.elim, nextLap: opts.elimEvery || EV.elim, order: [], final: false, result: null }; sprintLaps.length = 0; sprintLaps.push(R.elim.nextLap); R.laps = o.laps = 9999; }
+    if (EV.elim) { R.timed = false; R.elim = { every: opts.elimEvery || EV.elim, nextLap: opts.elimEvery || EV.elim, order: [], final: false, result: null }; R.eStats = { lapped: 0, awayT: 0, bridges: 0, longMoves: 0, covers: 0, overs: 0 }; sprintLaps.length = 0; sprintLaps.push(R.elim.nextLap); R.laps = o.laps = 9999; }
     if (EV.practice) { R.timed = false; R.practice = true; sprintLaps.length = 0; sprintLaps.push(9999); R.laps = o.laps = 9999; R.time = 0; o.rollIn = 0; R.relayPar = Object.assign({}, RELAY_DEF, o.relayPar || {}); }
     if (o.manual && !EV.solo && !R.relayPar) R.relayPar = Object.assign({}, RELAY_DEF, o.relayPar || {});   // a co-op race: the resting rider is ridden by the second player
     R.sprintLaps = sprintLaps; R.nextSprintLap = sprintLaps[0]; R.toSprint = sprintLaps[0] * LAP;
@@ -1647,38 +1648,107 @@ const SIM = (() => {
     if (T.laps === 1) r.sprint = true;                                            // a single lap: everything
   }
 
-  // ---------- eliminations: the danger is at the back ----------
+  // ---------- eliminations: riders work together against anyone who gets clear, spend only what staying in needs, and fight for the front ----------
   function elimTactics(R) {
-    R.elimOrd = R.teams.filter(t => !t.out && t.active).sort((a, b) => b.active.dist - a.active.dist);
-    R.bunchOrder = R.elimOrd; R.bunchFront = R.elimOrd.length ? R.elimOrd[0].active.dist : 0;
+    const ord = R.teams.filter(t => !t.out && t.active).sort((a, b) => b.active.dist - a.active.dist);
+    R.elimOrd = ord; R.bunchOrder = ord; if (!ord.length) { R.eG = { bunch: [], away: [], dropped: [], n: 0, gap: 0, target: null, coh: 0 }; return; }
+    const cl = []; let c = [];
+    ord.forEach((t, i) => { if (i && ord[i - 1].active.dist - t.active.dist > 8) { cl.push(c); c = []; } c.push(t); }); cl.push(c);
+    let bi = 0; cl.forEach((g, i) => { if (g.length > cl[bi].length) bi = i; });            // the biggest group is the bunch; the leading one if equal
+    const bunch = cl[bi], away = [].concat(...cl.slice(0, bi)), dropped = [].concat(...cl.slice(bi + 1));
+    const bFront = bunch[0].active.dist, bTail = bunch[bunch.length - 1].active.dist;
+    if (!R.elim.final) for (const t of away) if (t.active.dist - LAP >= bTail - 2.5) {       // round to the back of the bunch: no longer ahead of it, last in it
+      t.active.dist -= LAP; t.lastDist -= LAP; R.eStats.lapped++;
+    }
+    const n = ord.length, target = away.length ? away[away.length - 1] : null;
+    const G = R.eG = { bunch, away, dropped, n, target, gap: target ? target.active.dist - bFront : 0, coh: n >= 8 ? 1 : n >= 5 ? 0.6 : 0.25 };
+    R.bunchFront = bFront;
+    const key = n + ':' + away.map(t => t.num).join(',');
+    if (key !== R.eKey) { R.eKey = key; for (const t of ord) t.ai.eWill = R.rng() < G.coh * (t.active.type === 'R' ? 1 : 0.5); }
+    if (away.length) R.eStats.awayT += 0.025;
+    G.all = n >= 5 && G.gap > (n >= 8 ? 12 : 20);                                               // a real gap: while the group is big enough, everyone with legs helps
+    G.vWant = target ? target.active.v + (G.gap > 40 ? 1.5 : 1.0) : 0;                           // the chase rides to a closing speed, not to a fixed effort
+    if (bunch[0] !== R.eFront) { R.eFront = bunch[0]; R.eFrontT = 0; } else R.eFrontT += 0.025;   // how long the same rider has led the bunch
   }
   function elimAI(R, team, dt, act) {
-    const r = team.active, ai = team.ai, nb = r.nb, E = R.elim;
+    const r = team.active, ai = team.ai, nb = r.nb, E = R.elim, G = R.eG;
     r.sprint = false; r.gapWant = 0.25;
-    const ord = R.elimOrd, n = ord.length, pos = ord.indexOf(team), fromBack = n - 1 - pos;       // pos 0 = front; fromBack 0 = last
-    const to = (E.final ? E.finishLap : E.nextLap) * LAP - r.dist;                                 // my own distance to the line that counts
-    let thr = 1.0, tgtH = LANE.sprint, pass = false;
+    const ord = R.elimOrd, n = ord.length, pos = ord.indexOf(team), fromBack = n - 1 - pos;
+    const to = (E.final ? E.finishLap : E.nextLap) * LAP - r.dist;
+    const roller = r.type === 'R', fresh = !r.blown && r.effort < 0.35;
+    const bpos = G.bunch.indexOf(team), isAway = G.away.includes(team), isDrop = G.dropped.includes(team);
+    let thr = 1.0, tgtH = LANE.sprint, pass = false; if (ai.upT > 0 && R.eFront === team) ai.upT = 0;
+    const swingOff = () => { ai.swing = true; ai.swingT = 0; ai.pullT = 0; };
+    const turn = len => { ai.pullT += dt; if ((r.blown || ai.pullT > len || (r.effort > 0.55 && ai.pullT > 1.5)) && nb.behind >= 1) swingOff(); };
+    const attack = why => { ai.eMode = 'attack'; ai.eT = 0; ai.eHold = true; R.eStats[why]++; };
+    const rate = n >= 8 ? [0.003, 0.01] : n >= 5 ? [0.02, 0.05] : [0.05, 0.12];           // rollers go more often as the group shrinks: [long move, jump across a gap]
     if (E.final) {
-      // two left: a match sprint. Roll round, the one behind sits on, then both go for the line
       const L = nb.lead, onWheel = L && nb.leadGap < 6;
       if (to < Math.min(1.1 * LAP, r.par.burstT * 17 + 20) && !(onWheel && to > 70 && r.par.vTop > L.par.vTop)) { r.sprint = true; pass = true; thr = 1.3; }
-      else if (onWheel && (L.sprint || L.v > r.v + 0.3)) { r.sprint = true; thr = 1.3; tgtH = clamp(L.h, 0.05, 0.6); }       // the other one has gone: take the wheel, come off it late
-      else thr = pos === 0 ? 0.85 : 1.0;
-    } else if (to < 0) thr = 0.8;                                                                  // safe this time: breathe
+      else if (onWheel && (L.sprint || L.v > r.v + 0.3)) { r.sprint = true; thr = 1.3; tgtH = clamp(L.h, 0.05, 0.6); }
+      else thr = pos === 0 ? (roller && to > 1.2 * LAP ? 1.15 : 0.85) : 1.0;                 // a roller will not wait for a sprinter's sprint
+    } else if (to < 0) thr = 0.8;
     else if (to < 1.4 * LAP) {
-      // the elimination lap: the back of the line comes round the outside; the front keeps it rolling so it is not swamped
-      const danger = fromBack <= 1 || (fromBack === 2 && to < 0.8 * LAP);
-      if (danger) { pass = true; thr = 1.3; if (to < Math.max(110, r.par.burstT * 15) && !r.blown) r.sprint = true; }
-      else if (pos === 0) thr = 1.15;
-      else if (fromBack <= 3) { pass = to < 0.9 * LAP; thr = 1.2; }
-      else thr = nb.lead && nb.leadGap < 3 ? 1.05 : 1.2;
-      ai.swing = false;
+      ai.eMode = null; ai.swing = false; ai.eHold = false;
+      // the elimination lap. Spend only what staying in needs: every sprint here is one fewer later
+      const L = nb.lead, onW = L && nb.leadGap < 3, danger = fromBack <= 1 || (fromBack === 2 && to < 0.8 * LAP);
+      const launch = roller ? Math.max(110, r.par.burstT * 15) : Math.min(0.75 * LAP, r.par.burstT * 16);   // a sprinter leaves it late; a roller needs the longer run
+      if (danger && to < launch && !r.blown) { pass = true; thr = 1.3; r.sprint = true; }
+      else if (danger && (fromBack === 0 || roller)) { pass = true; thr = fresh ? 1.2 : 1.05; }               // last, or no sprint to rely on: start moving up now
+      else if (danger) thr = onW ? 1.05 : 1.15;
+      else if (pos === 0) thr = roller && fresh ? 1.2 : 1.0;                                                 // a roller strings it out; a sprinter does not waste it on the front
+      else if (roller && r.effort < 0.45 && !r.blown && pos <= 4 && ord[0].active.v < r.v + 0.6 && to > 0.4 * LAP) { pass = true; thr = 1.3; }   // the leader is not pulling away: a roller comes over the top
+      else thr = onW ? 1.05 : fresh ? 1.15 : 1.0;                                                            // safe: hold the wheel
+    } else if (ai.swing) {
+      tgtH = 0.34; thr = 0.6; ai.swingT += dt; if (slotFree(act, r, LANE.sprint, 3.0, 2.3) || ai.swingT > 8) { ai.swing = false; ai.swingT = 0; }
+    } else if (ai.eMode === 'attack') {
+      ai.eT += dt; pass = true; if (ai.eT < 3 && !r.blown) r.sprint = true;
+      thr = !r.blown && r.effort < 0.7 ? 1.25 : 1.0;
+      if (r.blown || ai.eT > 25 || (ai.eT > 4 && isAway && nb.lead && nb.leadGap < 3) || (ai.eT > 8 && bpos > 0)) ai.eMode = null;
+    } else if (isAway) {
+      // clear of the bunch: hold the gap without emptying the tank; there is nothing to gain by lapping them
+      const lead = r.dist - G.bunch[0].active.dist;
+      const press = ai.eHold || (roller && n <= 7);                                         // a gap that just happened is not worth defending, unless you are a roller and the group is small
+      if (nb.lead && nb.leadGap < 3) thr = 1.0;
+      else if (!press || r.blown) thr = 0.85;
+      else { thr = lead > 60 ? 0.95 : fresh ? 1.1 : 1.0; turn(6); }
+    } else if (isDrop) {
+      if (nb.lead && nb.leadGap < 3) thr = 1.0;
+      else if (r.blown) { if (nb.behind >= 1 && !ai.noSwing) swingOff(); else thr = 0.85; }   // cooked: off the front, or ease and recover; never grind
+      else { thr = fresh ? 1.12 : 1.0; turn(6); }
     } else {
-      // between eliminations: recover, without drifting to the back
-      if (ai.swing) { tgtH = 0.34; thr = 0.6; ai.swingT += dt; if (slotFree(act, r, LANE.sprint, 3.0, 2.3) || ai.swingT > 8) { ai.swing = false; ai.swingT = 0; } }
-      else if (pos === 0) { thr = n <= 5 && r.type === 'R' && r.effort < 0.4 ? 1.12 : 0.92; ai.pullT += dt; if (ai.pullT > 9 && nb.behind >= 2 && n > 3) { ai.swing = true; ai.swingT = 0; ai.pullT = 0; } }
-      else if (fromBack <= 1 && n > 4 && r.effort < 0.45) { pass = true; thr = 1.12; ai.pullT = 0; }                      // too far back: move up while it is easy
-      else { thr = nb.lead && nb.leadGap < 3 ? 1.0 : 1.1; ai.pullT = 0; }
+      const L = nb.lead, chase = G.target && G.gap > 8, front = G.bunch[0];
+      const canGo = roller && !r.blown && r.effort < 0.3 && r.reserve > 25 && to > 1.8 * LAP;
+      // the front is the safe place, so riders with legs keep coming over the top; harder as the line gets near, and rollers far more than sprinters
+      const comeOver = () => {
+        const near = to < 2.5 * LAP, zone = Math.max(2, Math.ceil(G.bunch.length / 3));
+        if (roller) return r.effort < (near ? 0.4 : 0.25) && ((bpos <= 3 && R.eFrontT > (near ? 2.5 : 6)) || (near && bpos >= zone && bpos <= zone + 3));
+        return near && r.effort < 0.2 && n > 4 && bpos >= G.bunch.length - 2 && bpos > zone;       // a sprinter only moves off the very back
+      };
+      let A = null;
+      if (bpos <= 2 && !r.blown && r.effort < 0.5) for (const o of act) { if (o === r || !(o.sprint || o.team.ai.eMode === 'attack') || o.v < r.v + 0.8) continue; const d = sd(r, o); if (d > -5 && d < 14 && !(nb.lead === o && nb.leadGap < 1.5)) { A = o; break; } }
+      if (A) { r.sprint = true; thr = 1.3; pass = true; ai.pullT = 0; R.eStats.covers += dt; }   // an attack has to be covered at once
+      else if (bpos === 0) {
+        if (chase) {
+          if (canGo && G.gap > 12 && R.rng() < dt * rate[1]) attack('bridges');                // jump across, do not tow the sprinters to the line
+          else if (r.blown) { thr = 1.0; if (nb.behind >= 1) swingOff(); }
+          else if ((ai.eWill || G.all) && r.effort < 0.45) { thr = clamp(1.05 + 0.3 * (G.vWant - r.v), 1.1, 1.3); turn(n >= 8 ? 6 : 5); }   // short pulls at the speed the chase needs
+          else { thr = 1.1; ai.pullT += dt; if (ai.pullT > 2.0 && nb.behind >= 1) swingOff(); }                                      // not my job, or saving it: keep it rolling, then off the front
+        } else {
+          const wind = roller && fresh && to < 2.5 * LAP;                                      // wind it up into the elimination lap
+          thr = wind ? 1.15 : roller && fresh ? 1.05 : 0.97;                                   // nobody gives the front up: the leader keeps it until someone comes over
+          if (canGo && to < 3.2 * LAP && R.rng() < dt * rate[0]) attack('longMoves');
+        }
+      } else {
+        ai.pullT = 0;
+        if (chase && canGo && bpos <= 4 && G.gap > 12 && R.rng() < dt * rate[1]) attack('bridges');
+        else if (chase && (ai.eWill || G.all) && fresh && bpos <= 3 && front.active.v < G.vWant - 0.5 && !(front.ai.eWill || G.all) ) { pass = true; thr = 1.25; }   // the rider on the front is not chasing: come round
+        else if (!chase && !r.blown && comeOver()) { pass = true; thr = 1.3; ai.upT = (ai.upT || 0) + dt; if (ai.upT > 1.0 && ai.upT < 2.6 && r.effort < 0.25 && front.active.v > r.v - 0.4) r.sprint = true; R.eStats.overs += dt; }   // fight for the front: over the top of whoever is leading
+        else if (!chase && canGo && bpos <= 4 && to < 3.2 * LAP && R.rng() < dt * rate[0] * 0.5) attack('longMoves');
+        else if (fromBack <= 1 && n > 4 && fresh && (roller || (fromBack === 0 && to < 2.2 * LAP))) { pass = true; thr = 1.12; }   // rollers keep off the back; a sprinter only when last with the line coming
+        else if (roller && fresh && to < 2.5 * LAP && bpos > Math.ceil(G.bunch.length / 3)) { pass = true; thr = 1.12; }                    // rollers want the front third before the lap
+        else thr = L && nb.leadGap < 3 ? 1.0 : 1.1;
+      }
     }
     if (pass) tgtH = pickLane(act, r, ai.tgtH);
     ai.tgtH = tgtH; r.targetH = tgtH; r.throttle = thr; ai.lastS = r.s;
