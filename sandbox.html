@@ -645,7 +645,8 @@ const SIM = (() => {
       for (const type of ['S', 'R']) {
         let name, stats;
         if (isPlayer) { name = PLAYER_TEAM[type].name; stats = Object.assign({}, PLAYER_TEAM[type].stats); }
-        else { name = (type === 'S' ? S_NAMES : R_NAMES)[ni % 11]; stats = genStats(type, statRng); }
+        else { name = (type === 'S' ? S_NAMES : R_NAMES)[ni % 11]; stats = genStats(type, statRng);          // the draw is always made, so the rest of the field is the same in every mode
+          if (o.rival === i) stats = Object.assign({}, PLAYER_TEAM[type].stats); }                                     // head to head: the second player's pair rides on exactly the first player's numbers, under its own names
         const par = derive(stats);
         const fatigue = (o.night - 1) * par.fatPerNight;
         const rd = {
