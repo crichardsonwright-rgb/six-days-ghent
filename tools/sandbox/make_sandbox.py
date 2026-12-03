@@ -120,6 +120,7 @@ if TILT:
     rep("  function tickInput(first) {", open(os.path.join(here, 'ui_tilt.js')).read() + "  function tickInput(first) {")
     rep("+ touch.steer))", "+ touch.steer + tiltSteer()))", 2)
     rep("+ touch.thr))", "+ touch.thr + tiltThr()))", 2)
+    rep("</style>", "  /* tilt for both steering and effort: the thumb pad goes and the gauges sit in its corner */\n  body.mob.tiltui #mob .bl { display:none; }\n  body.mob.tiltui #mob .bc { left:calc(14px + env(safe-area-inset-left)); bottom:14px; transform:scale(var(--k)); transform-origin:0 100%; }\n</style>")
     rep("  function resume() { screen = 'race';", "  function resume() { tiltCentre(); screen = 'race';")
     rep("    cueTrack(); cueDraw(); drawToast();", "    tiltShow(); cueTrack(); cueDraw(); drawToast();")
     rep("window.__game = { get CUE() { return CUE; },", "window.__game = { get TILT() { return TILT; }, get CUE() { return CUE; },")

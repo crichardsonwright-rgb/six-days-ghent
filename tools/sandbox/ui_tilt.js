@@ -47,6 +47,7 @@
   function tiltShow() {
     const on = TILT.mode !== 'off' || TILT.emode !== 'off', live = on && TILT.ok && performance.now() - TILT.at < 1000;
     $('mTiltB').hidden = !live;
+    document.body.classList.toggle('tiltui', live && TILT.mode !== 'off' && TILT.emode !== 'off');   // both on tilt and readings arriving: no thumb pad, the gauges take its corner
     if (live && !$('mPad').classList.contains('on')) $('mKnob').style.transform = 'translate(' + (tiltSteer() * 40).toFixed(1) + 'px,' + (-tiltThr() * 40).toFixed(1) + 'px)';
     if (!$('menu').hidden) {
       const t = !on ? '' : TILT.msg ? TILT.msg : live ? 'Tilt steering is working: now ' + Math.abs(Math.round(TILT.raw - TILT.centre)) + '° ' + (TILT.raw - TILT.centre >= 0 ? 'right' : 'left') + ' of centre, ' + Math.abs(Math.round(TILT.pd)) + '° ' + (TILT.pd >= 0 ? 'forward' : 'back') + '. It re-centres when the race starts; tap CENTRE during the race to re-centre.' : TILT.asked ? 'Tilt steering: no tilt readings from this device yet.' : 'Tilt controls: tap Start to switch them on (an iPhone will ask for motion access).';
