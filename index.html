@@ -1783,29 +1783,37 @@ const SIM = (() => {
       ai.pullT = 0; ai.swing = false; ai.satUp = false;
     } else {
       // bunch riding
+      // a turn on the front of a group that is chasing back on or closing a gap ends like any other: when blown, after 10 s, or once the red bar passes 60%,
+      // as long as somebody is there to come through. The rider swings off and the next one leads under the same rule, so the group rotates.
+      const onFront = () => { if ((r.blown || ai.pullT > 10 || (r.effort > 0.6 && ai.pullT > 2)) && nb.behind >= 1) { ai.swing = true; ai.swingT = 0; ai.pullT = 0; if (!R.opts.softSwing) ai.swingHold = 2.5; } };
+      ai.rule = '';
       const lvl = R.chaseLevel, resp = MV ? false : ai.resp >= R.respThr;
       if (MV && R.gChase.dropping && nb.lead && R.gChase.inLine.length > 1 && nb.lead === R.gChase.inLine[R.gChase.inLine.length - 1].active) r.gapWant = BIKE_LEN + R.linePar.slot;
       const moveUp = lvl > 0 && resp && !R.frontResp && R.bunchOrder.indexOf(team) > 1 && toSprint > 1.6 * LAP;
       if ((!moveUp && nb.gapBack > 10 && r.dist - R.median > 8) || (MV && R.move && r.dist > R.bunchFront + 8)) {
-        thr = 0.45; tgtH = 0.34; ai.pullT = 0; ai.swing = false; ai.satUp = true;   // off the front with no plan: sit up, move off the racing line, wait for the bunch
+        ai.rule = 'sat up'; thr = 0.45; tgtH = 0.34; ai.pullT = 0; ai.swing = false; ai.satUp = true;   // off the front with no plan: sit up, move off the racing line, wait for the bunch
       } else if (ai.satUp) {
         ai.satUp = false; ai.swing = true; ai.swingT = 0; tgtH = 0.34; thr = 1.0;   // bunch has arrived: drop in like a rider coming off a turn
       } else if (ai.swing) {
-        tgtH = 0.34; thr = nb.behind >= 2 ? 0.5 : 1.0; ai.swingT += dt;
-        if (slotFree(act, r, LANE.sprint, 3.0, 2.3) || ai.swingT > 25) { ai.swing = false; ai.swingT = 0; }
+        // coming off a turn at the head of a split group, ease for a moment whoever is behind: with only one rider there, they would otherwise sit on and the turn would never change hands
+        const hold = ai.swingHold > 0; if (hold) ai.swingHold -= dt;
+        ai.rule = 'swing'; tgtH = 0.34; thr = nb.behind >= 2 || hold ? 0.5 : 1.0; ai.swingT += dt;
+        if ((!hold && slotFree(act, r, LANE.sprint, 3.0, 2.3)) || ai.swingT > 25) { ai.swing = false; ai.swingT = 0; ai.swingHold = 0; }
       } else if (moveUp) {
-        pass = true; thr = 1.12; ai.pullT = 0;   // nobody is chasing: come round and take it up
+        ai.rule = 'move up'; pass = true; thr = 1.12; ai.pullT = 0;   // nobody is chasing: come round and take it up
       } else if (nb.lead && nb.leadGap < 8) {
-        thr = nb.leadGap > 2.5 ? 1.08 : 1.0; ai.pullT = 0;
+        ai.rule = 'wheel'; thr = nb.leadGap > 2.5 ? 1.08 : 1.0; ai.pullT = 0;
       } else if (nb.gapAny < 25 && R.bunchOrder[0] !== team) {
-        thr = 1.05;                               // closing a gap inside the group
+        ai.rule = 'gap'; thr = 1.05;                               // closing a gap inside the group
         if (nb.lead === null) tgtH = pickLane(act, r, ai.tgtH);
+        if (nb.gapAny > 8 && !R.opts.oldTurns) { ai.pullT += dt; onFront(); }   // leading a split group across a gap is a turn like any other
       } else if (r.dist - R.median < -10) {
         thr = r.effort < 0.5 && !r.blown ? 1.1 : 1.0;   // dropped: chase back on
-        ai.pullT = 0;
+        if (R.opts.oldTurns) ai.pullT = 0; else { ai.pullT += dt; onFront(); }
+        ai.rule = 'dropped';
       } else {
         thr = lvl && resp ? R.chasePace : lapsToGo <= 5 ? 0.95 : lvl ? 0.85 : MV && R.softPedal && !R.move && !R.teams.some(t => !t.isPlayer && going(t)) ? 0.72 : MV ? R.linePar.cruise : 0.8;   // lap conceded: the bunch soft-pedals until they come round
-        ai.pullT += dt;
+        ai.rule = 'front'; ai.pullT += dt;
         // a turn ends when the red bar says so; teams with no interest in the chase pull through at once
         const dur = lvl ? (resp ? 16 : 1.5) : ai.pullDur * (0.5 + ai.resp);
         if ((ai.pullT > dur || (r.effort > 0.6 && ai.pullT > 3)) && nb.behind >= 2 && toSprint > 1.6 * LAP) { ai.swing = true; ai.pullT = 0; ai.pullDur = 8 + R.rng() * 8; }
