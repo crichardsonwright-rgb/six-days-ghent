@@ -24,15 +24,21 @@
     acc: 2.0, dec: 2.5,      // m/s2
     latRate: 1.6,     // m/s up and down the track
     hMin: 0.14,       // lowest line the resting rider may take (share of track width)
+    diveMul: 1.0,     // speed gained by dropping down the banking, as a multiple of what the racing rider gets
+    climbMul: 1.0,    // speed lost by climbing it
+    diveHold: 2.0,    // s: after a dive the speed is held this long, and a sling inside it gets the dive bonus
+    diveCarry: 1.0,   // share of the dive's speed gain added on top of the launch (not on a fumble)
+    coast: 0.6,       // m/s2: how quickly speed above the chosen pace bleeds away (easing the control brakes harder)
+    vDiveMax: 17.5,   // m/s: the most a dive can take the resting rider to
     vFree: 12.5,      // m/s: at this speed the resting rider stops recovering; above it the red bar fills
     // autopilot (one-player practice)
     autoOff: 0.85,    // m above the racing rider's line
     autoV: 10.5       // m/s when dropping in
   };
-  function slingSpeed(P, quality, vRacer, vRest) {
+  function slingSpeed(P, quality, vRacer, vRest, dive) {
     const tr = quality === 'perfect' ? P.trPerfect : quality === 'good' ? P.trGood : P.trFumble;
     const bn = quality === 'perfect' ? P.bonusPerfect : quality === 'good' ? P.bonusGood : P.bonusFumble;
-    return Math.max(P.vOutMin, vRest + tr * Math.max(0, vRacer - vRest) + bn);
+    return Math.max(P.vOutMin, vRest + tr * Math.max(0, vRacer - vRest) + bn + (quality === 'fumble' ? 0 : P.diveCarry * (dive || 0)));
   }
   function manualRelay(R, team, dt, input) {
     const a = team.active, p = partnerOf(a), rl = team.relay, P = R.relayPar;
@@ -55,7 +61,7 @@
     const finish = (timing, err, extra) => {
       let quality = timing;
       if (quality !== 'fumble' && closing > P.maxClose) quality = quality === 'perfect' ? 'good' : 'fumble';   // arriving too fast to catch cleanly
-      const info = Object.assign({ quality, timing, err, time: R.time, vRacer: a.v, vRest: p.v, closing, lat, tooFast: quality !== timing }, extra);
+      const info = Object.assign({ quality, timing, err, time: R.time, vRacer: a.v, vRest: p.v, closing, lat, tooFast: quality !== timing, dive: p.diveT > 0 ? p.diveBoost : 0 }, extra);
       team.qte = null; R.qte = null; resolveSling(R, team, quality);
       info.vOut = team.active.v; team.lastQte = info; R.lastQte = info; rl.cd = P.cooldown; rl.called = false;
     };
@@ -76,13 +82,18 @@
     const P = R.relayPar, rl = r.team.relay, a = r.team.active, ri = input.rest;
     if (ri && !input.restAuto) {                                           // ridden by a player
       r.targetV = clamp((r.manV ? r.targetV : r.v) + (ri.thr || 0) * P.vRate * dt, P.vMin, P.vMax); r.manV = 1;
-      r.h = clamp(r.h + (ri.steer || 0) * P.latRate * dt / W, P.hMin, 0.97);
+      var h1 = clamp(r.h + (ri.steer || 0) * P.latRate * dt / W, P.hMin, 0.97), braking = (ri.thr || 0) < 0;
     } else {                                                               // autopilot: waits in the relay lane, drops in when a change is called
       const drop = rl.called && a;
       r.targetH = drop ? clamp(a.h + P.autoOff / W, P.hMin, 0.95) : LANE.relay; r.targetV = drop ? P.autoV : REST_V; r.manV = undefined;
-      r.h += clamp(r.targetH - r.h, -P.latRate * dt / W, P.latRate * dt / W);
+      var h1 = r.h + clamp(r.targetH - r.h, -P.latRate * dt / W, P.latRate * dt / W), braking = false;
     }
-    r.v += clamp(r.targetV - r.v, -P.dec * dt, P.acc * dt);
+    // the banking: dropping down it gives speed (most in the bends), climbing it costs speed
+    const dh = h1 - r.h; r.h = h1;
+    if (dh < 0) { const v0 = r.v; r.v = Math.min(Math.max(r.v, P.vDiveMax), Math.sqrt(r.v * r.v + 2 * G * -dh * (isBend(r.s) ? BANK_BEND : BANK_STRAIGHT) * r.par.dive * P.diveMul)); if (r.diveT <= 0) r.diveBoost = 0; r.diveBoost += r.v - v0; r.diveT = P.diveHold; }
+    else if (dh > 0) r.v = Math.sqrt(Math.max(r.v * r.v - 2 * G * dh * BANK_CLIMB * P.climbMul, P.vMin * P.vMin));
+    if (r.diveT > 0) r.diveT -= dt;
+    r.v += clamp(r.targetV - r.v, -(braking ? P.dec : r.diveT > 0 ? 0 : P.coast) * dt, P.acc * dt);   // speed from a dive is kept for a while, not braked away
     r.s = mod(r.s + r.v * pathFactor(r.s, r.h) * dt, LAP);
     const rec = clamp(1 - (r.v - REST_V) / Math.max(0.5, P.vFree - REST_V), -1, 1);   // 1 at relay-lane pace, 0 at vFree, negative above
     r.effort = clamp(r.effort - dt / (r.par.drainT * (R.restDrainMul || 1)) * rec, 0, 1);

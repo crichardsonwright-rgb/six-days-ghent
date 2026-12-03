@@ -33,7 +33,7 @@ rep("      if (R.tt) {\n        // a timed run: one team on the track.",
 rep("    const out = team.active, fresh = partnerOf(out);\n    fresh.role = 'active'; fresh.dist = out.dist; fresh.s = out.s; fresh.latV = 0;",
     "    const out = team.active, fresh = partnerOf(out), man = R.relayPar && team === R.player && !R.opts.autopilot ? R.relayPar : null;\n    fresh.role = 'active'; fresh.latV = 0;\n    if (man) fresh.dist = out.dist + sd(out, fresh);          // the fresh rider carries on from where they are, not from the outgoing rider's place\n    else { fresh.dist = out.dist; fresh.s = out.s; }")
 rep("    fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);",
-    "    if (man) fresh.v = slingSpeed(man, quality, out.v, fresh.v);\n    else fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);")
+    "    if (man) fresh.v = slingSpeed(man, quality, out.v, fresh.v, fresh.diveT > 0 ? fresh.diveBoost : 0);\n    else fresh.v = quality === 'perfect' ? out.v + 1.2 : quality === 'good' ? out.v - 0.4 : Math.max(8, out.v - 3.5);")
 rep("    out.role = 'rest'; out.v *= 0.85; out.targetH = LANE.relay;", "    out.role = 'rest'; out.v *= man ? man.outKeep : 0.85; out.manV = undefined; out.targetH = LANE.relay;")
 rep("    if (p.role !== 'rest') { rl.state = 'idle'; return; }\n    const human = team.isPlayer && !R.opts.autopilot;",
     "    if (p.role !== 'rest') { rl.state = 'idle'; return; }\n    const human = team.isPlayer && !R.opts.autopilot;\n    if (R.relayPar && human && team === R.player) return manualRelay(R, team, dt, input || {});")

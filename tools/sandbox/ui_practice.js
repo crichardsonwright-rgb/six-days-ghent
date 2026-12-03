@@ -52,7 +52,7 @@
     $('pLat').style.color = rl.inLine ? '#4ade80' : '#fbbf24';
     $('pClose').textContent = (cl >= 0 ? '+' : '') + (cl * 3.6).toFixed(0) + ' km/h' + (cl > P.maxClose ? ' · too fast' : cl < P.minClose ? ' · not closing' : ' ✓');
     $('pClose').style.color = cl > P.maxClose || cl < P.minClose ? '#fbbf24' : '#4ade80';
-    $('pSpd').textContent = kmh(me.v) + ' / ' + kmh(p.v) + ' km/h';
+    $('pSpd').textContent = kmh(me.v) + ' / ' + kmh(p.v) + ' km/h' + (p.diveT > 0 && p.diveBoost > 0.15 ? ' · dive +' + (p.diveBoost * 3.6).toFixed(0) : '');
     const st = $('pState');
     if (R.qte) { st.textContent = 'LOCKED IN — time the sling'; st.style.color = '#60a5fa'; }
     else if ((rl.cd || 0) > 0) { st.textContent = 'Next sling possible in ' + Math.ceil(rl.cd) + ' s'; st.style.color = '#8b95a5'; }
@@ -62,7 +62,7 @@
     else { st.textContent = 'Lined up ✓ waiting for the pass'; st.style.color = '#4ade80'; }
     const lq = R.lastQte, ls = $('pLast');
     if (lq && lq.quality === 'missed') ls.textContent = 'Last: MISSED (nobody pressed)';
-    else if (lq && lq.vOut !== undefined) ls.textContent = 'Last: ' + lq.quality.toUpperCase() + (lq.a ? ' (' + lq.a + ' + ' + lq.b + ')' : '') + (lq.tooFast ? ' · arrived too fast' : '') + ' · racing in at ' + kmh(lq.vRacer) + ', resting at ' + kmh(lq.vRest) + ' → out at ' + kmh(lq.vOut) + ' km/h';
+    else if (lq && lq.vOut !== undefined) ls.textContent = 'Last: ' + lq.quality.toUpperCase() + (lq.a ? ' (' + lq.a + ' + ' + lq.b + ')' : '') + (lq.tooFast ? ' · arrived too fast' : '') + ' · racing in at ' + kmh(lq.vRacer) + ', resting at ' + kmh(lq.vRest) + (lq.dive > 0.15 ? ' + dive ' + (lq.dive * 3.6).toFixed(0) : '') + ' → out at ' + kmh(lq.vOut) + ' km/h';
     else ls.textContent = 'No sling yet';
     $('pTuneB').hidden = NET.mode === 'guest'; $('pFill').hidden = NET.mode === 'guest';
   }
@@ -94,7 +94,7 @@
       ['outKeep', 'Speed the outgoing rider keeps', 0.5, 1, 0.05, '×'],
       ['Riding the resting rider'],
       ['vMin', 'Slowest speed', 15, 35, 1, 'kmh'], ['vMax', 'Fastest speed', 40, 65, 1, 'kmh'], ['vRate', 'How fast the speed control moves', 2, 20, 1, 'kmh'], ['acc', 'Acceleration', 0.5, 5, 0.25, 'm/s²'], ['dec', 'Braking', 0.5, 5, 0.25, 'm/s²'],
-      ['latRate', 'Speed up and down the track', 0.5, 4, 0.1, 'm/s'], ['vFree', 'Speed at which recovery stops', 36, 60, 1, 'kmh'],
+      ['latRate', 'Speed up and down the track', 0.5, 4, 0.1, 'm/s'], ['diveMul', 'Speed gained diving down the banking', 0, 3, 0.1, '×'], ['climbMul', 'Speed lost climbing it', 0, 3, 0.1, '×'], ['diveHold', 'Dive speed held for', 0.5, 5, 0.25, 's'], ['diveCarry', 'Dive bonus added to the launch', 0, 2, 0.1, '×'], ['coast', 'How fast dive speed fades', 0.1, 3, 0.1, 'm/s²'], ['vDiveMax', 'Top speed from a dive', 45, 75, 1, 'kmh'], ['vFree', 'Speed at which recovery stops', 36, 60, 1, 'kmh'],
       ['Autopilot partner (one-player practice)'],
       ['autoPace', 'Racing rider pace', 40, 62, 1, 'kmh'], ['autoV', 'Resting rider drop-in speed', 25, 55, 1, 'kmh'], ['autoOff', 'Resting rider side gap', 0.3, 3, 0.05, 'm']
     ];
