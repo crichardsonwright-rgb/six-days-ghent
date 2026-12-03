@@ -7,6 +7,8 @@ Every edit is an exact-text replacement that must match once, so a change in the
 import sys, os
 APP = sys.argv[1] == '--app'
 if APP: sys.argv.pop(1)
+TILT = sys.argv[1] == '--tilt'      # the sandbox page with tilt steering to try (not in the game yet)
+if TILT: sys.argv.pop(1)
 src, dst = sys.argv[1], sys.argv[2]
 here = os.path.dirname(os.path.abspath(__file__))
 s = open(src).read()
@@ -109,5 +111,16 @@ rep("c.fillStyle = sl ? '#60a5fa' : inD ? '#22c55e' : '#f59e0b';", "c.fillStyle 
 rep("sl ? '» SLINGSHOT »' : inD ? '◀ IN THE DRAFT · saving '", "sl ? '» SLINGSHOT »' : cueReady(gr) ? '» SLINGSHOT READY · pull out to pass »' : inD ? '◀ IN THE DRAFT · saving '")
 rep("el.style.background = !a || R.time < 0 ? '#3a4352' : sl ? '#2563eb' :", "el.classList.toggle('ssr', cueReady(gr)); el.style.background = !a || R.time < 0 ? '#3a4352' : sl || cueReady(gr) ? '#2563eb' :")
 rep("window.__game = { get PRAC() { return PRAC; },", "window.__game = { get CUE() { return CUE; }, get PRAC() { return PRAC; },")
+if TILT:
+    rep("<title>Six Days — changeover sandbox</title>", "<title>Six Days — tilt steering test</title>")
+    rep('<option value="on">On</option><option value="off">Off</option></select></label>', '<option value="on">On</option><option value="off">Off</option></select></label>\n      <label class="opt"><span>Tilt steering (test)</span><select id="oTilt"><option value="off">Off: thumb pad</option><option value="on">On: tip the phone like a steering wheel</option><option value="rev">On, reversed</option></select></label>\n      <label class="opt"><span>Tilt sensitivity</span><select id="oTiltS"><option value="28">Low (full steer at 28°)</option><option value="20">Medium (20°)</option><option value="13">High (13°)</option></select></label>')
+    rep('<div class="note" id="setNote" hidden>The host sets the race.</div>', '<div class="note" id="setNote" hidden>The host sets the race.</div>\n    <div class="note" id="tiltNote" style="margin-top:6px;color:var(--amber)"></div>')
+    rep('<button class="mbtn" id="mViewB"', '<button class="mbtn" id="mTiltB" aria-label="Re-centre tilt steering" hidden>CENTRE</button>\n    <button class="mbtn" id="mViewB"')
+    rep("  if (isTouch()) $('oPrac').value = 'rester';", "  if (isTouch()) $('oPrac').value = 'racer';   // tilt test: ride the racing rider on your own")
+    rep("  function tickInput(first) {", open(os.path.join(here, 'ui_tilt.js')).read() + "  function tickInput(first) {")
+    rep("+ touch.steer))", "+ touch.steer + tiltSteer()))", 2)
+    rep("  function resume() { screen = 'race';", "  function resume() { tiltCentre(); screen = 'race';")
+    rep("    cueTrack(); cueDraw(); drawToast();", "    tiltShow(); cueTrack(); cueDraw(); drawToast();")
+    rep("window.__game = { get CUE() { return CUE; },", "window.__game = { get TILT() { return TILT; }, get CUE() { return CUE; },")
 open(dst, 'w').write(s)
 print('built', dst, len(s))
