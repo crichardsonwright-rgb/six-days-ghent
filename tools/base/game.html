@@ -84,6 +84,32 @@
   .pick button b { font-size:19px; color:#fff; } .pick button span { color:var(--dim); font-size:12px; line-height:1.45; }
   .pick button:hover { border-color:var(--blue); background:#202a3a; }
   body.play-sp #mpSection { display:none; }
+  body.play-sp.full .opt-race { display:none; }
+  .hero { width:min(860px,100%); font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size:14px; }
+  .hero h1 { font-size:26px; letter-spacing:-.01em; } .hero .note { font-size:13px; line-height:1.5; }
+  .brand { display:flex; align-items:center; gap:14px; } .brand svg { flex:none; }
+  .wtop { display:flex; align-items:flex-start; gap:12px; } .wtop button { flex:none; min-height:40px; cursor:pointer; }
+  .hero .pick { margin-top:18px; } .hero .pick.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .pick button { font-family:inherit; border-left:4px solid #2f4a7a; } .pick button:hover, .pick button:focus-visible { border-left-color:var(--blue); }
+  .pick button i { font-style:normal; font-size:11px; font-weight:600; color:#93c5fd; background:#16233a; border-radius:10px; padding:2px 9px; margin-top:auto; }
+  .pick button.resume { border-left-color:var(--green); background:#16261d; } .pick button.resume i { color:#86efac; background:#12301f; }
+  .pick.one { grid-template-columns:1fr; margin-top:12px; } .pick.one button { min-height:0; }
+  .homefoot { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:16px; } .homefoot button { min-height:40px; cursor:pointer; }
+  .setrow { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:10px 0; border-top:1px solid var(--line); }
+  .setrow > span { font-weight:600; } .setrow small { display:block; font-weight:400; color:var(--dim); }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; } .seg button { min-height:40px; padding:6px 14px; cursor:pointer; font-family:inherit; }
+  .seg button.on { background:#2563eb; border-color:#2563eb; color:#fff; font-weight:700; }
+  .strip { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 2px; } .strip span { font-size:12px; padding:3px 9px; border-radius:11px; border:1px solid var(--line); color:var(--dim); white-space:nowrap; }
+  .strip .done { color:#86efac; border-color:#1f4d33; } .strip .next { color:#fff; background:#2563eb; border-color:#2563eb; font-weight:700; }
+  .pick button[hidden] { display:none; }
+  .opt select { min-width:0; max-width:62%; }
+  #menu .foot { position:sticky; bottom:-20px; margin:14px -20px -18px; padding:12px 20px 16px; background:var(--panel); border-top:1px solid var(--line); border-radius:0 0 8px 8px; }
+  body.mob #menu .foot { margin:12px -16px -14px; padding:10px 16px 12px; } body.mob #menu .foot .note { display:none; }
+  #res .foot { position:sticky; bottom:-20px; margin:14px -20px -18px; padding:12px 20px 16px; background:var(--panel); border-top:1px solid var(--line); border-radius:0 0 8px 8px; }
+  body.mob #res .foot { margin:12px -16px -14px; padding:10px 16px 12px; }
+  #res .card { width:min(860px,100%); } #res .foot button { min-height:44px; cursor:pointer; } #rBtns { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  @media (max-width:760px) { .hero .pick.three { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  body.mob .hero .pick button { min-height:84px; padding:12px; } body.mob .hero h1 { font-size:22px; }
   @media (max-width:520px) { .pick { grid-template-columns:1fr; } }
   /* ---------- phone layout (option A: full cockpit) ---------- */
   #mob, #turn { display:none; }
@@ -288,13 +314,30 @@
 </div>
 <div id="turn">Turn your phone sideways to race.<br><span style="font-weight:400;font-size:14px;color:#8b95a5">The game is laid out for a phone held in landscape.</span></div>
 <div class="overlay" id="home">
-  <div class="card" style="width:min(660px,100%)">
-    <h1>Six Days of Ghent</h1>
-    <div class="note">A race simulation of the Ghent six-day track meeting: Madison, points race, scratch, eliminations and time trials.</div>
-    <div class="pick">
-      <button id="bSingle"><b>Single player</b><span>Your team against eleven others. Ride one event, or the full Six Days.</span></button>
-      <button id="bMulti"><b>Multiplayer</b><span>Two players on two devices. Share a team (co-op, one rider each) or ride a team each (head to head).</span></button>
+  <div class="card hero">
+    <div class="brand">
+      <svg width="64" height="44" viewBox="0 0 64 44" aria-hidden="true"><rect x="2" y="2" width="60" height="40" rx="20" fill="#b08a5a"/><rect x="10" y="10" width="44" height="24" rx="12" fill="#12303f"/><rect x="30" y="2" width="3" height="8" fill="#fff"/><text x="32" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="16" fill="#fff">6</text></svg>
+      <div><h1>Six Days of Ghent</h1><div class="note">Track racing on the boards of the Kuipke: ride for team 7 against eleven other pairs.</div></div>
     </div>
+    <div class="pick">
+      <button id="bSingle"><b>Single player</b><span>One event, one night, or the whole Six Days against eleven other teams.</span><i>start here</i></button>
+      <button id="bMulti"><b>Multiplayer</b><span>Two players on two devices: share a team, or ride a team each.</span><i>needs two phones or laptops</i></button>
+    </div>
+    <div class="pick one"><button id="bLoad" class="resume" hidden><b>Load saved race</b><span id="bLoadT"></span></button></div>
+    <div class="homefoot"><button id="bSettings">Settings and controls</button><span class="note">Your progress in a night or the Six Days is saved on this device between races.</span></div>
+  </div>
+</div>
+<div class="overlay" id="wiz" hidden>
+  <div class="card hero">
+    <div class="wtop"><button id="wBack">‹ Back</button><div><h1 id="wTitle"></h1><div class="note" id="wSub"></div></div></div>
+    <div id="wBody"></div>
+  </div>
+</div>
+<div class="overlay" id="res" hidden>
+  <div class="card">
+    <h1 id="rTitle"></h1>
+    <div id="rBody"></div>
+    <div class="foot"><span class="note" id="rNote"></span><span id="rBtns"></span></div>
   </div>
 </div>
 <div class="overlay" id="menu" hidden>
@@ -317,7 +360,7 @@
     </div>
     <h2>Race settings</h2>
     <div class="opts">
-      <label class="opt"><span>Play</span><select id="oMode"><option value="madison" selected>One Madison</option><option value="points">One points race (50 laps, one rider)</option><option value="scratch">One scratch race (25 laps, one rider)</option><option value="elim">One elimination (one rider, last over the line out every 3 laps)</option><option value="teamelim">One team elimination (last team out every 10 laps)</option><option value="flying">Flying lap (one timed lap, launched by your partner)</option><option value="tt500">500 m time trial (three timed laps)</option><option value="six-short">Six Days — short nights (eight events, opening and closing with a Madison)</option><option value="six-full">Six Days — full-length Madisons</option></select></label>
+      <label class="opt"><span>Play</span><select id="oMode"><option value="madison" selected>One Madison</option><option value="points">One points race (50 laps, one rider)</option><option value="scratch">One scratch race (25 laps, one rider)</option><option value="elim">One elimination (one rider, last over the line out every 3 laps)</option><option value="teamelim">One team elimination (last team out every 10 laps)</option><option value="flying">Flying lap (one timed lap, launched by your partner)</option><option value="tt500">500 m time trial (three timed laps)</option><option value="six-short">Six Days — short nights (eight events, opening and closing with a Madison)</option><option value="six-full">Six Days — full-length Madisons</option><option value="night">One Night at the Six — the final night at full length</option></select></label>
       <label class="opt"><span>Crashes</span><span class="switch"><input type="checkbox" id="oCrash" checked><span></span></span></label>
       <label class="opt"><span>Madison length</span><select id="oLaps"><option value="5" selected>5 minutes + 50 laps (about 14 min)</option><option value="10">10 minutes + 50 laps</option><option value="20">20 minutes + 50 laps (short Ghent Madison)</option><option value="30">30 minutes + 50 laps</option><option value="45">45 minutes + 50 laps (long Ghent Madison)</option><option value="60">60 minutes + 50 laps (final night)</option></select></label>
       <label class="opt"><span>Sim speed (debug; also <kbd>[</kbd> <kbd>]</kbd>)</span><select id="oSpeed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
@@ -482,14 +525,15 @@ const SIM = (() => {
   // ---------- the six days: a programme of events each night, a running classification, and fatigue carried from event to event ----------
   const NIGHT_ORDER = ['madison', 'points', 'teamelim', 'flying', 'derny', 'elim', 'scratch', 'tt500', 'madison'];
   function sixProgramme(night, length) {
-    const open = length === 'full' ? 20 : 3, close = length === 'full' ? [30, 45, 30, 45, 30, 60][night - 1] : (night === 6 ? 8 : 5);
+    const full = length !== 'short';      // 'full': six full-length nights; 'night': one full-length night, the last one
+    const open = full ? 20 : 3, close = full ? ([30, 45, 30, 45, 30, 60][night - 1] || 60) : (night === 6 ? 8 : 5);
     const list = NIGHT_ORDER.filter(e => EVENTS[e]).map(e => ({ event: e }));
     list[0].minutes = open; list[list.length - 1].minutes = close;
-    if (length !== 'full') for (const e of list) if (e.event === 'teamelim') e.elimEvery = 5;      // short nights: a team goes every 5 laps, not 10
+    if (!full) for (const e of list) if (e.event === 'teamelim') e.elimEvery = 5;      // short nights: a team goes every 5 laps, not 10
     return list;
   }
   function sixNew(length) {
-    const S = { night: 1, idx: 0, length: length || 'short', table: {}, nightFat: {}, tourFat: {}, history: [] };
+    const S = { night: length === 'night' ? 6 : 1, idx: 0, length: length || 'short', table: {}, nightFat: {}, tourFat: {}, history: [] };
     for (let n = 1; n <= 12; n++) { S.table[n] = { laps: 0, pts: 0 }; S.nightFat[n] = [0, 0]; S.tourFat[n] = [0, 0]; }
     return S;
   }
@@ -513,7 +557,7 @@ const SIM = (() => {
     S.idx++;
     if (S.idx >= sixProgramme(S.night, S.length).length) {                          // the night is over: sleep clears most of it, the rest is carried through the week
       for (let n = 1; n <= 12; n++) for (const i of [0, 1]) { S.tourFat[n][i] = (S.tourFat[n][i] + S.nightFat[n][i]) * 0.4; S.nightFat[n][i] = 0; }
-      S.night++; S.idx = 0;
+      S.night = S.length === 'night' ? 7 : S.night + 1; S.idx = 0;
     }
     return res;
   }
@@ -2145,7 +2189,7 @@ function draw(ctx, R, yawT, pitchT, who) {
   effS = lerp(effS, sprinting ? 1.7 : clamp(((me.intensity || 0) - 0.45) / 0.75, 0, 1.1), 0.08);
   yawS = lerp(yawS, yawT, 0.2); pitchS = lerp(pitchS, pitchT, 0.2);
   const ph = me.dist / 7.2 * 6.283, sw = Math.sin(ph);
-  const bob = Math.sin(ph * 2) * (0.005 + 0.022 * effS), lat = (0.004 + 0.02 * effS) * sw, rollA = (0.002 + 0.012 * effS) * sw;
+  const bob = Math.sin(ph * 2) * (0.003 + 0.007 * effS), lat = (0.003 + 0.007 * effS) * sw, rollA = (0.001 + 0.004 * effS) * sw;   // the head moves much less than the bike
   const eye = add(F.o, add(mul(F.f, EYE_F), mul(F.u, EYE_U))), look = pos3(me.s + 6.3, me.h);
   if (!eyeS || R.time < lastT || me !== lastMe && Math.hypot(eye[0] - eyeS[0], eye[1] - eyeS[1]) > 4) { eyeS = eye; lookS = look; upS = F.u; }
   else { eyeS = mix3(eyeS, eye, 0.45); lookS = mix3(lookS, look, 0.3); upS = norm(mix3(upS, F.u, 0.25)); }
@@ -2203,28 +2247,181 @@ return { draw, WD, HD };
   // the opening screen: one player or two. PLAY is which of the two the menu is laid out for
   let PLAY = 'sp';
   const demoRace = () => { R = SIM.createRace(Object.assign({ autopilot: true, seed: ++seedN, laps: 40 }, RULES)); logN = 0; $('log').innerHTML = ''; };
-  function showHome() { screen = 'menu'; paused = true; $('menu').hidden = true; $('home').hidden = false; $('tState').textContent = 'MENU'; $('bSingle').focus(); }
+  const FULL = [...$('oMode').options].some(o => o.value === 'madison');   // a test page with a single event keeps the plain menu
+  document.body.classList.toggle('full', FULL);
+  for (const id of ['oMode', 'oLaps', 'oNight', 'oStart']) $(id).closest('.opt').classList.add('opt-race');
+  const hideAll = () => { for (const id of ['home', 'wiz', 'res', 'menu']) $(id).hidden = true; };
+  const goFull = () => { if (!MOB) return; try { const d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().then(() => { const o = window.screen && window.screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); }).catch(() => {}); } catch (e) {} };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------- saved races: a night or a Six Days is kept on this device after every event ----------
+  const SAVE_KEY = 'sixdays-save-1';
+  const PROG_INFO = {
+    night: ['One Night at the Six', 'The final night at full length: eight events, opening with a 20-minute Madison and closing with the 60-minute one.', 'about 2¼ hours · save between races'],
+    'six-short': ['Six Days — short nights', 'All six nights, eight events a night, with short Madisons.', 'about 1 hour a night · save between races'],
+    'six-full': ['Six Days — full length', 'All six nights with full-length Madisons, the longest on the final night.', 'about 2 hours a night · save between races']
+  };
+  const progMode = S => S.length === 'night' ? 'night' : S.length === 'full' ? 'six-full' : 'six-short';
+  const evWhere = e => (SIX && SIX.length === 'night' ? '' : 'night ' + e.night + ', ') + 'event ' + e.n + ' of ' + e.of;
+  function saveGame() {
+    if (!SIX || PLAY !== 'sp' || mpOn()) return false;
+    try {
+      if (!SIM.sixCurrent(SIX)) { localStorage.removeItem(SAVE_KEY); return false; }
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, when: Date.now(), mode: progMode(SIX), crashes: $('oCrash').checked, six: SIX })); return true;
+    } catch (e) { return false; }
+  }
+  function readSave() { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return d && d.v === 1 && d.six && d.six.table && PROG_INFO[d.mode] && SIM.sixCurrent(d.six) ? d : null; } catch (e) { return null; } }
+  function saveLine(d) {
+    const S0 = SIX; SIX = d.six; const e = SIM.sixCurrent(d.six), w = evWhere(e); SIX = S0;
+    const t = new Date(d.when), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()];
+    return PROG_INFO[d.mode][0] + ' · next: ' + EVNAME(e.event) + ' (' + w + ') · saved ' + t.getDate() + ' ' + mon + ', ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  }
+  function loadGame() {
+    const d = readSave(); if (!d) { showHome(); return; }
+    setPlay('sp'); SIX = d.six; $('oMode').value = d.mode; $('oCrash').checked = !!d.crashes;
+    if (R && !R.opts.autopilot) demoRace();
+    showRes(true);
+  }
+  function setPlay(p) { PLAY = p; document.body.classList.toggle('play-sp', p === 'sp'); document.body.classList.toggle('play-mp', p === 'mp'); }
+
+  // ---------- opening screen ----------
+  function showHome() {
+    screen = 'menu'; paused = true; hideAll(); $('home').hidden = false; $('home').scrollTop = 0; $('tState').textContent = 'MENU';
+    const d = FULL ? readSave() : null; $('bLoad').hidden = !d; if (d) $('bLoadT').textContent = saveLine(d);
+    $('bSingle').focus();
+  }
   function choose(p) {
-    PLAY = p; document.body.classList.toggle('play-sp', p === 'sp'); document.body.classList.toggle('play-mp', p === 'mp');
-    $('home').hidden = true; showMenu('menu');
+    setPlay(p);
+    if (p === 'sp' && FULL) { showWiz('type'); return; }
+    hideAll(); showMenu('menu');
     if (p === 'mp') { $('menu').scrollTop = 0; if (!$('bHost').disabled) $('bHost').focus({ preventScroll: true }); }
     if (p === 'mp' && NET.mode === 'solo') {
       if (!LOCAL && typeof Peer === 'undefined') mpStatus('Two-player linking is not available here: the linking service did not load. Check this device is online and reload, or open the app at crichardsonwright-rgb.github.io/six-days-ghent', 'red');
       else mpStatus(NOT_LINKED);
     }
   }
+
+  // ---------- single player: choose what to ride, step by step ----------
+  const EV_INFO = [
+    ['madison', 'Madison', 'Both riders, with relays and hand slings. Take laps and win sprints.', 'you choose the length'],
+    ['points', 'Points race', 'One rider, 50 laps. A sprint every 10 laps; a lap gained is worth 20 points.', 'about 9 minutes'],
+    ['scratch', 'Scratch', 'One rider, 25 laps. First over the line wins.', 'about 5 minutes'],
+    ['elim', 'Elimination', 'One rider. Every 3 laps the last rider over the line is out.', 'about 6 minutes'],
+    ['teamelim', 'Team elimination', 'Both riders. Every 10 laps the last team over the line is out.', 'about 17 minutes'],
+    ['flying', 'Flying lap', 'One timed lap, launched by a sling from your partner.', 'about 1 minute'],
+    ['tt500', '500 m time trial', 'Three timed laps from a flying start.', 'about 2 minutes']
+  ];
+  const WIZ = { step: 'type', mode: 'madison', mins: '5', rider: 'R', crash: true };
+  const oneRider = m => { const E = SIM.EVENTS[m]; return !!E && (!!E.solo || !!E.tt); };
+  const tile = (attr, name, text, chip, cls) => '<button ' + attr + (cls ? ' class="' + cls + '"' : '') + '><b>' + esc(name) + '</b><span>' + esc(text) + '</span>' + (chip ? '<i>' + esc(chip) + '</i>' : '') + '</button>';
+  const seg = (key, opts, cur) => '<div class="seg" data-seg="' + key + '">' + opts.map(o => '<button data-v="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' class="on"' : '') + '>' + esc(o[1]) + '</button>').join('') + '</div>';
+  const riderOpts = () => [['S', 'Sprinter — ' + SIM.PLAYER_TEAM.S.name], ['R', 'Roller — ' + SIM.PLAYER_TEAM.R.name]];
+  function showWiz(step) {
+    WIZ.step = step; screen = 'menu'; paused = true; hideAll(); $('wiz').hidden = false; $('wiz').scrollTop = 0; $('tState').textContent = 'MENU';
+    const T = $('wTitle'), S = $('wSub'), B = $('wBody'), sv = readSave();
+    if (step === 'type') {
+      T.textContent = 'Single player'; S.textContent = 'What would you like to ride?';
+      B.innerHTML = '<div class="pick">' + tile('data-go="event"', 'Single event', 'One race. Pick any of the seven events and ride it straight away.', '1 to 70 minutes')
+        + tile('data-go="prog"', 'Multi-event', 'A full night of racing or the whole Six Days, with a running classification.', 'save and come back between races') + '</div>'
+        + (sv ? '<div class="pick one">' + tile('data-load="1"', 'Load saved race', saveLine(sv), '', 'resume') + '</div>' : '');
+    } else if (step === 'event') {
+      T.textContent = 'Single event'; S.textContent = 'Choose a race.';
+      B.innerHTML = '<div class="pick three">' + EV_INFO.map(e => tile('data-ev="' + e[0] + '"', e[1], e[2], e[3])).join('') + '</div>';
+    } else if (step === 'prog') {
+      T.textContent = 'Multi-event'; S.textContent = 'Each night runs eight events, opening and closing with a Madison. Every event pays into the overall classification.';
+      B.innerHTML = '<div class="pick three">' + Object.keys(PROG_INFO).map(k => tile('data-ev="' + k + '"', PROG_INFO[k][0], PROG_INFO[k][1], PROG_INFO[k][2])).join('') + '</div>'
+        + (sv ? '<div class="pick one">' + tile('data-load="1"', 'Load saved race', saveLine(sv), '', 'resume') + '</div>' : '');
+    } else {
+      const m = WIZ.mode, P = PROG_INFO[m], E = EV_INFO.find(e => e[0] === m);
+      T.textContent = P ? P[0] : E[1]; S.textContent = P ? P[1] : E[2];
+      let h = '';
+      if (m === 'madison') h += '<div class="setrow"><span>Length<small>So many minutes on the clock, then 50 laps to the finish</small></span>' + seg('mins', [...$('oLaps').options].map(o => [o.value, o.value + ' min']), WIZ.mins) + '</div>';
+      if (!P) h += '<div class="setrow"><span>' + (oneRider(m) ? 'Your rider' : 'Rider who starts') + '<small>' + (oneRider(m) ? (SIM.EVENTS[m].tt ? 'Rides the timed laps; your other rider gives the launch' : 'Only one of your pair rides this event') : 'Your other rider waits in the relay lane for the first change') + '</small></span>' + seg('rider', riderOpts(), WIZ.rider) + '</div>';
+      h += '<div class="setrow"><span>Crashes<small>Touching wheels can bring riders down</small></span>' + seg('crash', [['1', 'On'], ['0', 'Off']], WIZ.crash ? '1' : '0') + '</div>';
+      if (P) h += '<div class="note" style="margin-top:10px">Before each one-rider event you choose which of your pair rides it. Your progress is saved on this device after every event.' + (sv ? ' <b style="color:var(--amber)">Starting this replaces your saved race (' + esc(saveLine(sv)) + ').</b>' : '') + '</div>';
+      h += '<div class="foot"><span class="note">' + (MOB ? 'Thumb pad to ride, hold SPRINT to sprint. ' : 'W / S effort, A / D steer, Space sprint, R change, X sling. ') + 'Pause any time for the full controls.</span><span><button class="primary" id="wStart">' + (P ? 'Start the first race ▸' : 'Start race ▸') + '</button></span></div>';
+      B.innerHTML = h;
+    }
+    const f = B.querySelector('#wStart') || B.querySelector('button'); if (f) f.focus({ preventScroll: true });
+  }
+  $('wBody').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.go) showWiz(b.dataset.go);
+    else if (b.dataset.load) loadGame();
+    else if (b.dataset.ev) { WIZ.mode = b.dataset.ev; WIZ.from = WIZ.step; WIZ.mins = $('oLaps').value; WIZ.crash = $('oCrash').checked; const E = SIM.EVENTS[WIZ.mode]; WIZ.rider = E && E.pick ? E.pick.type : 'R'; showWiz('setup'); }
+    else if (b.dataset.v !== undefined) { const k = b.parentNode.dataset.seg; WIZ[k] = k === 'crash' ? b.dataset.v === '1' : b.dataset.v; for (const x of b.parentNode.children) x.classList.toggle('on', x === b); }
+    else if (b.id === 'wStart') {
+      $('oMode').value = WIZ.mode; if (WIZ.mode === 'madison') $('oLaps').value = WIZ.mins; $('oStart').value = WIZ.rider; $('oCrash').checked = WIZ.crash; $('oNight').value = '1';
+      if (PROG_INFO[WIZ.mode]) { SIX = null; try { localStorage.removeItem(SAVE_KEY); } catch (er) {} }
+      goFull(); start(); saveGame();
+    }
+  });
+  $('wBack').addEventListener('click', () => { const st = WIZ.step; if (st === 'type') showHome(); else showWiz(st === 'setup' ? WIZ.from || 'event' : 'type'); });
+
+  // ---------- after a race: the result, the standings, and what next ----------
+  function nightStrip(cur) {
+    if (!SIX || !cur) return '';
+    const list = SIM.sixProgramme(cur.night, SIX.length);
+    return '<div class="strip">' + list.map((e, i) => '<span class="' + (i < cur.n - 1 ? 'done' : i === cur.n - 1 ? 'next' : '') + '">' + (i < cur.n - 1 ? '✓ ' : '') + EVNAME(e.event) + (e.minutes ? ' ' + e.minutes + ' min' : '') + '</span>').join('') + '</div>';
+  }
+  function standingsHtml() {
+    const rk = SIM.sixRanking(SIX);
+    let h = '<h2>' + (SIX.length === 'night' ? 'Standings on the night' : 'Six-day classification') + '</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
+    rk.forEach((x, i) => { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + (tm === R.player ? 'me' : '') + '"><td>' + (i + 1) + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + tm.name + '</td><td class="n">' + (x.laps > 0 ? '+' : '') + x.laps + '</td><td class="n">' + x.pts + '</td></tr>'; });
+    return h + '</table></div>';
+  }
+  let resPlain = false;   // the single-player results screen says what comes next itself
+  const tankOf = k => { const n = R.player.num; return Math.max(15, 100 - Math.round(SIX.nightFat[n][k] + SIX.tourFat[n][k])); };
+  function showRes(hub) {
+    screen = 'results'; paused = true; hideAll(); $('res').hidden = false; $('res').scrollTop = 0; $('tState').textContent = 'FINISHED'; $('tState').className = 'tag dim';
+    resPlain = true; let body = hub ? '' : resultsHtml(); resPlain = false;          // the first call for a race also pays its result into the programme
+    const nx = SIX ? SIM.sixCurrent(SIX) : null, saved = SIX && nx ? saveGame() : false;
+    if (SIX && !nx) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+    const name = SIX ? PROG_INFO[progMode(SIX)][0] : '';
+    if (hub) body = '<h2>' + esc(name) + ' — ' + (SIX.history.length ? SIX.history.length + ' event' + (SIX.history.length > 1 ? 's' : '') + ' ridden' : 'not started') + '</h2>' + standingsHtml();
+    let head = '';
+    if (SIX && nx) {
+      head = '<h2>Next race: ' + EVNAME(nx.event) + (nx.minutes ? ' (' + nx.minutes + ' minutes + 50 laps)' : '') + ' — ' + evWhere(nx) + '</h2>' + nightStrip(nx);
+      {
+        const E = SIM.EVENTS[nx.event], one = oneRider(nx.event), want = E.pick ? E.pick.type : 'R'; $('oStart').value = want;
+        head += '<div class="setrow" style="border-top:0"><span>' + (one ? 'Your rider for this event' : 'Rider who starts') + '<small>' + (E.tt ? 'Rides the timed laps; your other rider gives the launch' : one ? 'Only one of your pair rides it' : 'Your other rider waits in the relay lane for the first change') + '</small></span>'
+          + seg('rider', [['S', 'Sprinter — ' + SIM.PLAYER_TEAM.S.name + ' · tank ' + tankOf(0) + '%'], ['R', 'Roller — ' + SIM.PLAYER_TEAM.R.name + ' · tank ' + tankOf(1) + '%']], want) + '</div>';
+      }
+    } else if (SIX) {
+      const pos = SIM.sixRanking(SIX).findIndex(x => x.num === R.player.num) + 1, ord = pos + (pos === 1 ? 'st' : pos === 2 ? 'nd' : pos === 3 ? 'rd' : 'th');
+      head = '<div style="font-size:18px;font-weight:700;margin:8px 0">' + (SIX.length === 'night' ? 'The night is over' : 'The Six Days are over') + ': you finished ' + ord + ' overall.</div>';
+    }
+    $('rTitle').textContent = hub ? 'Saved race' : R.over === 'crash' ? 'Serious crash — your race is over' : 'Race results';
+    $('rBody').innerHTML = (hub ? head + body : body + (SIX && !nx ? head : '') + (SIX && nx ? head : ''));
+    $('rNote').textContent = SIX && nx ? (saved ? 'Progress saved on this device. You can stop here and load it later from the opening screen.' : 'This device would not store the save, so stopping now loses your progress.') : '';
+    $('rBtns').innerHTML = SIX && nx ? '<button id="rQuit">Save and quit</button><button class="primary" id="rNext">Next race: ' + EVNAME(nx.event) + ' ▸</button>'
+      : SIX ? '<button class="primary" id="rQuit">Main menu</button>'
+      : '<button id="rQuit">Main menu</button><button id="rPick">Choose another event</button><button class="primary" id="rNext">Race again ▸</button>';
+    ($('rNext') || $('rQuit')).focus({ preventScroll: true });
+  }
+  $('res').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.v !== undefined && b.parentNode.dataset.seg === 'rider') { $('oStart').value = b.dataset.v; for (const x of b.parentNode.children) x.classList.toggle('on', x === b); }
+    else if (b.id === 'rNext') { goFull(); start(); saveGame(); }
+    else if (b.id === 'rPick') { demoRace(); showWiz('event'); }
+    else if (b.id === 'rQuit') { saveGame(); SIX = null; demoRace(); showHome(); }
+  });
   const NOT_LINKED = 'Not linked yet. One device taps Host and reads out the code; the other types it in and taps Join.';
   function showMenu(mode) {
-    screen = mode; paused = true; $('menu').hidden = false; $('oSpeed').value = String(speed);
+    if (mode === 'results' && PLAY === 'sp' && FULL && !mpOn()) { showRes(false); return; }   // single player has its own results screen
+    const spSet = PLAY === 'sp' && FULL && mode === 'menu';                                  // single player only sees this menu as its settings page and when paused
+    hideAll(); screen = mode; paused = true; $('menu').hidden = false; $('oSpeed').value = String(speed);
     $('bResume').hidden = !(mode === 'pause');
-    $('mTitle').textContent = mode === 'pause' ? 'Paused' : mode === 'results' ? (R.over === 'crash' ? 'Serious crash — your Six Days is over' : 'Race finished') : PLAY === 'mp' ? 'Multiplayer' : 'Single player';
-    $('mSub').textContent = mode !== 'menu' ? '' : PLAY === 'mp' ? 'Two players on two devices. Link up first; the host then sets the race and starts it. You ride team 7 (white); in head to head the guest rides team 6 (light blue).' : 'You ride team 7 (white) against eleven other teams. Pick one event or the full Six Days, then start.';
+    $('mTitle').textContent = mode === 'pause' ? 'Paused' : mode === 'results' ? (R.over === 'crash' ? 'Serious crash — your Six Days is over' : 'Race finished') : PLAY === 'mp' ? 'Multiplayer' : spSet ? 'Settings and controls' : 'Single player';
+    $('mSub').textContent = mode === 'pause' && PLAY === 'sp' && SIX ? 'Quitting now keeps your progress up to the start of this event.' : mode !== 'menu' ? '' : spSet ? 'These settings are remembered for your next race.' : PLAY === 'mp' ? 'Two players on two devices. Link up first; the host then sets the race and starts it. You ride team 7 (white); in head to head the guest rides team 6 (light blue).' : 'You ride team 7 (white) against eleven other teams. Pick one event or the full Six Days, then start.';
     $('home').hidden = true;
     $('mResults').innerHTML = mode === 'results' ? (NET.mode === 'guest' ? NET.res : resultsHtml()) : '';
     if (NET.mode === 'host' && mode === 'results') { if (NET.h2h && R.rival) { const p = R.player; R.player = R.rival; NET.res = resultsHtml(); R.player = p; } else NET.res = $('mResults').innerHTML; }
     { const nx = SIX && mode === 'results' ? SIM.sixCurrent(SIX) : null; $('bStart').textContent = mode === 'menu' ? 'Start' : mode === 'pause' ? 'Restart this event' : SIX ? (nx ? 'Start ' + EVNAME(nx.event) : 'Start a new Six Days') : 'Race again'; }
+    $('bStart').hidden = spSet || NET.mode === 'guest'; $('bHome').textContent = PLAY === 'mp' ? '‹ Single / multiplayer' : spSet ? '‹ Back' : mode === 'pause' ? 'Quit to the main menu' : '‹ Main menu';
     $('tState').textContent = mode === 'pause' ? 'PAUSED' : mode === 'results' ? 'FINISHED' : 'MENU'; $('tState').className = 'tag dim';
-    { const f = mode === 'pause' ? $('bResume') : $('bStart'); if (!f.hidden && !f.disabled) f.focus(); }
+    $('bResume').classList.toggle('primary', mode === 'pause'); $('bStart').classList.toggle('primary', mode !== 'pause');
+    { const f = mode === 'pause' ? $('bResume') : $('bStart'); if (!f.hidden && !f.disabled) f.focus({ preventScroll: true }); if (mode !== 'results') $('menu').scrollTop = 0; }
     updateStartBtn();
   }
   function resultsHtml() {
@@ -2232,17 +2429,17 @@ return { draw, WD, HD };
     if (!lastRes) { lastRes = SIX && sixDone !== R ? SIM.sixApply(SIX, R) : SIM.eventResult(R); sixDone = R; }
     const res = lastRes, mine = res.find(x => x.num === me.num), ev = curEv || { event: 'madison' };
     const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
-    let h = '<h2>' + EVNAME(ev.event) + (ev.night ? ' — night ' + ev.night + ', event ' + ev.n + ' of ' + ev.of : '') + '</h2>';
+    let h = '<h2>' + EVNAME(ev.event) + (ev.night ? ' — ' + evWhere(ev) : '') + '</h2>';
     h += '<div style="font-size:16px;font-weight:700;margin-bottom:6px">You finished ' + ord(mine.pos) + ' of ' + res.length + (mine.laps ? ' · ' + (mine.laps > 0 ? '+' : '') + mine.laps + ' lap' + (Math.abs(mine.laps) > 1 ? 's' : '') : '') + ' · ' + mine.placing + ' points to the overall</div>';
     h += '<div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">' + (res[0].time !== undefined ? 'Time' : 'Laps in race') + '</th><th class="n">' + (res[0].time !== undefined ? '' : 'Race points') + '</th><th class="n">To overall</th></tr>';
     for (const x of res) { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + ((tm === R.player) ? 'me' : '') + '"><td>' + x.pos + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : '') + '</td><td class="n">' + (x.time !== undefined ? (x.time >= 99 ? 'no time' : x.time.toFixed(3) + ' s') : (x.laps > 0 ? '+' : '') + x.laps) + '</td><td class="n">' + (x.time !== undefined ? '' : x.pts) + '</td><td class="n">' + (x.placing ? '+' + x.placing : '–') + (x.lapsToOverall ? ' · ' + (x.lapsToOverall > 0 ? '+' : '') + x.lapsToOverall + ' lap' : '') + '</td></tr>'; }
     h += '</table></div>';
     if (SIX) {
-      h += '<h2>Six-day classification</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
+      h += '<h2>' + (SIX.length === 'night' ? 'Standings on the night' : 'Six-day classification') + '</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
       SIM.sixRanking(SIX).forEach((x, i) => { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + ((tm === R.player) ? 'me' : '') + '"><td>' + (i + 1) + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + tm.name + '</td><td class="n">' + (x.laps > 0 ? '+' : '') + x.laps + '</td><td class="n">' + x.pts + '</td></tr>'; });
       h += '</table></div><div class="note">Laps come from the Madison, points race and scratch; every 100 points adds a bonus lap.</div>';
       const nx = SIM.sixCurrent(SIX);
-      h += '<h2>' + (nx ? 'Next: ' + EVNAME(nx.event) + (nx.minutes ? ' (' + nx.minutes + ' minutes + 50 laps)' : '') + ' — night ' + nx.night + ', event ' + nx.n + ' of ' + nx.of : 'The Six Days are over') + '</h2>';
+      if (!resPlain) h += '<h2>' + (nx ? 'Next: ' + EVNAME(nx.event) + (nx.minutes ? ' (' + nx.minutes + ' minutes + 50 laps)' : '') + ' — ' + evWhere(nx) : SIX.length === 'night' ? 'The night is over' : 'The Six Days are over') + '</h2>';
       const f = [0, 1].map(k => Math.round(SIX.nightFat[me.num][k] + SIX.tourFat[me.num][k]));
       h += '<div class="note">Your tanks for the next event: ' + me.riders.map((r, k) => r.name + ' ' + Math.max(15, 100 - f[k]) + '%').join(', ') + (nx && nx.n === 1 && nx.night > 1 ? ' (after a night\'s sleep)' : '') + '</div>';
     }
@@ -2260,8 +2457,8 @@ return { draw, WD, HD };
     if (NET.mode === 'guest' || (NET.mode === 'host' && !peerHere()) || (PLAY === 'mp' && NET.mode === 'solo')) return;
     seedN++;
     const mode = $('oMode').value; let eo;
-    if (mode.indexOf('six') === 0) {
-      const len = mode === 'six-full' ? 'full' : 'short';
+    if (mode.indexOf('six') === 0 || mode === 'night') {
+      const len = mode === 'night' ? 'night' : mode === 'six-full' ? 'full' : 'short';
       if (!SIX || SIX.length !== len || SIX.night > 6) SIX = SIM.sixNew(len);
       curEv = SIM.sixCurrent(SIX); eo = SIM.sixOpts(SIX);
     } else { SIX = null; curEv = { event: mode }; eo = { event: mode, minutes: mode === 'madison' ? +$('oLaps').value : 0, night: +$('oNight').value }; }
@@ -2272,7 +2469,7 @@ return { draw, WD, HD };
     $('log').innerHTML = ''; logN = 0; $('qtemsg').textContent = '';
     resume();
   }
-  function resume() { screen = 'race'; $('menu').hidden = true; paused = false; last = 0; acc = 0; $('tState').textContent = 'RACING'; $('tState').className = 'tag green'; document.activeElement && document.activeElement.blur(); }
+  function resume() { screen = 'race'; hideAll(); paused = false; last = 0; acc = 0; $('tState').textContent = 'RACING'; $('tState').className = 'tag green'; document.activeElement && document.activeElement.blur(); }
   $('bStart').addEventListener('click', start);
   $('bResume').addEventListener('click', () => netPause('resume'));
   $('oSpeed').addEventListener('change', () => { speed = +$('oSpeed').value; });
@@ -2999,7 +3196,12 @@ return { draw, WD, HD };
       if (R.finished) { if (screen === 'race') { render(); showMenu('results'); if (NET.mode === 'host' && NET.tr) { NET.sendAt = 0; hostTick(performance.now()); } return; } R = SIM.createRace(Object.assign({ autopilot: true, seed: ++seedN, laps: 40 }, RULES)); logN = 0; $('log').innerHTML = ''; }
     }
     if (NET.mode === 'host' && NET.tr) hostTick(performance.now());
+    // The engine moves in steps of 1/40 s but the screen redraws 60 or more times a second, so some frames held no step and some held two:
+    // every rider near the camera jumped back and forth. Draw each rider where they are at this instant, then put the engine's own positions back.
+    const lead = !paused && screen === 'race' && !R.finished ? Math.min(acc, DT) : 0, keep = [];
+    if (lead > 0) for (const r of R.riders) if (r.role === 'active' || r.role === 'rest') { keep.push(r, r.s, r.dist); const ds = r.v * SIM.pathFactor(r.s, r.h) * lead; r.s = SIM.mod(r.s + ds, LAP); if (r.role === 'active') r.dist += ds; }
     render();
+    for (let i = 0; i < keep.length; i += 3) { keep[i].s = keep[i + 1]; keep[i].dist = keep[i + 2]; }
   }
 
   // ---------- drawing ----------
@@ -3220,7 +3422,9 @@ return { draw, WD, HD };
   $('bSingle').addEventListener('click', () => choose('sp'));
   $('bMulti').addEventListener('click', () => choose('mp'));
   // back to the opening screen from the menu, a pause or the results: any link is dropped and the race in hand is abandoned
-  $('bHome').addEventListener('click', () => { if (NET.mode !== 'solo') leaveGame(); else if (R && !R.opts.autopilot) demoRace(); showHome(); });
+  $('bHome').addEventListener('click', () => { if (NET.mode !== 'solo') leaveGame(); else if (R && !R.opts.autopilot) demoRace(); SIX = null; showHome(); });
+  $('bLoad').addEventListener('click', loadGame);
+  $('bSettings').addEventListener('click', () => { setPlay('sp'); showMenu('menu'); $('menu').scrollTop = 0; });
   showHome();
   window.__game = { get R() { return R; }, get NET() { return NET; }, keys, touch, get MOB() { return MOB; }, get screen() { return screen; }, get PLAY() { return PLAY; } };
 })();

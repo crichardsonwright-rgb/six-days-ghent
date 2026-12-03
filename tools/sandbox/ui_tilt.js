@@ -1,6 +1,6 @@
-  // ---------- tilt steering (test): tip the phone like a steering wheel to move down / up the track ----------
-  const TILT = { mode: 'on', sens: 20, ok: false, raw: 0, centre: 0, at: 0, asked: false, listening: false, msg: '' };
-  try { TILT.mode = localStorage.getItem('sixdays-tilt') || 'on'; TILT.sens = +localStorage.getItem('sixdays-tilt-s') || 20; } catch (e) {}
+  // ---------- tilt steering: tip the phone like a steering wheel to move down / up the track ----------
+  const TILT = { mode: /*__TILT_DEFAULT__*/'off', sens: 20, ok: false, raw: 0, centre: 0, at: 0, asked: false, listening: false, msg: '' };
+  try { TILT.mode = localStorage.getItem('sixdays-tilt') || TILT.mode; TILT.sens = +localStorage.getItem('sixdays-tilt-s') || 20; } catch (e) {}
   $('oTilt').value = TILT.mode; $('oTiltS').value = String(TILT.sens);
   // how far the long side of the phone is tipped from level, in degrees; positive = right-hand side down as you hold it
   function tiltAngle(e) {

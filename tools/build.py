@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the app from the one game page.
 
-  python3 tools/build.py                 writes index.html and sandbox.html in the project root
+  python3 tools/build.py                 writes index.html, sandbox.html and tilt.html in the project root
   python3 tools/build.py --artifact OUT  also writes OUT: the game without the files that only exist beside the app
                                          (linking library, manifest, icons, offline copy), for the Claude artifact copy
 
@@ -15,6 +15,7 @@ base = os.path.join(root, 'tools', 'base', 'game.html')
 mk = os.path.join(root, 'tools', 'sandbox', 'make_sandbox.py')
 subprocess.run([sys.executable, mk, '--app', base, os.path.join(root, 'index.html')], check=True)
 subprocess.run([sys.executable, mk, base, os.path.join(root, 'sandbox.html')], check=True)
+subprocess.run([sys.executable, mk, '--tilt', base, os.path.join(root, 'tilt.html')], check=True)
 if '--artifact' in sys.argv:
     out = sys.argv[sys.argv.index('--artifact') + 1]
     a = open(os.path.join(root, 'index.html')).read()
