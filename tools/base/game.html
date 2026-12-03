@@ -360,7 +360,7 @@
     </div>
     <h2>Race settings</h2>
     <div class="opts">
-      <label class="opt"><span>Play</span><select id="oMode"><option value="madison" selected>One Madison</option><option value="points">One points race (50 laps, one rider)</option><option value="scratch">One scratch race (25 laps, one rider)</option><option value="elim">One elimination (one rider, last over the line out every 3 laps)</option><option value="teamelim">One team elimination (last team out every 10 laps)</option><option value="flying">Flying lap (one timed lap, launched by your partner)</option><option value="tt500">500 m time trial (three timed laps)</option><option value="six-short">Six Days — short nights (eight events, opening and closing with a Madison)</option><option value="six-full">Six Days — full-length Madisons</option><option value="night">One Night at the Six — the final night at full length</option></select></label>
+      <label class="opt"><span>Play</span><select id="oMode"><option value="madison" selected>One Madison</option><option value="points">One points race (50 laps, one rider)</option><option value="scratch">One scratch race (25 laps, one rider)</option><option value="elim">One elimination (one rider, last over the line out every 3 laps)</option><option value="teamelim">One team elimination (last team out every 10 laps)</option><option value="flying">Flying lap (one timed lap, launched by your partner)</option><option value="tt500">500 m time trial (three timed laps)</option><option value="six-short">Six Days — short nights (eight events, opening and closing with a Madison)</option><option value="six-full">Six Days — full-length Madisons</option><option value="night-short">One Night at the Six, short — the final night in about an hour</option><option value="night">One Night at the Six, long — the final night at full length</option></select></label>
       <label class="opt"><span>Crashes</span><span class="switch"><input type="checkbox" id="oCrash" checked><span></span></span></label>
       <label class="opt"><span>Madison length</span><select id="oLaps"><option value="5" selected>5 minutes + 50 laps (about 14 min)</option><option value="10">10 minutes + 50 laps</option><option value="20">20 minutes + 50 laps (short Ghent Madison)</option><option value="30">30 minutes + 50 laps</option><option value="45">45 minutes + 50 laps (long Ghent Madison)</option><option value="60">60 minutes + 50 laps (final night)</option></select></label>
       <label class="opt"><span>Sim speed (debug; also <kbd>[</kbd> <kbd>]</kbd>)</span><select id="oSpeed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
@@ -525,7 +525,7 @@ const SIM = (() => {
   // ---------- the six days: a programme of events each night, a running classification, and fatigue carried from event to event ----------
   const NIGHT_ORDER = ['madison', 'points', 'teamelim', 'flying', 'derny', 'elim', 'scratch', 'tt500', 'madison'];
   function sixProgramme(night, length) {
-    const full = length !== 'short';      // 'full': six full-length nights; 'night': one full-length night, the last one
+    const full = length === 'full' || length === 'night';      // 'full': six full-length nights; 'night': the last night alone, full length; 'night-short': the last night alone, short
     const open = full ? 20 : 3, close = full ? ([30, 45, 30, 45, 30, 60][night - 1] || 60) : (night === 6 ? 8 : 5);
     const list = NIGHT_ORDER.filter(e => EVENTS[e]).map(e => ({ event: e }));
     list[0].minutes = open; list[list.length - 1].minutes = close;
@@ -533,7 +533,7 @@ const SIM = (() => {
     return list;
   }
   function sixNew(length) {
-    const S = { night: length === 'night' ? 6 : 1, idx: 0, length: length || 'short', table: {}, nightFat: {}, tourFat: {}, history: [] };
+    const S = { night: String(length).indexOf('night') === 0 ? 6 : 1, idx: 0, length: length || 'short', table: {}, nightFat: {}, tourFat: {}, history: [] };
     for (let n = 1; n <= 12; n++) { S.table[n] = { laps: 0, pts: 0 }; S.nightFat[n] = [0, 0]; S.tourFat[n] = [0, 0]; }
     return S;
   }
@@ -557,7 +557,7 @@ const SIM = (() => {
     S.idx++;
     if (S.idx >= sixProgramme(S.night, S.length).length) {                          // the night is over: sleep clears most of it, the rest is carried through the week
       for (let n = 1; n <= 12; n++) for (const i of [0, 1]) { S.tourFat[n][i] = (S.tourFat[n][i] + S.nightFat[n][i]) * 0.4; S.nightFat[n][i] = 0; }
-      S.night = S.length === 'night' ? 7 : S.night + 1; S.idx = 0;
+      S.night = String(S.length).indexOf('night') === 0 ? 7 : S.night + 1; S.idx = 0;
     }
     return res;
   }
@@ -2257,12 +2257,14 @@ return { draw, WD, HD };
   // ---------- saved races: a night or a Six Days is kept on this device after every event ----------
   const SAVE_KEY = 'sixdays-save-1';
   const PROG_INFO = {
-    night: ['One Night at the Six', 'The final night at full length: eight events, opening with a 20-minute Madison and closing with the 60-minute one.', 'about 2¼ hours · save between races'],
+    'night-short': ['One Night at the Six — short', 'The final night in about an hour: eight events, opening with a 3-minute Madison and closing with an 8-minute one.', 'about 1 hour · save between races'],
+    night: ['One Night at the Six — long', 'The final night at full length: eight events, opening with a 20-minute Madison and closing with the 60-minute one.', 'about 2¼ hours · save between races'],
     'six-short': ['Six Days — short nights', 'All six nights, eight events a night, with short Madisons.', 'about 1 hour a night · save between races'],
     'six-full': ['Six Days — full length', 'All six nights with full-length Madisons, the longest on the final night.', 'about 2 hours a night · save between races']
   };
-  const progMode = S => S.length === 'night' ? 'night' : S.length === 'full' ? 'six-full' : 'six-short';
-  const evWhere = e => (SIX && SIX.length === 'night' ? '' : 'night ' + e.night + ', ') + 'event ' + e.n + ' of ' + e.of;
+  const oneNight = S => !!S && String(S.length).indexOf('night') === 0;
+  const progMode = S => oneNight(S) ? S.length : S.length === 'full' ? 'six-full' : 'six-short';
+  const evWhere = e => (SIX && oneNight(SIX) ? '' : 'night ' + e.night + ', ') + 'event ' + e.n + ' of ' + e.of;
   function saveGame() {
     if (!SIX || PLAY !== 'sp' || mpOn()) return false;
     try {
@@ -2329,7 +2331,7 @@ return { draw, WD, HD };
       B.innerHTML = '<div class="pick three">' + EV_INFO.map(e => tile('data-ev="' + e[0] + '"', e[1], e[2], e[3])).join('') + '</div>';
     } else if (step === 'prog') {
       T.textContent = 'Multi-event'; S.textContent = 'Each night runs eight events, opening and closing with a Madison. Every event pays into the overall classification.';
-      B.innerHTML = '<div class="pick three">' + Object.keys(PROG_INFO).map(k => tile('data-ev="' + k + '"', PROG_INFO[k][0], PROG_INFO[k][1], PROG_INFO[k][2])).join('') + '</div>'
+      B.innerHTML = '<div class="pick">' + Object.keys(PROG_INFO).map(k => tile('data-ev="' + k + '"', PROG_INFO[k][0], PROG_INFO[k][1], PROG_INFO[k][2])).join('') + '</div>'
         + (sv ? '<div class="pick one">' + tile('data-load="1"', 'Load saved race', saveLine(sv), '', 'resume') + '</div>' : '');
     } else {
       const m = WIZ.mode, P = PROG_INFO[m], E = EV_INFO.find(e => e[0] === m);
@@ -2366,7 +2368,7 @@ return { draw, WD, HD };
   }
   function standingsHtml() {
     const rk = SIM.sixRanking(SIX);
-    let h = '<h2>' + (SIX.length === 'night' ? 'Standings on the night' : 'Six-day classification') + '</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
+    let h = '<h2>' + (oneNight(SIX) ? 'Standings on the night' : 'Six-day classification') + '</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
     rk.forEach((x, i) => { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + (tm === R.player ? 'me' : '') + '"><td>' + (i + 1) + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + tm.name + '</td><td class="n">' + (x.laps > 0 ? '+' : '') + x.laps + '</td><td class="n">' + x.pts + '</td></tr>'; });
     return h + '</table></div>';
   }
@@ -2389,7 +2391,7 @@ return { draw, WD, HD };
       }
     } else if (SIX) {
       const pos = SIM.sixRanking(SIX).findIndex(x => x.num === R.player.num) + 1, ord = pos + (pos === 1 ? 'st' : pos === 2 ? 'nd' : pos === 3 ? 'rd' : 'th');
-      head = '<div style="font-size:18px;font-weight:700;margin:8px 0">' + (SIX.length === 'night' ? 'The night is over' : 'The Six Days are over') + ': you finished ' + ord + ' overall.</div>';
+      head = '<div style="font-size:18px;font-weight:700;margin:8px 0">' + (oneNight(SIX) ? 'The night is over' : 'The Six Days are over') + ': you finished ' + ord + ' overall.</div>';
     }
     $('rTitle').textContent = hub ? 'Saved race' : R.over === 'crash' ? 'Serious crash — your race is over' : 'Race results';
     $('rBody').innerHTML = (hub ? head + body : body + (SIX && !nx ? head : '') + (SIX && nx ? head : ''));
@@ -2435,11 +2437,11 @@ return { draw, WD, HD };
     for (const x of res) { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + ((tm === R.player) ? 'me' : '') + '"><td>' + x.pos + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : '') + '</td><td class="n">' + (x.time !== undefined ? (x.time >= 99 ? 'no time' : x.time.toFixed(3) + ' s') : (x.laps > 0 ? '+' : '') + x.laps) + '</td><td class="n">' + (x.time !== undefined ? '' : x.pts) + '</td><td class="n">' + (x.placing ? '+' + x.placing : '–') + (x.lapsToOverall ? ' · ' + (x.lapsToOverall > 0 ? '+' : '') + x.lapsToOverall + ' lap' : '') + '</td></tr>'; }
     h += '</table></div>';
     if (SIX) {
-      h += '<h2>' + (SIX.length === 'night' ? 'Standings on the night' : 'Six-day classification') + '</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
+      h += '<h2>' + (oneNight(SIX) ? 'Standings on the night' : 'Six-day classification') + '</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
       SIM.sixRanking(SIX).forEach((x, i) => { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + ((tm === R.player) ? 'me' : '') + '"><td>' + (i + 1) + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + tm.name + '</td><td class="n">' + (x.laps > 0 ? '+' : '') + x.laps + '</td><td class="n">' + x.pts + '</td></tr>'; });
       h += '</table></div><div class="note">Laps come from the Madison, points race and scratch; every 100 points adds a bonus lap.</div>';
       const nx = SIM.sixCurrent(SIX);
-      if (!resPlain) h += '<h2>' + (nx ? 'Next: ' + EVNAME(nx.event) + (nx.minutes ? ' (' + nx.minutes + ' minutes + 50 laps)' : '') + ' — ' + evWhere(nx) : SIX.length === 'night' ? 'The night is over' : 'The Six Days are over') + '</h2>';
+      if (!resPlain) h += '<h2>' + (nx ? 'Next: ' + EVNAME(nx.event) + (nx.minutes ? ' (' + nx.minutes + ' minutes + 50 laps)' : '') + ' — ' + evWhere(nx) : oneNight(SIX) ? 'The night is over' : 'The Six Days are over') + '</h2>';
       const f = [0, 1].map(k => Math.round(SIX.nightFat[me.num][k] + SIX.tourFat[me.num][k]));
       h += '<div class="note">Your tanks for the next event: ' + me.riders.map((r, k) => r.name + ' ' + Math.max(15, 100 - f[k]) + '%').join(', ') + (nx && nx.n === 1 && nx.night > 1 ? ' (after a night\'s sleep)' : '') + '</div>';
     }
@@ -2457,8 +2459,8 @@ return { draw, WD, HD };
     if (NET.mode === 'guest' || (NET.mode === 'host' && !peerHere()) || (PLAY === 'mp' && NET.mode === 'solo')) return;
     seedN++;
     const mode = $('oMode').value; let eo;
-    if (mode.indexOf('six') === 0 || mode === 'night') {
-      const len = mode === 'night' ? 'night' : mode === 'six-full' ? 'full' : 'short';
+    if (mode.indexOf('six') === 0 || mode.indexOf('night') === 0) {
+      const len = mode.indexOf('night') === 0 ? mode : mode === 'six-full' ? 'full' : 'short';
       if (!SIX || SIX.length !== len || SIX.night > 6) SIX = SIM.sixNew(len);
       curEv = SIM.sixCurrent(SIX); eo = SIM.sixOpts(SIX);
     } else { SIX = null; curEv = { event: mode }; eo = { event: mode, minutes: mode === 'madison' ? +$('oLaps').value : 0, night: +$('oNight').value }; }

@@ -16,7 +16,7 @@ Open the game on two phones and choose Multiplayer. One taps **Host** and reads 
 https://crichardsonwright-rgb.github.io/six-days-ghent/sandbox.html is a practice page for a new hand-sling mechanic: an empty track, one team, and both riders ridden by hand (one player or two linked devices). A settings panel changes the parameters live. It is built by `tools/sandbox/make_sandbox.py`. The same script with `--app` adds the Practice multiplayer mode to `index.html` (run it on a game page that does not have practice in it yet).
 
 ## Single player
-Choose a single event, or a multi-event programme: **One Night at the Six** (the final night at full length), or the Six Days with short or full-length nights. After each race a results screen offers the next race or **Save and quit**; a saved race is loaded from the opening screen.
+Choose a single event, or a multi-event programme: **One Night at the Six** (the final night, in a short version of about an hour or at full length), or the Six Days with short or full-length nights. After each race a results screen offers the next race or **Save and quit**; a saved race is loaded from the opening screen.
 
 ## Settings
 Settings and controls (opening screen, or pause): crashes, phone layout, and **tilt steering** for phones (off by default).
