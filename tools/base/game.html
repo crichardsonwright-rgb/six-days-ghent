@@ -410,6 +410,7 @@ const SIM = (() => {
   const BANK_BEND = 4.2, BANK_STRAIGHT = 1.6, BANK_CLIMB = 2.6; // effective banking height: diving in a bend / on a straight, and the cost of climbing
   const G = 9.81;
   const BIKE_LEN = 1.8, BIKE_WID = 0.55;
+  const KICK_OUT = 1.0, KICK_OUT_AI = 0.75, KICK_V = 0.8;   // slingshot: how far out from the wheel the rider must move (m), and the kick at full charge (m/s)
   const KD = 0.15, MASS = 80;      // drag constant, rider+bike mass
   const LANE = { sprint: 0.10, race: 0.35, relay: 0.88 };
   const REST_V = 9.5;              // relay-lane rolling speed, m/s
@@ -565,7 +566,7 @@ const SIM = (() => {
 
   // ---------- race set-up ----------
   function createRace(opts) {
-    const o = Object.assign({ crashes: true, night: 1, laps: 40, seed: 7, startRider: 'R', autopilot: false, teams: 12, restDrainMul: 1, reserveHard: 1, moves: false, sprintAware: false, counters: false, phases: false, sc1: false, sc2: false, sc3: false, posture: false, standings: null, rollIn: 0, minutes: 0, endLaps: 50, tank: false, tankBase: 0.35, fatigue: null, event: 'madison' }, opts || {});
+    const o = Object.assign({ crashes: true, night: 1, laps: 40, seed: 7, startRider: 'R', autopilot: false, teams: 12, restDrainMul: 1, reserveHard: 1, moves: false, sprintAware: false, counters: false, phases: false, sc1: false, sc2: false, sc3: false, posture: false, standings: null, rollIn: 0, minutes: 0, endLaps: 50, tank: false, tankBase: 0.35, fatigue: null, event: 'madison', bunchPace: true }, opts || {});
     const rng = rng32(o.seed * 7919 + 13);
     const statRng = rng32(20261201);  // the field is the same every race
     const R = {
@@ -1016,7 +1017,7 @@ const SIM = (() => {
   function threatens(m, t, R) {
     if (R.event === 'scratch') return true;                                      // anyone up the road can win it
     if (R.event === 'points') return Pp(R, m) + LAP_PTS > Pp(R, t) - 5;          // a lap is worth 20: would it put them past you, or out of reach?
-    return Lp(R, m) === Lp(R, t) || (Lp(R, m) === Lp(R, t) - 1 && Pp(R, m) + LAP_PTS > Pp(R, t));
+    return (R.opts.oldThreat ? Lp(R, m) === Lp(R, t) : Lp(R, m) >= Lp(R, t)) || (Lp(R, m) === Lp(R, t) - 1 && Pp(R, m) + LAP_PTS > Pp(R, t));   // level with you or ahead of you on laps, or a lap behind and about to pass you
   }
   function standOf(R, t) { if (t === R.stLeader) return 'leader'; const d = R.stTop - Lp(R, t); return d <= 0 ? 'lead' : d === 1 ? 'down1' : 'down2'; }
   // pacing the tank: how much a rider wants in hand before spending on a move, falling as the race runs out
@@ -1254,7 +1255,7 @@ const SIM = (() => {
         R.chaseLevel = 0; R.nChasers = 0; R.frontResp = false; R.gChase.inLine = []; R.gChase.dropping = false;
         return;
       }
-      else if (R.moveT >= 20 && past - lead >= 5 && lead <= (R.gEsc.inLine.length > 1 ? 8 : 30)) {
+      else if ((R.opts.oldGave || !members.some(human)) && R.moveT >= 20 && past - lead >= 5 && lead <= (R.gEsc.inLine.length > 1 ? 8 : 30)) {   // computer riders sit up when they are being reeled in; a person decides that for themselves, so their move is chased until it is caught
         mv.gaveUp = { t: R.time, lead };
         for (const t of aiM) { t.ai.mode = R.opts.sc1 ? 'fade' : 'bunch'; t.ai.fadeT = 0; t.ai.fadeAsked = false; t.ai.pl = null; }
         log(R, 'The move sits up: it was being reeled in', 'info');
@@ -1704,7 +1705,7 @@ const SIM = (() => {
       const lvl = R.chaseLevel, resp = MV ? false : ai.resp >= R.respThr;
       if (MV && R.gChase.dropping && nb.lead && R.gChase.inLine.length > 1 && nb.lead === R.gChase.inLine[R.gChase.inLine.length - 1].active) r.gapWant = BIKE_LEN + R.linePar.slot;
       const moveUp = lvl > 0 && resp && !R.frontResp && R.bunchOrder.indexOf(team) > 1 && toSprint > 1.6 * LAP;
-      if ((!moveUp && nb.gapBack > 10 && r.dist - R.median > 8) || (MV && R.move && r.dist > R.bunchFront + 8)) {
+      if ((!moveUp && nb.gapBack > 10 && r.dist - R.median > 8) || (MV && R.move && r.dist > R.bunchFront + 8 && !(R.opts.bunchPace && !R.move.gaveUp))) {
         ai.rule = 'sat up'; thr = 0.45; tgtH = 0.34; ai.pullT = 0; ai.swing = false; ai.satUp = true;   // off the front with no plan: sit up, move off the racing line, wait for the bunch
       } else if (ai.satUp) {
         ai.satUp = false; ai.swing = true; ai.swingT = 0; tgtH = 0.34; thr = 1.0;   // bunch has arrived: drop in like a rider coming off a turn
@@ -1726,7 +1727,7 @@ const SIM = (() => {
         if (R.opts.oldTurns) ai.pullT = 0; else { ai.pullT += dt; onFront(); }
         ai.rule = 'dropped';
       } else {
-        thr = lvl && resp ? R.chasePace : lapsToGo <= 5 ? 0.95 : lvl ? 0.85 : MV && R.softPedal && !R.move && !R.teams.some(t => !t.isPlayer && going(t)) ? 0.72 : MV ? R.linePar.cruise : 0.8;   // lap conceded: the bunch soft-pedals until they come round
+        thr = lvl && resp ? R.chasePace : MV && R.opts.bunchPace && R.move && !R.move.conceded && !R.move.gaveUp ? 1.0 : lapsToGo <= 5 ? 0.95 : lvl ? 0.85 : MV && R.softPedal && !R.move && !R.teams.some(t => !t.isPlayer && going(t)) ? 0.72 : MV ? R.linePar.cruise : 0.8;   // lap conceded: the bunch soft-pedals until they come round
         ai.rule = 'front'; ai.pullT += dt;
         // a turn ends when the red bar says so; teams with no interest in the chase pull through at once
         const dur = lvl ? (resp ? 16 : 1.5) : ai.pullDur * (0.5 + ai.resp);
@@ -1808,22 +1809,28 @@ const SIM = (() => {
     let vNew = Math.max(2, r.v + a * dt);
     let Pused = Preq;
     r.blocked = false;
-    // slingshot: wind up on a wheel with power in hand, then keep the draft (and a kick) as you pull out
+    // slingshot: wind up on a wheel with power in hand, then pull out from behind it to keep its draft for 4 s, with a kick.
+    // It only fires when the rider moves out themselves, by a metre or more (a wheel that peels off gives nothing), and it cannot be wound up again for 4 s after it ends.
     {
-      const Lw = r.nb.lead;
+      const Lw = r.nb.lead, OLD = R.opts.oldKick;
+      if (r.kickCd > 0) r.kickCd -= dt;
       if (Lw && r.nb.leadGap < 3 && r.draftRed > 0.15) {
-        r.charge = Preq >= 1.1 * Lw.pUsed ? Math.min(1, r.charge + dt / 1.5) : Math.max(0, r.charge - dt);
+        r.charge = Preq >= 1.1 * Lw.pUsed && !(r.kickCd > 0) ? Math.min(1, r.charge + dt / 1.5) : Math.max(0, r.charge - dt);
         r.wheel = Lw; r.wheelRed = r.draftRed;
       } else {
-        const wl = r.wheel;
+        const wl = r.wheel; let keep = false;
         if (wl && wl.role === 'active' && r.charge > 0.15 && Preq >= 1.1 * wl.pUsed) {
-          const d = sd(r, wl);
-          if (d > -1 && d < 6 && Math.abs(wl.h - r.h) * W >= BIKE_WID) {
-            r.slingT = 4; r.slingRed = r.wheelRed; vNew += 1.2 * r.charge; r.slingshots++;
-            if (r.team.isPlayer && !R.opts.autopilot) log(R, 'Slingshot off ' + wl.name + "'s wheel", 'good');
+          const d = sd(r, wl), side = (r.h - wl.h) * W;
+          if (d > -1 && d < 6 && Math.abs(side) >= BIKE_WID) {
+            const person = r.team.isPlayer && !R.opts.autopilot && !r.follow;
+            const mine = side * r.latV > 0 && Math.abs(r.latV) > (person ? 0.3 : 0.1);   // am I the one moving away from the wheel?
+            if (OLD || (mine && Math.abs(side) >= (person ? KICK_OUT : KICK_OUT_AI))) {     // computer riders change line in steps of 0.8 m, so one full step counts for them
+              r.slingT = 4; r.slingRed = r.wheelRed; vNew += (OLD ? 1.2 : KICK_V) * r.charge; r.slingshots++; if (!OLD) { r.kickCd = 8; r.charge = 0; }
+              if (r.team.isPlayer && !R.opts.autopilot) log(R, 'Slingshot off ' + wl.name + "'s wheel", 'good');
+            } else keep = mine;                                                         // on the way out: the charge holds until the move is made
           }
         }
-        r.wheel = null; r.charge = Math.max(0, r.charge - 2 * dt);
+        if (keep) r.charge = Math.max(0, r.charge - 0.5 * dt); else { r.wheel = null; r.charge = Math.max(0, r.charge - 2 * dt); }
       }
     }
     // sitting on a wheel: ease off rather than run into it
