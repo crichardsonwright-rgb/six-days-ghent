@@ -23,3 +23,7 @@ Settings and controls (opening screen, or pause): crashes, phone layout, and **t
 
 ## Building
 `python3 tools/build.py` builds `index.html`, `sandbox.html` and `tilt.html` from `tools/base/game.html`.
+It also builds `manager.html`, the Six-Day Manager (a separate page, see `manager/README.md`), and stops if the race engine no longer offers what the manager uses.
+
+## Six-Day Manager
+https://crichardsonwright-rgb.github.io/six-days-ghent/manager.html is a management game on top of the race engine: a team through a winter of six meetings, with sponsors, squads, a season plan and form peaks. Any race can be ridden by hand. It is not part of the installed app.

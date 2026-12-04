@@ -2298,7 +2298,13 @@ const SIM = (() => {
     return used * (0.25 - 0.15 * r.stats.resil / 100) + (r.crashFat || 0);
   }
 
-  return { RELAY_DEF, EVENTS, eventResult, sixNew, sixProgramme, sixCurrent, sixOpts, sixApply, sixRanking, createLab, moveCommitment, isBend, LAP, W, R_BEND, STRAIGHT, LANE, BIKE_LEN, BIKE_WID, STAT_KEYS, STAT_NAMES, PLAYER_TEAM, derive, createRace, step, standings, roadOrder, posXY, pathFactor, partnerOf, fatigueGain, mod, sd };
+  // ---------- the door for layers on top (the Six-Day Manager) ----------
+  // A layer may set plugins.create to wrap race creation: plugins.create(opts, create) returns a race made by create(opts),
+  // which it may then dress (names, stats, field). With no plugin set, nothing changes. Bump API when anything a layer
+  // relies on changes shape: createRace, step, eventResult, derive, R.teams[].ai (aggr, attMul, contest), R.sprintResults, R.moveLog.
+  const API = 1, plugins = { create: null };
+  const createRaceFront = o => plugins.create ? plugins.create(o, createRace) : createRace(o);
+  return { RELAY_DEF, EVENTS, eventResult, sixNew, sixProgramme, sixCurrent, sixOpts, sixApply, sixRanking, createLab, moveCommitment, isBend, LAP, W, R_BEND, STRAIGHT, LANE, BIKE_LEN, BIKE_WID, STAT_KEYS, STAT_NAMES, PLAYER_TEAM, derive, API, plugins, createRace: createRaceFront, step, standings, roadOrder, posXY, pathFactor, partnerOf, fatigueGain, mod, sd };
 })();
 if (typeof module !== 'undefined') module.exports = SIM;
 
@@ -2802,6 +2808,7 @@ return { draw, WD, HD };
   const nextLabel = () => R.elim ? (R.elim.final ? 'TWO LEFT · SPRINT FOR THE WIN' : 'NEXT ELIMINATION · ' + R.teams.filter(q => !q.out).length + ' left') : 'NEXT SPRINT · lap ' + R.nextSprintLap;
   const EVNAME = e => (SIM.EVENTS[e] || {}).name || e;
   const RULES = { rollIn: 5, tank: true, posture: true, restDrainMul: 3.5, reserveHard: 4, moves: true, sprintAware: true, counters: true, phases: true, sc1: true, sc2: true, sc3: true };
+  SIM.gameRules = RULES;      // the rules the game races with, for layers on top (the Six-Day Manager)
   function start() {
     if (NET.mode === 'guest' || (NET.mode === 'host' && !peerHere()) || (PLAY === 'mp' && NET.mode === 'solo')) return;
     seedN++;
