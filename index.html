@@ -606,7 +606,7 @@ const SIM = (() => {
 
   // ---------- race set-up ----------
   function createRace(opts) {
-    const o = Object.assign({ crashes: true, night: 1, laps: 40, seed: 7, startRider: 'R', autopilot: false, teams: 12, restDrainMul: 1, reserveHard: 1, moves: false, sprintAware: false, counters: false, phases: false, sc1: false, sc2: false, sc3: false, posture: false, standings: null, rollIn: 0, minutes: 0, endLaps: 50, tank: false, tankBase: 0.35, fatigue: null, event: 'madison', bunchPace: true }, opts || {});
+    const o = Object.assign({ crashes: true, night: 1, laps: 40, seed: 7, startRider: 'R', autopilot: false, teams: 12, restDrainMul: 1, reserveHard: 1, moves: false, sprintAware: false, counters: false, phases: false, sc1: false, sc2: false, sc3: false, posture: false, standings: null, rollIn: 0, minutes: 0, endLaps: 50, tank: false, tankBase: 0.35, fatigue: null, event: 'madison', bunchPace: true, untether: true, holdWheel: true, throughOff: true, counterGate: true, topTeam: true }, opts || {});
     const rng = rng32(o.seed * 7919 + 13);
     const statRng = rng32(20261201);  // the field is the same every race
     const R = {
@@ -1098,9 +1098,25 @@ const SIM = (() => {
     const avgEff = act.length ? act.reduce((a, t) => a + t.active.effort, 0) / act.length : 0;
     if (R.lineMargin === undefined) R.lineMargin = 0.4;
     let target = clamp(0.6 + 3.0 * (0.42 - avgEff), -0.6, 2.0);
+    // through and off: ask for a real closing speed while the legs are there (more of it the more riders share the work), and ease back only as the red bars near the top
+    if (R.opts.throughOff) target = clamp((act.length >= 3 ? 1.2 : act.length === 2 ? 0.8 : 0.5) * (0.75 - avgEff) / 0.2, -0.3, act.length >= 3 ? 1.2 : act.length === 2 ? 0.8 : 0.5);
     if (R.lineGap !== undefined && R.lineGap < 20) target = Math.max(target, 0.5);   // catch in sight: commit and finish it
     R.lineMargin += (target - R.lineMargin) / 40 / 3;
     R.lineAvgEff = avgEff;
+  }
+  // the speed the chase line is asked to ride: it moves towards the chase's target at no more than 0.3 m/s a second
+  function lineRamp(R) {
+    const f = R.gChase.inLine[0], v0 = f && f.active ? f.active.v : null;
+    if (v0 === null) { R.lineSet = undefined; return; }
+    if (R.lineSet === undefined) R.lineSet = v0;
+    R.lineSet = clamp(R.chaseV, R.lineSet - 0.02, R.lineSet + (R.opts.ramp || 0.2) / 40);
+    // a line is only as fast as the riders in the wheels can hold: the pace stops rising where they would be riding at their threshold (a little over it once the catch is in sight)
+    const fol = R.gChase.inLine.slice(1).filter(t => t.active && !t.active.blown);
+    if (fol.length) {
+      const xm = fol.reduce((s, t) => s + powerFor(t.active, R.lineSet, 1 - Math.max(t.active.draftRed, 0.25)), 0) / fol.length, lim = R.lineGap !== undefined && R.lineGap < 25 ? (R.opts.folLim || 1.0) + 0.1 : (R.opts.folLim || 1.0);
+      if (xm > lim) R.lineSet *= Math.cbrt(lim / xm);
+    }
+    R.lineSet = clamp(R.lineSet, v0 - 0.6, v0 + (R.opts.setUp || 1.5));   // a new rider on the front who is a little slower does not drag the pace down: they are asked to bring it back up
   }
   function paceLine(R, g, team, r, dt, act) {
     const ai = team.ai, pl = ai.pl, lane = LANE.sprint, inLine = g.inLine, n = inLine.length, P = R.linePar;
@@ -1112,7 +1128,7 @@ const SIM = (() => {
       const lineV = Math.max(inLine[0].active.v, g.floorV || 0);        // never let a slow handover drag the reference down
       const posErr = sd(r, last.active) - (BIKE_LEN + P.slot / 2);       // > 0: I have dropped past the slot
       const clear = (r.h - lane) * W >= 0.56;                             // off the racing line before easing, or the line runs into me
-      const vDes = clear || pl.merge ? clamp(lineV + P.gain * posErr, lineV - P.slide, lineV + 0.8) : Math.max(lineV, r.v) + 0.4;   // keep the pace on until clear of the line
+      const vDes = clear || pl.merge ? clamp(lineV + P.gain * posErr, lineV - (g.fastSlide ? (R.opts.slide || 1.0) : P.slide), lineV + 0.8) : Math.max(lineV, r.v) + 0.4;   // keep the pace on until clear of the line
       r.throttle = clamp(powerFor(r, vDes, 1 - r.draftRed) + 0.7 * (vDes - r.v), clear || pl.merge ? 0.25 : Math.max(1.0, pl.pullThr || 1.0), 1.3);
       if (posErr > P.kick && r.v < lineV - 0.3 && !r.blown) r.sprint = true;   // a short kick to get back on the last wheel
       if (!pl.merge && Math.abs(posErr) < 0.7 && slotFree(act, r, lane, 1.95, 1.95)) pl.merge = true;
@@ -1128,7 +1144,7 @@ const SIM = (() => {
     } else {
       ai.role = 'in line'; pl.t = 0;
       const L = r.nb.lead;                                               // sit on the wheel; close a gap firmly
-      if (g.smooth && L) {                                               // close a gap in proportion to its size; only sprint for a wheel that is really going
+      if ((g.smooth || g.fastSlide) && L) {                                               // close a gap in proportion to its size; only sprint for a wheel that is really going
         const vDes = L.v + clamp(0.6 * (r.nb.leadGap - 0.4), -0.4, 1.6);
         r.throttle = clamp(powerFor(r, vDes, 1 - r.draftRed) + 0.7 * (vDes - r.v), 0.3, 1.3);
         if (r.nb.leadGap > 4 && r.v < L.v + 0.3 && !r.blown && r.effort < 0.7) r.sprint = true;
@@ -1141,12 +1157,14 @@ const SIM = (() => {
   // turn on the front of the chase: hold the line's speed and ease it towards the target
   function chasePull(R) {
     return (team, r, n, pl) => {
-      const P = R.linePar, cap = n > 1 ? P.cap : (r.effort < 0.5 ? 1.15 : 1.0);
+      const P = R.linePar, TO = R.opts.throughOff, cap = n > 1 ? P.cap : TO ? (r.effort < 0.6 ? 1.3 : 1.05) : (r.effort < 0.5 ? 1.15 : 1.0);
       const dm = (1 - r.draftRed) * (r.draftRed < 0.02 ? r.par.ttDrag : 1);
-      const vTarget = clamp(R.chaseV, r.v - 0.15, r.v + 0.5);
+      // through and off: the more riders share the work, the shorter and harder the turns. The line winds up to its speed smoothly (R.lineSet), so nobody is blown off a wheel
+      const vTarget = clamp(TO && R.lineSet !== undefined ? R.lineSet : R.chaseV, r.v - 0.15, r.v + 0.5);
       r.throttle = clamp(powerFor(r, Math.max(vTarget, pl.t < 3 ? r.v : 0), dm) + 0.9 * (vTarget - r.v), 0.6, cap); pl.pullThr = r.throttle;
-      if (P.pullKick && r.v < R.chaseV - P.pullKick && r.effort < 0.45 && !r.blown) r.sprint = true;   // the bunch was rolling along: get up to chasing speed with a kick
-      return n > 1 && (pl.t >= P.turn || (r.effort >= P.maxEffort && pl.t > 2));
+      if (TO) { if (n >= 3 && r.throttle >= cap - 0.01 && r.v < vTarget - 0.12 && r.effort < (R.opts.ovTo || 0.55) && !r.blown) r.sprint = true; }   // with enough riders behind to take over, a turn can go over the top
+      else if (P.pullKick && r.v < R.chaseV - P.pullKick && r.effort < 0.45 && !r.blown) r.sprint = true;   // the bunch was rolling along: get up to chasing speed with a kick
+      return n > 1 && (pl.t >= P.turn || (r.effort >= (TO ? (R.opts.turnEnd || 0.65) : P.maxEffort) && pl.t > 2));
     };
   }
   // turn on the front of an escape: a committed rider pulls at escape pace, a tempo rider gives a shorter, softer turn
@@ -1262,6 +1280,8 @@ const SIM = (() => {
       // find the front of the bunch by walking forward from the middle of the field until there is a real gap
       let k = Math.floor(ord.length / 2);
       while (k > 0 && ord[k - 1].active.dist - ord[k].active.dist <= (est ? 6 : 8)) k--;
+      // a chase rides as hard as the gap needs: if it has ridden off the front of the field, the gap that matters is still the one from the move to the chase
+      if (R.opts.untether && est) while (k > 0 && (ord[k - 1].ai.chasing || (ord[k].ai.chasing && ord[k - 1].active.dist - ord[k].active.dist <= 6))) k--;
       R.bunchFront = ord[k].active.dist;
       members = ord.slice(0, k).filter(t => !t.ai.home && (human(t) || going(t)) && t.active.dist - R.bunchFront > (est ? 5 : 8) && (est || t.active.dist - R.median < LAP - 40));
     }
@@ -1316,7 +1336,7 @@ const SIM = (() => {
       if (R.move) endMove(R);
       for (const t of live) if (t.ai.chasing) { if (t.ai.pl && t.ai.pl.state === 'drop') t.ai.swing = true; t.ai.chasing = false; t.ai.pl = null; }
       R.gEsc.all = []; R.gEsc.inLine = []; R.gEsc.dropping = false; R.gChase.inLine = []; R.gChase.dropping = false;
-      R.chaseLevel = 0; R.nChasers = 0; R.frontResp = false; R.escapeTeam = null; R.escapeLead = 0; R.escapeT = 0; R.commit = 0; R.respThr = 0.6;
+      R.chaseLevel = 0; R.nChasers = 0; R.frontResp = false; R.escapeTeam = null; R.escapeLead = 0; R.escapeT = 0; R.commit = 0; R.respThr = 0.6; R.fastChase = false;
       return;
     }
     if (!R.move) {
@@ -1375,12 +1395,14 @@ const SIM = (() => {
       if (R.stuck) bridgeOut(R, live);
     }
     const threat = Math.max(...members.map(m => m.ai.resp));
-    const commit = clamp(lead / (LAP * 0.5), 0, 1) * 0.5 + clamp(R.moveT / 60, 0, 1) * 0.3 + (threat - 0.5) * 0.4;
+    // how seriously the bunch takes a move depends on who is in it, by the standings as they are now: a team at the top (or level on laps with the top) is chased at once, a team at the bottom is given rope
+    const topIn = members.some(m => Lp(R, m) >= R.stTop);
+    const commit = clamp(lead / (LAP * 0.5), 0, 1) * 0.5 + clamp(R.moveT / 60, 0, 1) * 0.3 + (R.opts.topTeam ? (threat - 0.5) * 0.8 + (topIn && threat > 0.5 ? 0.1 : 0) : (threat - 0.5) * 0.4);
     R.commit = commit; R.respThr = clamp(0.8 - commit * 0.75, 0.12, 0.9); R.chasePace = 1.06 + 0.14 * clamp(commit, 0, 1);
     const over = mv.conceded || mv.gaveUp;
     for (const t of live) {
       if (human(t) || members.includes(t)) { t.ai.chasing = false; continue; }
-      const can = !over && t.ai.mode === 'bunch' && R.bunchOrder.includes(t) && danger.some(m => threatens(m, t, R));
+      const can = !over && t.ai.mode === 'bunch' && (R.bunchOrder.includes(t) || (R.opts.untether && (t.ai.chasing ? t.active.dist - R.median > 0 : t.active.dist - R.median > 20 && t.active.dist <= R.bunchFront + 1))) && danger.some(m => threatens(m, t, R));
       if (t.active.effort > 0.75) t.ai.chTired = true; else if (t.active.effort < 0.45) t.ai.chTired = false;   // cooked: sit in the wheels until the legs come back
       const now = can && !t.ai.chTired && (t.ai.chasing ? t.active.reserve > 30 : !t.ai.satUp && !t.ai.swing && t.ai.resp >= R.respThr && t.active.reserve > (R.opts.tank ? Math.max(25, 0.6 * need(R)) : 40));
       if (t.ai.chasing && !now) { if (t.ai.pl && t.ai.pl.state === 'drop') t.ai.swing = true; t.ai.pl = null; }
@@ -1389,26 +1411,27 @@ const SIM = (() => {
     }
     const chasers = live.filter(t => t.ai.chasing);
     mv.maxChasers = Math.max(mv.maxChasers, chasers.length);
-    lineTactics(R.gChase, chasers); R.lineGap = lead; chasePace(R, chasers);
+    lineTactics(R.gChase, chasers); R.gChase.fastSlide = !!R.opts.throughOff; R.lineGap = lead; chasePace(R, chasers);
     const ev = members.reduce((a, t) => a + t.active.v, 0) / members.length;
     R.escV = R.escV ? R.escV + (ev - R.escV) * 0.02 : ev;
-    R.chaseV = R.escV + R.lineMargin; R.gChase.floorV = R.chaseV - 1.0; R.lineIn = R.gChase.inLine;
+    R.chaseV = R.escV + R.lineMargin; R.gChase.floorV = R.chaseV - 1.0; R.lineIn = R.gChase.inLine; lineRamp(R);
     const lvl = chasers.length ? (commit > 0.6 ? 2 : 1) : 0;
     if (lvl > 0 && !mv.chaseSaid && (mv.chaseSaid = true)) headline(R, 'chase', (chasers.length > 1 ? 'Teams ' + chasers.map(t => t.num).slice(0, -1).join(', ') + ' and ' + chasers[chasers.length - 1].num + ' are' : 'Team ' + chasers[0].num + ' is') + ' leading the chase');
     if (lvl !== R.chaseLevel && lvl > 0 && R.chaseLevel === 0) log(R, chasers.length + ' team' + (chasers.length > 1 ? 's' : '') + ' chase: ' + chasers.map(t => t.num).join(', '), 'info');
     R.chaseLevel = lvl; R.nChasers = chasers.length; R.frontResp = R.bunchOrder.slice(0, 2).some(t => t.ai.chasing);
+    R.fastChase = !over && chasers.some(t => t.active.throttle > 1.0 || t.active.sprint);   // a chase riding over threshold
     R.escapeTeam = members[0]; R.escapeLead = lead; R.escapeT = R.moveT;
     // both sides read the race
     if (!mv.hist.length || R.time - mv.hist[mv.hist.length - 1].t >= 1) mv.hist.push({ t: R.time, lead });
     const past = mv.hist.length > 15 ? mv.hist[mv.hist.length - 16].lead : null;
     if (!over && past !== null) {
-      if (lead >= (R.opts.concedeAt || 0.6) * LAP) {   // the chase lets it go once the move is 60% of a lap clear of the front of the bunch
+      if (lead >= ((R.opts.concedeAt || 0.6) + (R.opts.topTeam ? 0.15 * clamp((threat - 0.5) * 2, 0, 1) : 0)) * LAP) {   // the chase lets it go once the move is 60% of a lap clear of the front of the bunch
         mv.conceded = { t: R.time, lead }; log(R, 'The chase sits up: the move has ' + Math.round(lead) + ' m and is still gaining', 'warn');
         headline(R, 'lap', 'The chase has given up on ' + names(R, members));
         const entry = endMove(R);
         for (const t of members) { t.ai.home = true; t.ai.homeLap0 = t.lapGain; t.ai.homeEntry = entry; if (!human(t)) { t.ai.mode = 'home'; t.ai.pl = null; } }
         for (const t of live) if (t.ai.chasing) { if (t.ai.pl && t.ai.pl.state === 'drop') t.ai.swing = true; t.ai.chasing = false; t.ai.pl = null; }
-        R.chaseLevel = 0; R.nChasers = 0; R.frontResp = false; R.gChase.inLine = []; R.gChase.dropping = false;
+        R.chaseLevel = 0; R.nChasers = 0; R.frontResp = false; R.gChase.inLine = []; R.gChase.dropping = false; R.fastChase = false;
         return;
       }
       else if ((R.opts.oldGave || !members.some(human)) && R.moveT >= 20 && past - lead >= 5 && lead <= (R.gEsc.inLine.length > 1 ? 8 : 30)) {   // computer riders sit up when they are being reeled in; a person decides that for themselves, so their move is chased until it is caught
@@ -1473,7 +1496,7 @@ const SIM = (() => {
     o = Object.assign({ escapers: 1, escStand: null, escCommit: null, joinEffort: 0, chasers: 4, passengers: 0, gap: 40, escThr: 1.08, escTactic: 'steady', escPartner: false, chaserPartners: true, reserveHard: 1, fillMul: 1, sitUpAt: 0, sitUpReserve: 0, readRace: false, concedeGap: 40, concedeAfter: 30, giveUpGap: 30, easeTo: 15.2, escStint: 0, restDrainMul: 1, blownCap: 0.92, margin: 0.6, chaserStats: {}, escStats: {}, seed: 1,
       turn: 14, maxEffort: 0.6, cap: 1.3, slide: 1.0, offset: 0.105, slot: 1.4, gain: 0.9, kick: -1.4, escOpen: 30, escEff: 0.42, groupGiveUpGap: 8, tiredTempo: 0.58, tiredOut: 0.72, escKick: 0, escKickTo: 0.5, escTurnEnd: 0.6, escTurn: 14 }, o || {});
     const nE = o.escapers;
-    const R = createRace({ teams: nE + o.chasers + o.passengers, autopilot: true, crashes: false, laps: 999, seed: o.seed });
+    const R = createRace({ teams: nE + o.chasers + o.passengers, autopilot: true, crashes: false, laps: 999, seed: o.seed, throughOff: o.throughOff !== false });
     R.lab = o; R.linePar = o; R.sprintLaps = [999]; R.nextSprintLap = 999; R.restDrainMul = o.restDrainMul; R.blownCap = o.blownCap; R.reserveHard = o.reserveHard; R.fillMul = o.fillMul; R.labEvents = []; R.conceded = null; R.gaveUp = null; R.gapHist = []; R.labLap = null;
     R.gChase = { pull: chasePull(R) }; R.gEsc = { pull: escapePull(R), smooth: true };
     const stand = o.escStand || Array(nE).fill('lead');
@@ -1524,12 +1547,12 @@ const SIM = (() => {
         R.gEsc.floorV = R.escLineV - 1.0;
       }
     }
-    lineTactics(R.gChase, chasers); chasePace(R, chasers);
+    lineTactics(R.gChase, chasers); R.gChase.fastSlide = !!R.opts.throughOff; chasePace(R, chasers);
     R.lineIn = R.gChase.inLine; R.lineDropping = R.gChase.dropping;
     const ed = escT.map(t => t.active.dist), headE = Math.max(...ed), tailE = Math.min(...ed), meanE = ed.reduce((a, b) => a + b, 0) / ed.length;
     const ev = escT.reduce((a, t) => a + t.active.v, 0) / escT.length;
     R.escV = R.escV ? R.escV + (ev - R.escV) * 0.02 : ev;
-    R.chaseV = R.escV + R.lineMargin; R.gChase.floorV = R.chaseV - 1.0;
+    R.chaseV = R.escV + R.lineMargin; R.gChase.floorV = R.chaseV - 1.0; lineRamp(R);
     const teamRes = t => t.riders.reduce((a, r) => a + r.reserve, 0) / t.riders.length;
     R.resEsc = escT.reduce((a, t) => a + teamRes(t), 0) / escT.length; R.resChase = chasers.reduce((a, t) => a + teamRes(t), 0) / chasers.length;
     const cd = chasers.map(t => t.active.dist), headC = Math.max(...cd), meanC = cd.reduce((a, b) => a + b, 0) / cd.length;
@@ -1849,7 +1872,7 @@ const SIM = (() => {
       const g = R.gChase, ls = team.lastSling;
       if (!ai.pl) ai.pl = { state: 'line', t: 0 };
       if (ls && !ls.seen) { ls.seen = true; if (ls.q === 'fumble' && g.inLine.length > 1) { ai.pl.state = 'drop'; ai.pl.t = 0; ai.pl.merge = false; } }
-      if (g.inLine[0] === team && ai.pl.state === 'line' && nb.lead && nb.leadGap < 6 && !nb.lead.team.ai.chasing) { pass = true; thr = 1.2; ai.role = 'moving up'; }
+      if (g.inLine[0] === team && ai.pl.state === 'line' && nb.lead && nb.leadGap < 6 && !nb.lead.team.ai.chasing) { pass = true; thr = R.opts.throughOff ? 1.3 : 1.2; ai.role = 'moving up'; }
       else { paceLine(R, g, team, r, dt, act); thr = r.throttle; tgtH = r.targetH; }
       ai.pullT = 0; ai.swing = false; ai.satUp = false;
     } else {
@@ -1858,6 +1881,7 @@ const SIM = (() => {
       // as long as somebody is there to come through. The rider swings off and the next one leads under the same rule, so the group rotates.
       const onFront = () => { if ((r.blown || ai.pullT > 10 || (r.effort > 0.6 && ai.pullT > 2)) && nb.behind >= 1) { ai.swing = true; ai.swingT = 0; ai.pullT = 0; if (!R.opts.softSwing) ai.swingHold = 2.5; } };
       ai.rule = '';
+      const fastOn = MV && R.opts.holdWheel && R.move && !R.move.conceded && !R.move.gaveUp && R.nChasers > 0;
       const lvl = R.chaseLevel, resp = MV ? false : ai.resp >= R.respThr;
       if (MV && R.gChase.dropping && nb.lead && R.gChase.inLine.length > 1 && nb.lead === R.gChase.inLine[R.gChase.inLine.length - 1].active) r.gapWant = BIKE_LEN + R.linePar.slot;
       const moveUp = lvl > 0 && resp && !R.frontResp && R.bunchOrder.indexOf(team) > 1 && toSprint > 1.6 * LAP;
@@ -1874,8 +1898,15 @@ const SIM = (() => {
         ai.rule = 'move up'; pass = true; thr = 1.12; ai.pullT = 0;   // nobody is chasing: come round and take it up
       } else if (nb.lead && nb.leadGap < 8) {
         ai.rule = 'wheel'; thr = nb.leadGap > 2.5 ? 1.08 : 1.0; ai.pullT = 0;
-      } else if (nb.gapAny < 25 && R.bunchOrder[0] !== team) {
-        ai.rule = 'gap'; thr = 1.05;                               // closing a gap inside the group
+        if (fastOn) {
+          // the bunch is strung out behind a chase: do whatever it takes to stay in the slipstream. Match the wheel's speed, close a gap in proportion to its size, and sprint for a wheel that is really going
+          const L = nb.lead, vDes = L.v + clamp(0.6 * (nb.leadGap - 0.4), -0.4, 1.6);
+          thr = clamp(powerFor(r, vDes, 1 - r.draftRed) + 0.7 * (vDes - r.v), 0.3, 1.3);
+          if (nb.leadGap > 3 && r.v < L.v + 0.3 && !r.blown && r.effort < 0.5) r.sprint = true;
+        }
+      } else if (nb.gapAny < 25 && (R.bunchOrder[0] !== team || (fastOn && R.gChase.inLine.length && R.gChase.inLine[R.gChase.inLine.length - 1].active && R.gChase.inLine[R.gChase.inLine.length - 1].active.dist > r.dist))) {
+        ai.rule = 'gap'; thr = fastOn ? (r.blown ? 1.0 : r.effort < 0.6 ? 1.3 : 1.1) : 1.05;                               // closing a gap inside the group
+        if (fastOn && nb.gapAny > 3 && nb.gapAny < 15 && !r.blown && r.effort < 0.45) r.sprint = true;   // a short sprint to get back on before the wheel is gone
         if (nb.lead === null) tgtH = pickLane(act, r, ai.tgtH);
         if (nb.gapAny > 8 && !R.opts.oldTurns) { ai.pullT += dt; onFront(); }   // leading a split group across a gap is a turn like any other
       } else if (r.dist - R.median < -10) {
@@ -1891,7 +1922,7 @@ const SIM = (() => {
       }
       if (MV && R.softPedal && !R.move && !R.teams.some(t => !t.isPlayer && going(t)) && r.dist - R.median > -10 && toSprint > 1.6 * LAP) thr = Math.min(thr, 0.7);   // a lap has been conceded: the whole bunch eases until they come round
       // counter-attack: a fresh rider goes the moment a move is settled, while the ones who worked are still in the red
-      const cw = R.counter, lastQ = R.lapsDone >= 0.75 * R.laps;
+      const cw = R.counter, lastQ = R.lapsDone >= 0.75 * R.laps, gate = MV && R.opts.counterGate && R.fastChase;   // nobody counters into a chase that is in full flight: they wait for it to ease
       const goCounter = kind => {
         R.counters++; R.pendingCounter = kind; ai.counterOnSling = 0; ai.ss0 = team.riders.reduce((a, x) => a + x.slingshots, 0); ai.ssAt = R.time + 12;
         ai.mode = 'attack'; ai.attackT = 0; ai.attackLapGain = team.lapGain; ai.bestLead = undefined; ai.bestT = 0;
@@ -1900,7 +1931,7 @@ const SIM = (() => {
         recruit(R);
       };
       // any number of riders may counter; a team that was in the move or the chase can only go if its resting rider is fresh enough to be slung in for it
-      if (MV && cw && R.time < cw.until && R.time > cw.at + 1.5 && !ai.swing && !ai.satUp && !ai.counterOnSling && toSprint > 2 * LAP && lapsToGo > 6) {
+      if (MV && cw && !gate && R.time < cw.until && R.time > cw.at + 1.5 && !ai.swing && !ai.satUp && !ai.counterOnSling && toSprint > 2 * LAP && lapsToGo > 6) {
         const p = partnerOf(r), worked = cw.worked.includes(team);
         const legs = worked ? p.role === 'rest' && p.effort < 0.2 && p.reserve > (R.opts.tank ? 0.8 * need(R) : 40) : r.effort < 0.3 && r.reserve > (R.opts.tank ? need(R) : lastQ ? 35 : 50);
         const motive = cw.kind === 'catch' ? cw.worked.some(w => w !== team && threatens(team, w, R)) : cw.inMove.some(m => m !== team && threatens(m, team, R));
@@ -1909,7 +1940,7 @@ const SIM = (() => {
       }
       if (MV && ai.counterOnSling) {
         if (R.time > ai.counterOnSling) ai.counterOnSling = 0;
-        else if (team.lastSling && team.lastSling.t > ai.counterFrom && r.effort < 0.3 && !ai.swing) goCounter(ai.counterKind);
+        else if (!gate && team.lastSling && team.lastSling.t > ai.counterFrom && r.effort < 0.3 && !ai.swing) goCounter(ai.counterKind);
       }
       // launch an attack for a lap?
       const PH = MV && R.opts.phases;
@@ -1918,7 +1949,7 @@ const SIM = (() => {
       const SC = R.event === 'scratch';
       if (SC) rate *= lapsToGo <= 6 ? (r.type === 'R' ? 9 : 1.5) : 0.25;
       else if (PH) { if (R.lapsDone < 10) rate *= 3; else if (lastQ) rate *= (2 + 3 * (1 - R.avgReserve / 100)) * clamp(1 + (r.reserve - R.avgReserve) / 15, 0.3, 2.5); }
-      if (!ai.swing && toSprint > (SC ? 1.7 : PH ? 2 : 3.5) * LAP && R.lapsDone >= (PH ? 1 : 2) && lapsToGo > (SC ? 1 : MV ? 6 : 7) && r.reserve > (R.opts.tank ? need(R) : PH ? (lastQ ? 35 : 45) : 55) && r.effort < 0.3 && !busy()) {
+      if (!ai.swing && toSprint > (SC ? 1.7 : PH ? 2 : 3.5) * LAP && R.lapsDone >= (PH ? 1 : 2) && lapsToGo > (SC ? 1 : MV ? 6 : 7) && r.reserve > (R.opts.tank ? need(R) : PH ? (lastQ ? 35 : 45) : 55) && r.effort < 0.3 && !busy() && !gate) {
         if (R.rng() < rate * dt) {
           ai.mode = 'attack'; ai.attackT = 0; ai.attackLapGain = team.lapGain; ai.bestLead = undefined; ai.bestT = 0; ai.attacks = (ai.attacks || 0) + 1;
           if (MV) recruit(R);
