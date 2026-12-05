@@ -597,7 +597,7 @@ const SIM = (() => {
   const BANK_BEND = 4.2, BANK_STRAIGHT = 1.6, BANK_CLIMB = 2.6; // effective banking height: diving in a bend / on a straight, and the cost of climbing
   const G = 9.81;
   const BIKE_LEN = 1.8, BIKE_WID = 0.55;
-  const KICK_OUT = 1.0, KICK_OUT_AI = 0.75, KICK_V = 0.8;   // slingshot: how far out from the wheel the rider must move (m), and the kick at full charge (m/s)
+  const KICK_OUT = 0.6, KICK_OUT_AI = 0.75, KICK_V = 0.8;   // slingshot: how far out from the wheel the rider must move (m; a bike is 0.55 m wide, so this is just clear of it), and the kick at full charge (m/s)
   const KD = 0.15, MASS = 80;      // drag constant, rider+bike mass
   const LANE = { sprint: 0.10, race: 0.35, relay: 0.88 };
   const REST_V = 9.5;              // relay-lane rolling speed, m/s
@@ -2145,7 +2145,7 @@ const SIM = (() => {
     let Pused = Preq;
     r.blocked = false;
     // slingshot: wind up on a wheel with power in hand, then pull out from behind it to keep its draft for 4 s, with a kick.
-    // It only fires when the rider moves out themselves, by a metre or more (a wheel that peels off gives nothing), and it cannot be wound up again for 4 s after it ends.
+    // It only fires when the rider moves out themselves, just clear of the wheel (a wheel that peels off gives nothing: that test is on who is moving, not on the distance), and it cannot be wound up again for 4 s after it ends.
     {
       const Lw = r.nb.lead, OLD = R.opts.oldKick;
       if (r.kickCd > 0) r.kickCd -= dt;
@@ -2159,7 +2159,7 @@ const SIM = (() => {
           if (d > -1 && d < 6 && Math.abs(side) >= BIKE_WID) {
             const person = r.team.isPlayer && !R.opts.autopilot && !r.follow;
             const mine = side * r.latV > 0 && Math.abs(r.latV) > (person ? 0.3 : 0.1);   // am I the one moving away from the wheel?
-            if (OLD || (mine && Math.abs(side) >= (person ? KICK_OUT : KICK_OUT_AI))) {     // computer riders change line in steps of 0.8 m, so one full step counts for them
+            if (OLD || (mine && Math.abs(side) >= (person ? R.opts.kickOut || KICK_OUT : KICK_OUT_AI))) {     // computer riders change line in steps of 0.8 m, so one full step counts for them
               r.slingT = 4; r.slingRed = r.wheelRed; vNew += (OLD ? 1.2 : KICK_V) * r.charge; r.slingshots++; if (!OLD) { r.kickCd = 8; r.charge = 0; }
               if (r.team.isPlayer && !R.opts.autopilot) log(R, 'Slingshot off ' + wl.name + "'s wheel", 'good');
             } else keep = mine;                                                         // on the way out: the charge holds until the move is made
