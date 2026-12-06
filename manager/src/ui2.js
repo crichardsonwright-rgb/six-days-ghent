@@ -285,6 +285,10 @@
   const ACT = {
     tab: d => { UI.tab = d.v; },
     new: d => { if (MG.load() && !sure(d, 'This replaces the saved career.')) return true; UI.G = MG.newCareer({}); UI.setup = { step: 0, name: '', diff: 'normal', S: null, R: null, sp: null }; UI.view = null; },
+    saveMove: () => { UI.move = !UI.move; },
+    saveCopy: () => { const t = $('mgExport'); if (!t) return true; t.select(); const done = () => MG.toast('Copied. Now paste it into the other copy of the game.'); try { navigator.clipboard.writeText(t.value).then(done, () => { document.execCommand('copy'); done(); }); } catch (e) { try { document.execCommand('copy'); done(); } catch (e2) { MG.toast('Select the text and copy it yourself.'); } } return true; },
+    saveFile: () => { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([MG.saveText()], { type: 'application/json' })); a.download = 'six-day-manager-save.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { MG.toast('This copy of the game cannot download files here: use Copy instead.'); } return true; },
+    saveIn: d => { const t = $('mgImport'), text = t ? t.value : ''; if (!text.trim()) { MG.toast('Paste the saved career first.'); return true; } if (MG.load() && !sure(d, 'This replaces the career saved here.')) return true; const e = MG.importSave(text); if (e) { MG.toast(e); return true; } UI.move = false; UI.G = MG.load(); UI.view = null; UI.tab = 'office'; MG.toast('Career loaded. Carry on.'); },
     continue: () => { UI.G = MG.load(); UI.view = null; UI.tab = 'office'; },
     exit: () => { $('mg').hidden = true; },
     diff: d => { grabName(); UI.setup.diff = d.v; },
@@ -341,6 +345,7 @@
     ['money', 'Money', 'All settled after each meeting. Run the overdraft too deep and the bank closes the team.']];
   function grabName() { const n = $('mgName'); if (n) UI.setup.name = n.value.trim(); }
   const CHG = {
+    saveOpen: (el) => { const f = el.files && el.files[0]; if (!f) return; f.text().then(t => { const ta = $('mgImport'); if (ta) ta.value = t; MG.toast('File read. Press "Load this career".'); }); },
     spGoal: (el) => { const G = UI.G, p = MG.splan(G, el.dataset.id), m = +el.dataset.m, [g, ev] = el.value.split(':'); p.goal[m] = g; if (ev) p.ev[m] = ev; },
     train: (el) => { UI.G.riders[el.dataset.id].train = el.value; },
     goalEv: (el) => { const G = UI.G; (G.mt.goals[el.dataset.id] || (G.mt.goals[el.dataset.id] = { g: 'allin' })).ev = el.value; G.nextGoals = Object.assign({}, G.mt.goals); if (G.splan && G.splan[el.dataset.id]) G.splan[el.dataset.id].ev[G.mt.ci] = el.value; },

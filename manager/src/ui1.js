@@ -12,6 +12,14 @@
   let mem = null;
   MG.save = () => { const s = JSON.stringify(UI.G); mem = s; try { localStorage.setItem(SAVE, s); } catch (e) {} };
   MG.load = () => { let s = mem; try { s = localStorage.getItem(SAVE) || mem; } catch (e) {} if (!s) return null; try { const g = JSON.parse(s); return g && g.v === MG.V ? g : null; } catch (e) { return null; } };
+  // moving a career between two copies of the game (the Claude artifact and the GitHub page keep separate saves)
+  MG.saveText = () => { let s = mem; try { s = localStorage.getItem(SAVE) || mem; } catch (e) {} return s || ''; };
+  MG.importSave = text => {
+    let g; try { g = JSON.parse(String(text || '').trim()); } catch (e) { return 'That is not a saved career: copy all of the text from the other copy of the game.'; }
+    if (!g || !g.riders || !g.team) return 'That is not a saved career.';
+    if (g.v !== MG.V) return 'That save comes from a different version of the manager.';
+    const s = JSON.stringify(g); mem = s; try { localStorage.setItem(SAVE, s); } catch (e) {} return '';
+  };
   MG.wipe = () => { mem = null; try { localStorage.removeItem(SAVE); } catch (e) {} };
 
   // ---------- small pieces ----------
@@ -109,7 +117,14 @@
   function scrTitle() {
     const sv = MG.load();
     let h = '<div class="mg-title"><div class="mg-hero" style="width:100%"><div class="eyebrow">London · Rotterdam · Bremen · Berlin · Copenhagen · Ghent</div><h1 style="font:700 clamp(54px,11vw,112px)/.86 var(--disp);text-transform:uppercase;margin:0">Six-Day <b style="color:var(--boards)">Manager</b></h1><div class="lede" style="color:#d7e6e6;font-size:18px">Two riders. One winter. A name on the jersey to keep happy.</div>';
-    h += '<div class="mg-row">' + (sv ? btn('continue', ic('play') + ' Carry on · ' + esc(MG.teamName(sv)) + ', winter ' + sv.season, { cls: 'go' }) : '') + btn('new', sv ? 'New team' : ic('play') + ' Start a team', { cls: sv ? '' : 'go' }) + (MG.ride && MG.ride.ok() ? btn('exit', 'Racing game') : '') + '</div></div>';
+    h += '<div class="mg-row">' + (sv ? btn('continue', ic('play') + ' Carry on · ' + esc(MG.teamName(sv)) + ', winter ' + sv.season, { cls: 'go' }) : '') + btn('new', sv ? 'New team' : ic('play') + ' Start a team', { cls: sv ? '' : 'go' }) + (MG.ride && MG.ride.ok() ? btn('exit', 'Racing game') : '') + btn('saveMove', 'Move a save', { cls: 'quiet', tip: 'Copy your career out of this copy of the game, or bring one in from another (the Claude artifact and the GitHub page keep separate saves).' }) + '</div>';
+    if (UI.move) {
+      const txt = MG.saveText();
+      h += '<div class="mg-p" style="margin-top:12px;text-align:left"><div class="mg-row between"><h3 style="margin:0">Move a save</h3>' + btn('saveMove', 'Close', { cls: 'sm quiet' }) + '</div>';
+      h += '<div class="mg-cols"><div><p class="small"><b>Take it out.</b> Copy all of this text, then open the other copy of the game and paste it under "Bring it in".</p>' + (txt ? '<textarea id="mgExport" readonly rows="5" style="width:100%;font:11px monospace">' + esc(txt) + '</textarea><div class="mg-row">' + btn('saveCopy', 'Copy', { cls: 'sm' }) + btn('saveFile', 'Download as a file', { cls: 'sm quiet' }) + '</div>' : '<p class="dim small">There is no saved career in this copy.</p>') + '</div>';
+      h += '<div><p class="small"><b>Bring it in.</b> Paste the text here, or open a saved file. It replaces any career saved in this copy.</p><textarea id="mgImport" rows="5" style="width:100%;font:11px monospace" placeholder="Paste the saved career here"></textarea><div class="mg-row">' + btn('saveIn', 'Load this career', { cls: 'sm go' }) + '<label class="mg-btn sm quiet" style="cursor:pointer">Open a file<input type="file" accept=".json,.txt,application/json,text/plain" data-c="saveOpen" hidden></label></div></div></div></div>';
+    }
+    h += '</div>';
     h += '<div class="mg-row"><span class="mg-tag blue">' + ic('play', 13) + ' Watch every race</span><span class="mg-tag blue">' + ic('flash', 13) + ' Or skip to the result</span><span class="mg-tag blue">' + ic('bike', 13) + ' Or ride it yourself</span>' + info('Every result comes from a real race on the game\'s own engine, with your riders in it.', 'Real races') + '</div></div>';
     return h;
   }
