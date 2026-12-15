@@ -143,7 +143,7 @@
     return JSON.stringify({
       time: R.time, timed: !!R.timed, clock: R.clock || 0, finished: !!R.finished, over: R.over || null, lapsDone: R.lapsDone, laps: R.laps, nextSprint: R.nextSprintLap,
       events: ev, lastQte: lq, combo: { items: CUE.items.map(i => ({ k: i.k, v: i.v, col: i.col, at: i.at })), lastT: CUE.lastT, broken: CUE.broken },
-      spr: R.sprint ? 'SPRINT LAP ' + R.sprint.lap : final ? 'FINAL SPRINT · double points' : nextLabel(),
+      spr: R.sprint ? 'SPRINT LAP ' + R.sprint.lap : final ? ((SIM.EVENTS[R.event] || {}).noSprints ? 'THE FINISH · first over the line wins' : 'FINAL SPRINT · double points') : nextLabel(),
       line: R.time >= 0 ? raceLine() : null,
       road: all.map(t => { const r = t.active; return { num: t.num, color: t.color, me: t === R.player, riding: !!r, name: (r ? r.name : t.riders[0].name), kmh: r ? r.v * 3.6 : -1, laps: t.lapGain, pts: t.points, rank: st.indexOf(t) + 1, status: statusOf(t) }; }),
       result: R.finished && !R.opts.autopilot ? result() : null,

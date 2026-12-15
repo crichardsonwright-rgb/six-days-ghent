@@ -2635,6 +2635,8 @@ return { draw, WD, HD };
     return h;
   }
   let SIX = null, sixDone = null, lastRes = null, curEv = null;
+  const noSpr = () => !!(SIM.EVENTS[R.event] || {}).noSprints;   // a scratch: the finish is the only sprint, and there are no points
+  const finalLabel = short => noSpr() ? (short ? 'THE FINISH' : 'THE FINISH · first over the line wins') : short ? 'FINAL SPRINT · double' : 'FINAL SPRINT · double points';
   const nextLabel = () => R.elim ? (R.elim.final ? 'TWO LEFT · SPRINT FOR THE WIN' : 'NEXT ELIMINATION · ' + R.teams.filter(q => !q.out).length + ' left') : 'NEXT SPRINT · lap ' + R.nextSprintLap;
   const EVNAME = e => (SIM.EVENTS[e] || {}).name || e;
   const RULES = { rollIn: 5, tank: true, posture: true, restDrainMul: 3.5, reserveHard: 4, moves: true, sprintAware: true, counters: true, phases: true, sc1: true, sc2: true, sc3: true };
@@ -2866,7 +2868,7 @@ return { draw, WD, HD };
     } else if (!MOB) {
       const laps = R.toSprint / LAP, final = !R.timed && R.nextSprintLap === R.laps, live = !!R.sprint, blink = Math.floor(performance.now() / 250) % 2 === 0;
       c.fillStyle = 'rgba(8,10,16,.55)'; c.fillRect(10, 10, 250, 96);
-      c.fillStyle = '#aab2bf'; c.font = '600 11px ui-monospace, monospace'; c.fillText(live ? 'SPRINT LAP ' + R.sprint.lap : (final ? 'FINAL SPRINT · double points' : nextLabel()), 135, 27);
+      c.fillStyle = '#aab2bf'; c.font = '600 11px ui-monospace, monospace'; c.fillText(live ? 'SPRINT LAP ' + R.sprint.lap : (final ? finalLabel() : nextLabel()), 135, 27);
       c.fillStyle = live ? '#22c55e' : laps <= 1 ? (blink ? '#ef4444' : '#fca5a5') : laps <= 2 ? '#f59e0b' : '#e6e9ee'; c.font = '700 30px ui-monospace, monospace';
       c.fillText(live ? 'SPRINT!' : laps > 1 ? laps.toFixed(1) + ' LAPS' : Math.round(R.toSprint) + ' m', 135, 60);
       if (me && screen !== 'menu' && R.elim && !R.elim.final) { const ord = SIM.roadOrder(R), p = ord.indexOf(R.player) + 1, last = p === ord.length; c.font = '700 15px ui-monospace, monospace'; c.fillStyle = last ? (blink ? '#ef4444' : '#fca5a5') : p >= ord.length - 1 ? '#f59e0b' : '#22c55e'; c.fillText(last ? 'YOU ARE LAST — MOVE UP' : 'you are ' + p + ' of ' + ord.length, 135, 92); }
@@ -3037,7 +3039,7 @@ return { draw, WD, HD };
     } else if (R.time < 0) { L = 'ROLLING START · 80% to the line'; B = String(Math.ceil(-R.time)); bc = '#f59e0b'; }
     else {
       const laps = R.toSprint / LAP, final = !R.timed && R.nextSprintLap === R.laps, live = !!R.sprint;
-      L = live ? 'SPRINT LAP ' + R.sprint.lap : final ? 'FINAL SPRINT · double' : nextLabel();
+      L = live ? 'SPRINT LAP ' + R.sprint.lap : final ? finalLabel(true) : nextLabel();
       B = live ? 'SPRINT!' : laps > 1 ? laps.toFixed(1) + ' LAPS' : Math.round(R.toSprint) + ' m';
       bc = live ? '#22c55e' : laps <= 1 ? (blink ? '#ef4444' : '#fca5a5') : laps <= 2 ? '#f59e0b' : '#e6e9ee';
       if (me && R.elim && !R.elim.final) { const ord = SIM.roadOrder(R), ps = ord.indexOf(R.player) + 1, lst = ps === ord.length; D = lst ? 'YOU ARE LAST — MOVE UP' : 'you are ' + ps + ' of ' + ord.length; dc = lst ? '#ef4444' : ps >= ord.length - 1 ? '#f59e0b' : '#22c55e'; }
@@ -3439,7 +3441,7 @@ return { draw, WD, HD };
       const col = live ? '#22c55e' : laps <= 1 ? (blink ? '#ef4444' : '#fca5a5') : laps <= 2 ? '#f59e0b' : '#e6e9ee';
       c.textAlign = 'center';
       c.fillStyle = '#8b95a5'; c.font = '600 13px ui-monospace, monospace';
-      c.fillText(live ? 'SPRINT LAP ' + R.sprint.lap + ' — crossing the line' : (final ? 'FINAL SPRINT · double points' : nextLabel()), OX, OY - 62);
+      c.fillText(live ? 'SPRINT LAP ' + R.sprint.lap + ' — crossing the line' : (final ? finalLabel() : nextLabel()), OX, OY - 62);
       c.fillStyle = col; c.font = '700 54px ui-monospace, monospace';
       c.fillText(live ? 'SPRINT!' : laps > 1 ? laps.toFixed(1) + ' LAPS' : Math.round(R.toSprint) + ' m', OX, OY - 8);
       if (me && screen !== 'menu') {
@@ -3530,7 +3532,7 @@ return { draw, WD, HD };
     if (NET.mode === 'guest') return;           // the detail panels are the host's
     const team = R.player, me = team.active;
     $('tLap').textContent = Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps;
-    $('tSprint').textContent = 'lap ' + R.nextSprintLap + (!R.timed && R.nextSprintLap === R.laps ? ' (final, double)' : '') + ' · ' + (R.toSprint / LAP).toFixed(1) + ' laps';
+    $('tSprint').textContent = 'lap ' + R.nextSprintLap + (!R.timed && R.nextSprintLap === R.laps ? ((SIM.EVENTS[R.event] || {}).noSprints ? ' (the finish)' : ' (final, double)') : '') + ' · ' + (R.toSprint / LAP).toFixed(1) + ' laps';
     $('tTime').textContent = fmtT(R.time); $('tSpeed').textContent = speed + '×';
     { const el = $('tChase'), l = R.chaseLevel; el.textContent = l ? (l === 2 ? 'FULL CHASE' : 'chase') + ' · ' + R.nChasers + ' team' + (R.nChasers === 1 ? '' : 's') + ' after team ' + (R.escapeTeam ? R.escapeTeam.num : '?') + ' (+' + Math.round(R.escapeLead) + ' m)' : 'steady'; el.className = 'tag ' + (l === 2 ? 'red' : l === 1 ? 'amber' : 'dim'); }
     {
