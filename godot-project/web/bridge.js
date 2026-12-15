@@ -5,7 +5,7 @@
   const SIM = root.SIM, DT = 0.025, RC = { rest: 0, active: 1, down: 2, out: 3, off: 4 };
   const RULES = /*__RULES__*/{ rollIn: 5, tank: true, posture: true, restDrainMul: 3.5, reserveHard: 4, moves: true, sprintAware: true, counters: true, phases: true, sc1: true, sc2: true, sc3: true };
   const HEAD = 32, PER = 13;
-  let R = null, acc = 0, evSeen = 0, sling = false, call = false, RES = null;
+  let R = null, acc = 0, evSeen = 0, sling = false, call = false, RES = null, rode = -1;   // rode: the id of your rider who was last racing
   // combo call-outs (slipstream, slings, drop-ins): the app's own rules, timed on the race clock
   let CUE = { items: [], lastT: -1e9, prev: {}, broken: false };
   function cueTrack() {
@@ -38,7 +38,7 @@
   }
   function create(json) {
     const o = Object.assign({ crashes: true, startRider: 'R', seed: 1 + Math.floor(Math.random() * 9000) }, RULES, JSON.parse(json || '{}'));   // no laps here: each event has its own length
-    R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
+    R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     return JSON.stringify({
       lap: SIM.LAP, width: SIM.W, rBend: SIM.R_BEND, straight: SIM.STRAIGHT, lanes: SIM.LANE, head: HEAD, per: PER,
       event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, ev: R.event || 'madison', laps: R.laps, player: R.player.num,
@@ -55,8 +55,9 @@
     while (acc >= DT && !R.finished) {
       const input = R.opts.autopilot ? {} : { steer: steer, throttleDelta: thr * 0.5 * DT, sprint: !!sprint };
       if (first) { if (sling) input.slingPress = true; if (call) input.callToggle = true; sling = call = false; first = false; }
-      SIM.step(R, DT, input); acc -= DT; cueTrack();
+      SIM.step(R, DT, input); acc -= DT; cueTrack(); if (R.player.active) rode = R.player.active.id;
     }
+    if (R.player.active) rode = R.player.active.id;
     if (R.elim && R.player.elimOut && !R.finished && !R.opts.autopilot) { let n = 0; while (!R.finished && n++ < 3000) SIM.step(R, DT, {}); }   // you are out: run the rest through quickly (the app's own rule)
     const n = R.riders.length, f = new Float32Array(HEAD + n * PER), P = R.player, q = R.qte;
     const pa = P.active, po = pa ? SIM.partnerOf(pa) : P.riders[0];
@@ -72,7 +73,7 @@
     } else f[23] = -1;
     f[22] = pa ? pa.slingT || 0 : 0; f[24] = pa && pa.wheel && pa.wheel.role === 'active' ? pa.wheel.id : -1;
     f[29] = R.toSprint || 0; f[30] = R.sprint ? R.sprint.lap : 0;
-    { const mine = P.riders.find(r => r.role !== 'off') || P.riders[0]; f[31] = mine.id; if (R.solo) f[5] = -1; }   // one-rider events: nobody in the relay lane
+    { const mine = P.elimOut && rode >= 0 ? R.riders[rode] : P.riders.find(r => r.role !== 'off') || P.riders[0]; f[31] = mine.id; if (R.solo || P.elimOut) f[5] = -1; }   // one-rider events: nobody in the relay lane. Eliminated: stay where the rider who was racing went out, not with the partner
     f[25] = R.mainFront || 0; f[26] = R.mainTail || 0; f[27] = pa ? pa.diveT || 0 : 0; f[28] = pa ? pa.diveBoost || 0 : 0;
     const span = (R.mainTail || 0) + SIM.LAP - (R.mainFront || 0);
     const a = R.finished ? 0 : acc;
