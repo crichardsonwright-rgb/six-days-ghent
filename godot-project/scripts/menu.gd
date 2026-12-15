@@ -16,7 +16,7 @@ const EV_INFO := [
 ]
 const MINS := ["5", "10", "20", "30", "45", "60"]
 ## the events the Godot version can run so far; the rest are listed but cannot be started yet
-const BUILT := ["madison", "points"]
+const BUILT := ["madison", "points", "scratch"]
 const NOT_YET := "not in the Godot version yet"
 const DIM := Color(0.55, 0.59, 0.65)
 const AMBER := Color(0.96, 0.62, 0.04)
