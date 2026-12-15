@@ -34,6 +34,7 @@ func _ready() -> void:
 	_build_cues()
 	var layer := CanvasLayer.new(); add_child(layer)
 	hud = Control.new(); hud.set_script(load("res://scripts/hud.gd")); layer.add_child(hud); hud.web = web
+	hud.pause_toggle.connect(func() -> void: _key(KEY_P))
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("="); if kv.size() == 2: shot[kv[0]] = kv[1]
 	if web:
@@ -125,7 +126,7 @@ func _build_cues() -> void:
 	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v
 	var nn := PackedVector3Array(); nn.resize(v.size()); nn.fill(Vector3.UP); arr[Mesh.ARRAY_NORMAL] = nn
 	var cm := ArrayMesh.new(); cm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	for i in 4:
+	for i in 8:
 		var c := MeshInstance3D.new(); c.mesh = cm; c.material_override = _glow(Color(0.35, 0.65, 1.0), 0.6); c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; c.visible = false
 		add_child(c); chev.append(c)
 	zone.visible = false; zone_floor.visible = false
@@ -152,20 +153,23 @@ func _update_cues(pid: int, dt: float) -> void:
 	var wheel := int(f[24]) if show else -1
 	var charge := 0.0; var kick := f[22] if show else 0.0
 	if show and pid >= 0 and head + pid * per + per <= f.size(): charge = f[head + pid * per + 10]
-	fov_kick = lerpf(fov_kick, 9.0 * clampf(kick / 2.5, 0.0, 1.0), 1.0 - exp(-dt * 6.0))
+	var dive := clampf(f[28] * 3.6 / 8.0, 0.0, 1.0) if show and f[27] > 0.0 and f[28] * 3.6 >= 2.0 else 0.0
+	# the view opens out on a slingshot and closes in on a drop-in
+	fov_kick = lerpf(fov_kick, 9.0 * clampf(kick / 2.5, 0.0, 1.0) - 9.0 * dive, 1.0 - exp(-dt * 6.0))
 	var lit := wheel >= 0 and wheel < riders.size() and kick <= 0.0 and charge > 0.04
 	for i in chev.size():
 		chev[i].visible = lit
 		if not lit: continue
 		var kw := head + wheel * per; var ws := f[kw]; var wh := f[kw + 1]
 		# a lane of arrows on the outside of the wheel ahead: where to pull out
-		var s := ws + 0.1 + i * 1.3; var hh := minf(0.97, wh + 0.8 / Geo.W)
+		var n := i % 4; var side := 1.0 if i < 4 else -1.0
+		var s := ws + 0.1 + n * 1.3; var hh := clampf(wh + side * 0.8 / Geo.W, 0.02, 0.97)
 		var b2 := _surface_basis(s, hh)
 		chev[i].global_transform = Transform3D(b2.scaled_local(Vector3(1.5, 1.0, 1.5)), Geo.pos3(s, hh) + b2.y * 0.06)
-		var filled := charge * 4.0 >= float(i) + 0.5
+		var filled := charge * 4.0 >= float(n) + 0.5
 		var ready := charge > 0.3
 		var c2 := Color(0.0, 0.85, 1.0) if ready else Color(0.1, 0.35, 1.0)
-		var a2 := (0.95 if filled else 0.22) * (0.7 + 0.3 * sin(Time.get_ticks_msec() / 90.0 - i * 0.9) if ready else 1.0)
+		var a2 := (0.95 if filled else 0.22) * (0.7 + 0.3 * sin(Time.get_ticks_msec() / 90.0 - n * 0.9) if ready else 1.0)
 		(chev[i].material_override as StandardMaterial3D).albedo_color = Color(c2, a2)
 
 func _set_cockpit(id: int) -> void:
@@ -217,7 +221,7 @@ func _start(laps: int) -> void:
 	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (mode == "paused" and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0)):
 		look.x = clampf(look.x + e.relative.x * 0.0035, deg_to_rad(-150), deg_to_rad(150))
 		look.y = clampf(look.y - e.relative.y * 0.0030, deg_to_rad(-45), deg_to_rad(35))
 	elif e is InputEventMouseButton and e.pressed and mode == "race":
@@ -246,6 +250,8 @@ func _key(k: int) -> void:
 		"paused":
 			if k == KEY_P or k == KEY_ESCAPE: mode = "race"
 			elif k == KEY_N: _to_title()
+			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
+			elif k == KEY_V: look = Vector2.ZERO
 		"race":
 			if k == KEY_P or k == KEY_ESCAPE:
 				mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

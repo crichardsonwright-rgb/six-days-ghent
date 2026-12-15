@@ -12,13 +12,23 @@ var _flash_t := -99.0
 var _flash := ""
 var _last_qte_time := -99.0
 var now := 0.0
+signal pause_toggle
+var _btn: Button
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_btn = Button.new(); _btn.text = "II"; _btn.position = Vector2(262, 16); _btn.size = Vector2(46, 46); _btn.focus_mode = Control.FOCUS_NONE
+	_btn.add_theme_font_size_override("font_size", 20); _btn.tooltip_text = "Pause (P)"
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.04, 0.05, 0.08, 0.78); sb.set_corner_radius_all(10)
+	var sh := sb.duplicate(); sh.bg_color = Color(0.2, 0.35, 0.6, 0.9)
+	_btn.add_theme_stylebox_override("normal", sb); _btn.add_theme_stylebox_override("hover", sh); _btn.add_theme_stylebox_override("pressed", sh)
+	_btn.pressed.connect(func() -> void: pause_toggle.emit())
+	add_child(_btn)
 
 func _process(dt: float) -> void:
 	now += dt
+	_btn.visible = mode == "race" or mode == "paused"; _btn.text = ">" if mode == "paused" else "II"
 	if slow.has("lastQte") and slow.lastQte != null and float(slow.lastQte.time) != _last_qte_time:
 		_last_qte_time = float(slow.lastQte.time)
 		if mode == "race" and str(slow.lastQte.quality) == "missed": _flash = "MISSED CHANGE"; _flash_t = now
@@ -114,6 +124,60 @@ func _draw_map(r: Rect2, t: float, head: int, per: int) -> void:
 		var k2 := head + mine * per
 		_dot(c + Geo.plan(f[k2], Geo.R_BEND + f[k2 + 1] * Geo.W) * sc, _rt[mine], f[k2 + 12], hot, beat)
 
+## the few metres round you, from above: who is where, the slipstream behind each rider, and whether you are boxed in
+func _draw_radar(r: Rect2, pid: int, head: int, per: int) -> void:
+	var back := 10.0; var ahead := 22.0; var pad := 8.0
+	var py := r.size.y / (back + ahead); var px := r.size.x - 2.0 * pad
+	var km := head + pid * per
+	if km + per > f.size(): return
+	var ms := f[km]; var x0 := r.position.x + pad
+	_panel(r, Color(0.04, 0.05, 0.08, 0.78))
+	var wood := Rect2(x0, r.position.y + 6, px, r.size.y - 12)
+	draw_rect(wood, Color(0.69, 0.54, 0.35, 0.92))
+	var y_of := func(d: float) -> float: return clampf(r.end.y - 6 - (d + back) * py, wood.position.y, wood.end.y)
+	var d := -back
+	while d < ahead:
+		var sm := fposmod(ms + d, Geo.LAP)
+		if Geo.bendness(sm) > 0.5: draw_rect(Rect2(x0, y_of.call(d + 1.0), px, py + 0.5), Color(0.16, 0.08, 0.0, 0.16))
+		d += 1.0
+	for ln in [[0.17, Color(0.75, 0.22, 0.17)], [0.45, Color(0.15, 0.39, 0.92)], [0.72, Color(1, 1, 1, 0.6)]]:
+		draw_dashed_line(Vector2(x0 + ln[0] * px, wood.position.y), Vector2(x0 + ln[0] * px, wood.end.y), ln[1], 1.0, 5.0)
+	var dl := fposmod(-ms, Geo.LAP); if dl > Geo.LAP / 2.0: dl -= Geo.LAP
+	if dl > -back and dl < ahead: draw_line(Vector2(x0, y_of.call(dl)), Vector2(x0 + px, y_of.call(dl)), Color.WHITE, 3.0)
+	var rel := func(i: int) -> float:
+		var dd := fposmod(f[head + i * per] - ms, Geo.LAP)
+		return dd - Geo.LAP if dd > Geo.LAP / 2.0 else dd
+	# slipstream plumes: 9 m long, widening, strongest at the wheel
+	for i in _rt.size():
+		var k := head + i * per
+		if k + per > f.size() or int(f[k + 3]) != 1: continue
+		var dd: float = rel.call(i)
+		if dd < -back - 2.0 or dd > ahead + 12.0: continue
+		var x := x0 + f[k + 1] * px; var hw := 0.6 / Geo.W * px
+		var ya: float = y_of.call(dd - 0.9); var yb: float = y_of.call(dd - 9.9)
+		if yb - ya < 2.0: continue
+		draw_polygon(PackedVector2Array([Vector2(x - hw * 0.45, ya), Vector2(x + hw * 0.45, ya), Vector2(x + hw, yb), Vector2(x - hw, yb)]), PackedColorArray([Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0)]))
+	var bw := maxf(9.0, 0.55 / Geo.W * px); var bl := 1.8 * py
+	for i in _rt.size():
+		var k := head + i * per
+		if k + per > f.size(): continue
+		var role := int(f[k + 3])
+		if role > 1: continue
+		var dd: float = rel.call(i)
+		if dd < -back + 0.9 or dd > ahead - 0.9: continue
+		var box := Rect2(x0 + f[k + 1] * px - bw / 2, r.end.y - 6 - (dd + back) * py - bl / 2, bw, bl)
+		var col: Color = _rt[i].color
+		if role == 1:
+			draw_rect(box, col)
+			if i == pid:
+				var fl := int(f[k + 4])
+				var oc := Color(0.15, 0.39, 0.92) if f[22] > 0.0 else (Color(1, 0.2, 0.15) if fl & 8 else (Color(0.1, 0.6, 0.25) if f[k + 9] >= 0.08 else Color(0.85, 0.45, 0.05)))
+				draw_rect(box.grow(2.5), oc, false, 3.0)
+			else: draw_rect(box, Color(0, 0, 0, 0.6), false, 1.0)
+		else:
+			draw_rect(box, Color(0, 0, 0, 0.25)); draw_rect(box, col, false, 1.5)
+		_txt(Vector2(box.position.x - 6, box.get_center().y + 4), str(_rt[i].num), 10, Color(0.05, 0.05, 0.05) if role == 1 and col.get_luminance() > 0.35 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw + 12)
+
 func _dot(p: Vector2, who: Dictionary, prog: float, hot: Array, beat: float) -> void:
 	var rad := 5.5 if who.me else 4.0
 	var is_hot := hot.has(float(who.num)) or hot.has(who.num)
@@ -189,6 +253,8 @@ func _draw() -> void:
 	var sp := ("sprint this lap" if to <= 1 else "sprint in %d" % to) if ns > 0 and f[3] < 0.5 else ""
 	_txt(Vector2(30, 64), str(st.get("event", "Madison")).to_upper() + ("  ·  " + sp if sp != "" else ""), 12, Color(1, 0.82, 0.3))
 	_draw_map(Rect2(18, 80, 236, 128), t, head, per)
+	var rad_h := clampf(H - 382.0 - 216.0 - 10.0, 150.0, 300.0)
+	if pid >= 0: _draw_radar(Rect2(18, 216, 124, rad_h), pid, head, per)
 	# ---- rider list, right
 	var table: Array = slow.get("table", [])
 	if table.size() > 0:
@@ -240,6 +306,7 @@ func _draw() -> void:
 		else: cy = _chip(cy, "wind", "IN THE WIND", Color(1, 0.6, 0.45))
 		if fl & 1: cy = _chip(cy, "sprint", "SPRINT", Color(1, 0.85, 0.2))
 		if fl & 2: cy = _chip(cy, "blown", "BLOWN", Color(1, 0.3, 0.25))
+		if fl & 8: cy = _chip(cy, "blown", "BOXED IN", Color(1, 0.55, 0.2))
 		if f[15] > 0.5: cy = _chip(cy, "change", "CHANGE CALLED", Color(0.5, 0.8, 1.0))
 		if kick > 0.0: cy = _chip(cy, "sprint", "SLINGSHOT", Color(0.4, 0.75, 1.0))
 		elif ch > 0.3: cy = _chip(cy, "sling", "SLINGSHOT READY  ·  pull out", Color(1, 0.82, 0.3) if fmod(now, 0.5) < 0.32 else Color.WHITE, minf(ch, 1.0))
@@ -276,11 +343,11 @@ func _draw() -> void:
 		_txt(Vector2(0, H * 0.3), str(int(ceil(-t))), 120, Color(1, 1, 1, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
 		_txt(Vector2(0, H * 0.3 + 40), "rolling lap", 20, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
 	if mode == "paused":
-		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
-		_txt(Vector2(0, H * 0.42), "PAUSED", 64, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
-		_txt(Vector2(0, H * 0.42 + 50), "P to carry on  ·  N for a new race", 20, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
-		var keys := ["W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint", "R    call a change", "X    hand sling", "click, then mouse    look round  (right click re-centres)", "C    camera: %s" % cam_name, "F    full screen"]
-		for i in keys.size(): _txt(Vector2(0, H * 0.42 + 100 + i * 28), keys[i], 18, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, W)
+		_panel(Rect2(W / 2 - 150, 16, 300, 46), Color(0.85, 0.6, 0.1, 0.92), 23)
+		_txt(Vector2(W / 2 - 150, 48), "PAUSED", 26, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 300)
+		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "N    new race", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint", "R    call a change", "X    hand sling", "click, then mouse    look round (right click re-centres)", "F    full screen"]
+		_panel(Rect2(W - 418, H - 60 - keys.size() * 24, 400, keys.size() * 24 + 30))
+		for i in keys.size(): _txt(Vector2(W - 400, H - 36 - (keys.size() - i) * 24 + 12), keys[i], 15, Color(1, 1, 1, 0.9))
 	if mode == "results":
 		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.6))
 		var out := str(slow.get("over", ""))
