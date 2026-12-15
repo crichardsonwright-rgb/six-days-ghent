@@ -1,5 +1,6 @@
 """Play the browser build in headless Chrome: through the menus into a points race, the keys, the finish and the results buttons.
-   Pictures are written to /tmp/web_*.png. usage: webtest.py [points|scratch|elim|teamelim|madison]   (default points)
+   Pictures are written to /tmp/web_*.png. usage: webtest.py [points|scratch|elim|teamelim|flying|madison]   (default points)
+   flying rides the wind-up, presses X on the line with the real key, finishes; then again without ever pressing X.
    teamelim also tries the R and X keys on a real change, and its test rider makes changes all race.
    elim and teamelim also ride to stay in as long as it can, then starts again and leaves the controls alone to be eliminated early."""
 import sys, time, subprocess, os
@@ -7,10 +8,11 @@ from playwright.sync_api import sync_playwright
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'web')
 event = sys.argv[1] if len(sys.argv) > 1 else 'points'
 ELIM = event in ('elim', 'teamelim')
+TT = event in ('flying',)
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8765', '--directory', root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 K = 0.5   # the page is 800x450; the game lays itself out on 1600x900
-TILE = {'points': (800, 310), 'scratch': (1129, 310), 'elim': (471, 496), 'teamelim': (800, 496)}   # where each event's tile is on the event screen (rows are 186 apart)
+TILE = {'points': (800, 310), 'scratch': (1129, 310), 'elim': (471, 496), 'teamelim': (800, 496), 'flying': (1129, 496)}   # where each event's tile is on the event screen (rows are 186 apart)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])
@@ -30,12 +32,30 @@ try:
         shot('4setup')
         pg.keyboard.press('Enter'); time.sleep(3); print('started', st())   # Start race has the focus
         time.sleep(8); shot('5roll')
-        pg.evaluate('() => { const R = SD.R; let n = 0; while (R.time < %d && n++ < 4000) SIM.step(R, 0.025, {}); }' % (12 if ELIM else 30))   # skip to half a minute in (an elimination: well before the first rider goes)
+        pg.evaluate('() => { const R = SD.R; let n = 0; while (R.time < %d && n++ < 4000) SIM.step(R, 0.025, {}); }' % (3 if TT else 12 if ELIM else 30))   # skip to half a minute in (an elimination: well before the first rider goes)
         pg.keyboard.down('KeyW'); time.sleep(2); pg.keyboard.up('KeyW'); print('after W', st())
         pg.keyboard.down('KeyD'); time.sleep(1.5); print('holding D', st()); pg.keyboard.up('KeyD')
         pg.keyboard.down('Space'); time.sleep(1); print('holding space', st()); pg.keyboard.up('Space')
         shot('6race')
         pg.keyboard.press('KeyP'); shot('7pause'); pg.keyboard.press('KeyP')
+        if TT:
+            words = lambda: pg.evaluate('''() => { const s = JSON.parse(SD.slow()), f = SD.tick(0, 0, 0, 0, 1), t = s.tt; return { line: s.line && s.line.pos, head: t.head, big: t.big, hint: t.hint, follow: t.follow, bar: f[6] > 0.5, racing: SD.R.player.active && SD.R.player.active.name, last: SD.R.lastQte && SD.R.lastQte.quality, times: t.times.length, first: t.times[0] }; }''')
+            # the pacer ridden as a person would: lift the speed to what the partner can follow, drop to the black line for the last half lap; stop when the release bar is nearly on the line
+            pg.evaluate('''() => { window.T_wind = upTo => { const R = SD.R, T = R.tt, tm = R.player; let n = 0; while (!R.finished && T.phase === 'windup' && !(R.qte && R.qte.t >= R.qte.ideal - upTo) && n++ < 8000) { const lead = tm.ttLead, fol = tm.ttRider, toLine = Math.max(0, -lead.dist), prog = Math.min(1, Math.max(0, 1 - toLine / (T.wind * SIM.LAP)));
+                const vHold = fol.par.vThr / Math.cbrt(1 - 0.85 * fol.par.draftMax), vEnd = Math.min(0.985 * lead.par.vTop, vHold * 1.02), vDes = 11.5 + (vEnd - 11.5) * Math.pow(prog, 0.8);
+                SIM.step(R, 0.025, { steer: toLine < 0.5 * SIM.LAP && lead.h > 0.1 ? -1 : 0, throttleDelta: (lead.v < vDes ? 1 : -1) * 0.0125 }); } };
+              window.T_lap = () => { const R = SD.R; let n = 0; while (!R.finished && n++ < 8000) { const a = R.player.active; SIM.step(R, 0.025, { steer: a && a.h > 0.08 ? -1 : 0, throttleDelta: 0.0125, sprint: true }); } }; }''')
+            print('wind-up', words())
+            pg.evaluate('() => T_wind(1.2)'); pg.keyboard.press('KeyP'); print('bar up', words()); shot('8bar'); pg.keyboard.press('KeyP')      # paused for the picture: the bar is only up for two seconds
+            pg.evaluate('() => T_wind(0.06)'); pg.keyboard.press('KeyX'); time.sleep(1); print('after X', words()); shot('8released')
+            pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && R.tt.phase !== "timed" && n++ < 400) SIM.step(R, 0.025, { sprint: true }); for (n = 0; n < 80; n++) SIM.step(R, 0.025, { sprint: true }); }'); time.sleep(1.5); print('on the clock', words()); shot('8clock')
+            pg.evaluate('() => T_lap()'); time.sleep(6); shot('9results'); print('finished', st(), pg.evaluate('() => { const r = JSON.parse(SD.slow()).result; return [r.mine, r.rows.find(x => x.me), r.riders, r.note]; }'))
+            # again, and never press X: the rider comes round on their own (a missed release), and the run still finishes
+            pg.keyboard.press('Enter'); time.sleep(3); print('race again', st())
+            pg.evaluate('() => T_wind(1.2)'); t0 = time.time()
+            while time.time() - t0 < 120 and pg.evaluate('() => SD.R.tt.phase === "windup"'): time.sleep(1)
+            time.sleep(1); print('no X pressed', words()); shot('11missed')
+            pg.evaluate('() => T_lap()'); time.sleep(6); shot('12results'); print('finished', st(), pg.evaluate('() => { const r = JSON.parse(SD.slow()).result; return [r.mine, r.rows.find(x => x.me), r.note]; }'))
         if event == 'teamelim':
             # two riders: R calls the change, the pass box and CHANGE IN come up, X at the right moment makes the hand sling
             tm = lambda: pg.evaluate('''() => { const R = SD.R, P = R.player, f = SD.tick(0, 0, 0, 0, 1), q = R.qte; return { racing: P.active && P.active.name, mate: f[5], called: !!P.relay.called, state: P.relay.state, box: f[16] > 0.5, changeIn: Math.round(f[23]), bar: f[6] > 0.5, last: R.lastQte && R.lastQte.quality, slings: P.slings }; }''')
@@ -64,11 +84,11 @@ try:
                 time.sleep(1); pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.player.elimOut && !R.finished && n++ < 120) SIM.step(R, 0.025, {}); }')      # hurry the wait along; once you are out the game itself must run the rest through
             print('eliminated early: out', pg.evaluate('() => SD.R.player.elimOut'), 'camera stays with rider', pg.evaluate('() => SD.tick(0, 0, 0, 0, 1)[31] + " of " + SD.R.player.riders.map(r => r.id + (r.dist > 0 ? " rode " + Math.round(r.dist) + " m" : " did not ride")).join(", ")'), 'race time', pg.evaluate('() => Math.round(SD.R.time)'), 'waited', round(time.time() - t0), 's')
             time.sleep(6); shot('12out'); print('finished', st(), pg.evaluate('() => { const r = JSON.parse(SD.slow()).result; return [r.mine, r.riders, r.note]; }'))
-        else:
+        elif not TT:
             # run the engine on to two laps from the end, ride the finish, then the results should come up by themselves
             pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && R.lapsDone < R.laps - 2 && n++ < 200000) SIM.step(R, 0.025, {}); }'); time.sleep(2); shot('8late')
             pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && n++ < 200000) SIM.step(R, 0.025, {}); }')
-        if not ELIM: time.sleep(6); shot('9results'); print('finished', st())
+        if not ELIM and not TT: time.sleep(6); shot('9results'); print('finished', st())
         pg.keyboard.press('Enter'); time.sleep(3); print('race again', st()); shot('10again')
         print('\n'.join([l for l in logs if 'error' in l.lower() or 'PAGEERROR' in l][:15])); print(len(logs), 'console lines')
         b.close()

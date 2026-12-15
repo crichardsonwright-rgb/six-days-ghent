@@ -134,6 +134,22 @@
     };
     return RES;
   }
+  // time trials: what the panel says (the app's ttText, laptop wording) and the times to beat (drawTT). Godot redraws the two figures that move every frame (metres to the line, the clock) itself
+  function ttInfo() {
+    const LAP = SIM.LAP, T = R.tt, q = R.qte, tm = R.teams.find(t => t.num === T.team) || R.player, fol = tm.ttRider, lead = tm.ttLead;
+    let x;
+    if (T.phase === 'windup') {
+      const toLine = lead ? Math.max(0, -lead.dist) : 0, gap = fol && lead ? SIM.sd(fol, lead) - SIM.BIKE_LEN : 0, bad = fol && (fol.blown || gap > 3 || fol.effort > 0.35);
+      const hint = T.t0 !== null ? 'THE CLOCK IS RUNNING · RELEASE NOW' : q ? 'PRESS X ON THE LINE' : !fol ? '' : fol.blown ? 'PARTNER HAS BLOWN · ease off' : gap > 3 ? 'PARTNER OFF THE WHEEL · ' + Math.round(gap) + ' m' : fol.effort > 0.35 ? 'partner in the red ' + Math.round(fol.effort * 100) + '% · lift it gently' : 'partner on your wheel · red ' + Math.round(fol.effort * 100) + '%';
+      x = { head: 'WIND-UP · lap ' + (T.windLap || 1) + ' of ' + T.wind + ' · to the line', big: toLine > LAP ? (toLine / LAP).toFixed(1) + ' LAPS' : Math.round(toLine) + ' m', col: '#e6e9ee', hint, hcol: q ? '#22c55e' : bad ? '#ef4444' : '#f59e0b' };
+    }
+    else if (T.phase === 'runin') x = { head: 'RELEASED · ' + (T.release ? T.release.quality.toUpperCase() + ' at ' + (T.release.v * 3.6).toFixed(0) + ' km/h' : ''), big: 'GO', col: '#22c55e', hint: 'the clock starts on the line', hcol: '#f59e0b' };
+    else if (T.phase === 'timed') x = { head: 'ON THE CLOCK · lap ' + Math.min(T.laps, T.n + 1) + ' of ' + T.laps, big: (R.time - T.t0).toFixed(2) + ' s', col: '#22c55e', hint: 'hold the black line', hcol: '#f59e0b' };
+    else x = { head: 'FINISHED', big: T.time ? T.time.toFixed(3) + ' s' : '–', col: '#e6e9ee', hint: '', hcol: '#f59e0b' };
+    x.phase = T.phase; x.t0 = T.t0 === null ? -1 : T.t0; x.follow = !!(fol && fol.follow);
+    x.times = Object.keys(R.ttTimes || {}).map(n => ({ n: +n, time: R.ttTimes[n] })).sort((a, b) => a.time - b.time).slice(0, 8).map((y, i) => { const t = R.teams.find(z => z.num === y.n); return { color: t.color, name: (i + 1) + '. ' + t.riders[0].name + ' / ' + t.riders[1].name, time: y.time.toFixed(3) }; });
+    return x;
+  }
   // the slow-changing things, a few times a second
   function slow() {
     if (!R) return '{}';
@@ -149,6 +165,7 @@
       line: R.time >= 0 ? raceLine() : null,
       // eliminations: where you are on the road, for the line under the distance (the app: 'YOU ARE LAST — MOVE UP' or 'you are p of n', gone once two are left)
       elim: R.elim ? (() => { const ord = SIM.roadOrder(R); return { final: !!R.elim.final, p: R.player.active ? ord.indexOf(R.player) + 1 : 0, n: R.teams.filter(q => !q.out).length, out: !!R.player.elimOut }; })() : null,
+      tt: R.tt ? ttInfo() : null,
       road: all.map(t => { const r = t.active; return { num: t.num, color: t.color, me: t === R.player, riding: !!r, name: (r ? r.name : t.riders[0].name), kmh: r ? r.v * 3.6 : -1, laps: t.lapGain, pts: t.points, rank: st.indexOf(t) + 1, status: statusOf(t) }; }),
       result: R.finished && !R.opts.autopilot ? result() : null,
       table: st.map(t => ({ num: t.num, color: t.color, me: !!t.isPlayer, out: !!t.out, laps: t.lapGain, pts: t.points, name: t.active ? t.active.name : t.riders[0].name, kmh: t.active ? t.active.v * 3.6 : 0, status: (!t.isPlayer && t.ai && t.ai.role) || '' }))

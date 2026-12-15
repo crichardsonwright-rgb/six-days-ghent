@@ -36,7 +36,7 @@ func _process(dt: float) -> void:
 	_btn.visible = mode == "race" or mode == "paused"; _btn.text = ">" if mode == "paused" else "II"
 	if slow.has("lastQte") and slow.lastQte != null and float(slow.lastQte.time) != _last_qte_time:
 		_last_qte_time = float(slow.lastQte.time)
-		if mode == "race" and str(slow.lastQte.quality) == "missed": _flash = "MISSED CHANGE"; _flash_t = now
+		if mode == "race" and str(slow.lastQte.quality) == "missed": _flash = "MISSED" if bool(st.get("tt", false)) else "MISSED CHANGE"; _flash_t = now
 	_headlines()
 	queue_redraw()
 
@@ -285,34 +285,50 @@ func _draw() -> void:
 	if mode == "results": _draw_results(W, H); return
 	# ---- lap counter (compact), the next sprint, then the track map, top left
 	var timed := bool(slow.get("timed", false))
-	_panel(Rect2(18, 16, 236, 58))
-	var lap_txt := "LAP %d/%d" % [mini(int(f[1]) + 1, int(f[2])), int(f[2])]
-	if timed: lap_txt = "LAP %d" % (int(f[1]) + 1)
-	elif bool(st.get("elim", false)): lap_txt = "LAP %d" % (int(f[1]) + 1)       # an elimination has no set length
-	elif int(st.get("minutes", 0)) > 0: lap_txt = "%d TO GO" % maxi(0, int(f[2]) - int(f[1]))
-	_txt(Vector2(30, 42), lap_txt, 24)
-	_txt(Vector2(150, 40), (_fmt(float(slow.get("clock", 0.0)) - t) + " left") if timed else _fmt(t), 15, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 92)
-	_txt(Vector2(30, 64), str(st.get("event", "Madison")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
-	# the next sprint: what it is, and how far away. Amber inside two laps, flashing red inside one, green while it is on
-	# eliminations: one more line in the box, for where you are on the road; everything under it moves down to make room
 	var el = slow.get("elim")
 	var ex := 26.0 if bool(st.get("elim", false)) else 0.0
-	_panel(Rect2(18, 80, 236, 70 + ex))
 	var blink := fmod(now, 0.5) < 0.25
-	if t < 0.0:
-		_txt(Vector2(18, 99), "ROLLING START · 80% to the line", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
-		_txt(Vector2(18, 138), str(int(ceil(-t))), 34, Color(0.96, 0.62, 0.04), HORIZONTAL_ALIGNMENT_CENTER, 236)
+	var tt = slow.get("tt")
+	var is_tt := bool(st.get("tt", false))
+	if is_tt:
+		# a time trial: no laps or sprints to count. One panel in their place, in the app's words (ttText): what stage you are at, the figure that matters, and what to do
+		_panel(Rect2(18, 16, 236, 134))
+		_txt(Vector2(30, 37), str(st.get("event", "")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
+		if tt is Dictionary:
+			var big := str(tt.big); var ph := str(tt.phase)
+			if ph == "windup" and pid >= 0 and head + pid * per + per <= f.size():
+				var to_line := maxf(0.0, -f[head + pid * per + 5])      # the pacer's front wheel to the start line
+				big = ("%.1f LAPS" % (to_line / Geo.LAP)) if to_line > Geo.LAP else "%d m" % int(round(to_line))
+			elif ph == "timed" and float(tt.t0) >= 0.0: big = "%.2f s" % (t - float(tt.t0))
+			_fit(Vector2(22, 60), str(tt.head), 12, Color(0.67, 0.7, 0.75), 228)
+			_txt(Vector2(18, 102), big, 34, Color.html(str(tt.col)), HORIZONTAL_ALIGNMENT_CENTER, 236)
+			_fit(Vector2(22, 134), str(tt.hint), 13, Color.html(str(tt.hcol)), 228)
 	else:
-		var laps_to := f[29] / Geo.LAP if f.size() >= 32 else 0.0
-		var live := f.size() >= 32 and f[30] > 0.5
-		_txt(Vector2(18, 99), str(slow.get("spr", "")), 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
-		var big := "SPRINT!" if live else (("%.1f LAPS" % laps_to) if laps_to > 1.0 else "%d m" % int(round(f[29])))
-		var bc := Color(0.13, 0.77, 0.37) if live else ((Color(0.94, 0.27, 0.27) if blink else Color(0.99, 0.65, 0.65)) if laps_to <= 1.0 else (Color(0.96, 0.62, 0.04) if laps_to <= 2.0 else Color(0.9, 0.91, 0.93)))
-		_txt(Vector2(18, 138), big, 34, bc, HORIZONTAL_ALIGNMENT_CENTER, 236)
-		if el is Dictionary and mode == "race" and not bool(el.final) and int(el.p) > 0:
-			var ep := int(el.p); var en := int(el.n); var last := ep == en
-			var ec := (Color(0.94, 0.27, 0.27) if blink else Color(0.99, 0.65, 0.65)) if last else (Color(0.96, 0.62, 0.04) if ep >= en - 1 else Color(0.13, 0.77, 0.37))
-			_txt(Vector2(18, 166), "YOU ARE LAST — MOVE UP" if last else "you are %d of %d" % [ep, en], 15, ec, HORIZONTAL_ALIGNMENT_CENTER, 236)
+		_panel(Rect2(18, 16, 236, 58))
+		var lap_txt := "LAP %d/%d" % [mini(int(f[1]) + 1, int(f[2])), int(f[2])]
+		if timed: lap_txt = "LAP %d" % (int(f[1]) + 1)
+		elif bool(st.get("elim", false)): lap_txt = "LAP %d" % (int(f[1]) + 1)       # an elimination has no set length
+		elif int(st.get("minutes", 0)) > 0: lap_txt = "%d TO GO" % maxi(0, int(f[2]) - int(f[1]))
+		_txt(Vector2(30, 42), lap_txt, 24)
+		_txt(Vector2(150, 40), (_fmt(float(slow.get("clock", 0.0)) - t) + " left") if timed else _fmt(t), 15, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 92)
+		_txt(Vector2(30, 64), str(st.get("event", "Madison")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
+		# the next sprint: what it is, and how far away. Amber inside two laps, flashing red inside one, green while it is on
+		# eliminations: one more line in the box, for where you are on the road; everything under it moves down to make room
+		_panel(Rect2(18, 80, 236, 70 + ex))
+		if t < 0.0:
+			_txt(Vector2(18, 99), "ROLLING START · 80% to the line", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
+			_txt(Vector2(18, 138), str(int(ceil(-t))), 34, Color(0.96, 0.62, 0.04), HORIZONTAL_ALIGNMENT_CENTER, 236)
+		else:
+			var laps_to := f[29] / Geo.LAP if f.size() >= 32 else 0.0
+			var live := f.size() >= 32 and f[30] > 0.5
+			_txt(Vector2(18, 99), str(slow.get("spr", "")), 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
+			var big := "SPRINT!" if live else (("%.1f LAPS" % laps_to) if laps_to > 1.0 else "%d m" % int(round(f[29])))
+			var bc := Color(0.13, 0.77, 0.37) if live else ((Color(0.94, 0.27, 0.27) if blink else Color(0.99, 0.65, 0.65)) if laps_to <= 1.0 else (Color(0.96, 0.62, 0.04) if laps_to <= 2.0 else Color(0.9, 0.91, 0.93)))
+			_txt(Vector2(18, 138), big, 34, bc, HORIZONTAL_ALIGNMENT_CENTER, 236)
+			if el is Dictionary and mode == "race" and not bool(el.final) and int(el.p) > 0:
+				var ep := int(el.p); var en := int(el.n); var last := ep == en
+				var ec := (Color(0.94, 0.27, 0.27) if blink else Color(0.99, 0.65, 0.65)) if last else (Color(0.96, 0.62, 0.04) if ep >= en - 1 else Color(0.13, 0.77, 0.37))
+				_txt(Vector2(18, 166), "YOU ARE LAST — MOVE UP" if last else "you are %d of %d" % [ep, en], 15, ec, HORIZONTAL_ALIGNMENT_CENTER, 236)
 	_draw_map(Rect2(18, 156 + ex, 236, 128), t, head, per)
 	var rad_h := clampf(H - 382.0 - 292.0 - 10.0 - ex, 150.0, 300.0)
 	if pid >= 0: _draw_radar(Rect2(18, 292 + ex, 124, rad_h), pid, head, per)
@@ -326,7 +342,18 @@ func _draw() -> void:
 		if lt != "": _txt(Vector2(W / 2 - lw / 2, 64), lt, 17, Color.html(str(ln.col)), HORIZONTAL_ALIGNMENT_CENTER, lw)
 	# ---- who is where, right: the order on the road, with each team's rank and what it is doing
 	var road: Array = slow.get("road", [])
-	if road.size() > 0:
+	if is_tt:
+		# a time trial: nobody else is on the track, so the list is the times to beat (the app's drawTT)
+		var times: Array = tt.times if tt is Dictionary else []
+		var x := W - 438.0; var y := 16.0; var rh := 25.0; var hc := Color(0.55, 0.59, 0.65)
+		_panel(Rect2(x, y, 420, 34 + rh * times.size()))
+		_txt(Vector2(x + 12, y + 22), "TIMES TO BEAT", 12, hc)
+		for i in times.size():
+			var r: Dictionary = times[i]; var yy := y + 30 + rh * i
+			draw_circle(Vector2(x + 20, yy + 12), 6.5, Color.html(r.color)); draw_arc(Vector2(x + 20, yy + 12), 6.5, 0.0, TAU, 16, Color(0, 0, 0, 0.5), 1.0, true)
+			_txt(Vector2(x + 34, yy + 18), str(r.name), 15, Color(0.9, 0.91, 0.93))
+			_txt(Vector2(x + 328, yy + 18), str(r.time), 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_RIGHT, 80)
+	elif road.size() > 0:
 		var x := W - 438.0; var y := 16.0; var rh := 25.0; var hc := Color(0.55, 0.59, 0.65)
 		_panel(Rect2(x, y, 420, 34 + rh * road.size()))
 		_txt(Vector2(x + 12, y + 22), "ON THE ROAD", 12, hc); _txt(Vector2(x + 142, y + 22), "KM/H", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40)
@@ -372,6 +399,7 @@ func _draw() -> void:
 			var cd := f[23]
 			if cd >= 0.0 and (f[15] > 0.5 or f[6] > 0.5): _txt(Vector2(366, H - 26), "CHANGE IN %d m" % int(round(cd)), 12, Color(0.5, 0.8, 1.0) if fmod(now, 0.6) < 0.45 else Color(1, 1, 1))
 			elif cd >= 0.0: _txt(Vector2(400, H - 26), "%d m ahead" % int(round(cd)), 11, Color(0.65, 0.7, 0.8))
+			elif is_tt and tt is Dictionary and bool(tt.follow): _txt(Vector2(384, H - 26), "on your wheel", 11, Color(0.65, 0.7, 0.8))
 		_txt(Vector2(26, H - 34), "%.0f" % (v * 3.6), 50); _txt(Vector2(122, H - 34), "km/h", 14, Color(0.7, 0.75, 0.85))
 		# status chips
 		var cy := H - 118.0
@@ -395,7 +423,7 @@ func _draw() -> void:
 	if f[6] > 0.5 and f[8] > 0.0:
 		var qw := 520.0; var qx := W / 2 - qw / 2; var qy := H * 0.36
 		_panel(Rect2(qx - 16, qy - 40, qw + 32, 84), Color(0.04, 0.05, 0.08, 0.85))
-		_txt(Vector2(qx, qy - 12), "HAND SLING: press X on the gold", 18, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, qw)
+		_txt(Vector2(qx, qy - 12), "RELEASE — press X as you reach the line" if is_tt else "HAND SLING: press X on the gold", 18, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, qw)
 		_bar(Rect2(qx, qy, qw, 26), 0.0, Color.WHITE)
 		var g0 := (f[9] - f[10]) / f[8]; var g1 := (f[9] + f[10]) / f[8]; var p0 := (f[9] - f[11]) / f[8]; var p1 := (f[9] + f[11]) / f[8]
 		draw_rect(Rect2(qx + qw * g0, qy, qw * (g1 - g0), 26), Color(0.35, 0.8, 0.45)); draw_rect(Rect2(qx + qw * p0, qy, qw * (p1 - p0), 26), Color(1, 0.82, 0.3))
@@ -426,6 +454,12 @@ func _draw() -> void:
 		keys.append_array(["click, then mouse    look round (right click re-centres)", "F    full screen"])
 		_panel(Rect2(W - 478, H - 60 - keys.size() * 24, 460, keys.size() * 24 + 30), Color(0.04, 0.05, 0.08, 0.92))
 		for i in keys.size(): _txt(Vector2(W - 460, H - 36 - (keys.size() - i) * 24 + 12), keys[i], 15, Color(1, 1, 1, 0.9))
+
+## one centred line that is made smaller until it fits the width
+func _fit(pos: Vector2, text: String, size: int, col: Color, width: float) -> void:
+	var sz := size
+	while sz > 8 and _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > width: sz -= 1
+	_txt(pos, text, sz, col, HORIZONTAL_ALIGNMENT_CENTER, width)
 
 ## the result of the event, set out as the app's results screen: where you finished, the table, your riders
 func _draw_results(W: float, H: float) -> void:
