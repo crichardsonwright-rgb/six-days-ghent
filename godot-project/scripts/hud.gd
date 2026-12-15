@@ -21,7 +21,7 @@ func _process(dt: float) -> void:
 	now += dt
 	if slow.has("lastQte") and slow.lastQte != null and float(slow.lastQte.time) != _last_qte_time:
 		_last_qte_time = float(slow.lastQte.time)
-		if mode == "race": _flash = str(slow.lastQte.quality).to_upper() + " SLING"; _flash_t = now
+		if mode == "race" and str(slow.lastQte.quality) == "missed": _flash = "MISSED CHANGE"; _flash_t = now
 	queue_redraw()
 
 func _txt(p: Vector2, t: String, size: int, c := Color.WHITE, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
@@ -43,9 +43,11 @@ func _vbar(r: Rect2, frac: float, c: Color, label: String, mark: float) -> void:
 	if label != "": _txt(Vector2(r.position.x - 12, r.end.y + 18), label, 11, Color(0.65, 0.7, 0.8), HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 24)
 
 ## one status chip with a small drawn icon; returns the y for the next chip up
-func _chip(y: float, icon: String, text: String, c: Color) -> float:
+func _chip(y: float, icon: String, text: String, c: Color, fill := -1.0) -> float:
 	var x := 200.0; var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 58
 	_panel(Rect2(x, y, w, 34), Color(0.04, 0.05, 0.08, 0.78), 17)
+	if fill >= 0.0:
+		_panel(Rect2(x + 40, y + 27, w - 58, 4), Color(1, 1, 1, 0.18), 2); _panel(Rect2(x + 40, y + 27, (w - 58) * fill, 4), c, 2)
 	var o := Vector2(x + 22, y + 17)
 	match icon:
 		"wind":
@@ -56,6 +58,11 @@ func _chip(y: float, icon: String, text: String, c: Color) -> float:
 			draw_colored_polygon(PackedVector2Array([o + Vector2(0, -10), o + Vector2(10, 8), o + Vector2(0, 3), o + Vector2(-10, 8)]), c)
 		"sprint":
 			draw_colored_polygon(PackedVector2Array([o + Vector2(3, -11), o + Vector2(-7, 2), o + Vector2(-1, 2), o + Vector2(-4, 11), o + Vector2(7, -3), o + Vector2(1, -3)]), c)
+		"sling":
+			draw_arc(o + Vector2(-2, 0), 9.0, -1.2, 1.2, 10, c, 2.5, true); draw_line(o + Vector2(-9, 0), o + Vector2(9, 0), c, 2.5, true)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(12, 0), o + Vector2(5, -5), o + Vector2(5, 5)]), c)
+		"dive":
+			draw_line(o + Vector2(-9, -8), o + Vector2(4, 5), c, 3.0, true); draw_colored_polygon(PackedVector2Array([o + Vector2(9, 10), o + Vector2(-1, 7), o + Vector2(7, -1)]), c)
 		"blown":
 			draw_line(o + Vector2(-8, -8), o + Vector2(8, 8), c, 3.5, true); draw_line(o + Vector2(8, -8), o + Vector2(-8, 8), c, 3.5, true)
 		"change":
@@ -64,20 +71,124 @@ func _chip(y: float, icon: String, text: String, c: Color) -> float:
 	_txt(Vector2(x + 42, y + 23), text, 15, c)
 	return y - 40.0
 
+var _rt: Array = []
+var _rt_for: Dictionary = {}
+func _roster() -> void:
+	if _rt_for == st and _rt.size() > 0: return
+	_rt = []; _rt_for = st
+	for tm in st.get("teams", []):
+		for rd in tm.riders: _rt.append({"num": int(tm.num), "color": Color.html(tm.color), "me": bool(tm.isPlayer), "name": str(rd.name), "type": str(rd.type)})
+
+func _name(id: int) -> String:
+	return _rt[id].name if id >= 0 and id < _rt.size() else ""
+
+## S or R in a small box: sprinter or roller
+func _badge(p: Vector2, id: int) -> void:
+	if id < 0 or id >= _rt.size(): return
+	var sprinter: bool = _rt[id].type == "S"
+	_panel(Rect2(p, Vector2(20, 20)), Color(0.95, 0.6, 0.15) if sprinter else Color(0.3, 0.6, 0.95), 5)
+	_txt(p + Vector2(0, 15), "S" if sprinter else "R", 13, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 20)
+
+## the track from above: a dot for every rider racing. Dots pulse when a headline is about them, and get a pulsing red ring once they are over half-way to a lap.
+func _draw_map(r: Rect2, t: float, head: int, per: int) -> void:
+	_panel(r)
+	var sc := (r.size.x - 20.0) / (2.0 * (Geo.A + Geo.R_BEND + Geo.W))
+	var c := r.get_center()
+	var mid := PackedVector2Array()
+	for i in 84: mid.append(c + Geo.plan(i * Geo.LAP / 83.0 if i < 83 else 0.0, Geo.R_BEND + Geo.W * 0.5) * sc)
+	draw_polyline(mid, Color(0.78, 0.6, 0.38, 0.9), Geo.W * sc, true)
+	draw_line(c + Geo.plan(0.0, Geo.R_BEND) * sc, c + Geo.plan(0.0, Geo.R_BEND + Geo.W) * sc, Color.WHITE, 2.0)
+	var hot: Array = []
+	var evs: Array = slow.get("events", [])
+	if evs.size() > 0:
+		var e: Dictionary = evs[evs.size() - 1]
+		if t - float(e.t) >= 0.0 and t - float(e.t) < 4.5: hot = e.get("teams", [])
+	var beat := absf(sin(now * 7.0))
+	var mine := -1
+	for i in _rt.size():
+		var k := head + i * per
+		if k + per > f.size() or int(f[k + 3]) != 1: continue
+		if _rt[i].me: mine = i; continue
+		_dot(c + Geo.plan(f[k], Geo.R_BEND + f[k + 1] * Geo.W) * sc, _rt[i], f[k + 12], hot, beat)
+	if mine >= 0:
+		var k2 := head + mine * per
+		_dot(c + Geo.plan(f[k2], Geo.R_BEND + f[k2 + 1] * Geo.W) * sc, _rt[mine], f[k2 + 12], hot, beat)
+
+func _dot(p: Vector2, who: Dictionary, prog: float, hot: Array, beat: float) -> void:
+	var rad := 5.5 if who.me else 4.0
+	var is_hot := hot.has(float(who.num)) or hot.has(who.num)
+	if is_hot:
+		rad += 2.5 * beat
+		draw_arc(p, rad + 3.0 + 4.0 * beat, 0.0, TAU, 20, Color(who.color, 0.9 - 0.7 * beat), 2.0, true)
+	if prog > 0.5: draw_arc(p, rad + 2.5 + 2.0 * beat, 0.0, TAU, 20, Color(1.0, 0.15, 0.1, 0.55 + 0.45 * beat), 2.5, true)
+	draw_circle(p, rad + 1.2, Color(0.02, 0.02, 0.04) if not who.me else Color(0.1, 0.35, 0.95))
+	draw_circle(p, rad, who.color)
+
+func _edge(c: Color, alpha: float) -> void:
+	var vs := get_viewport_rect().size
+	for i in 9:
+		var w := 16.0; var k := 1.0 - i / 9.0
+		draw_rect(Rect2(i * w + w * 0.5, i * w + w * 0.5, vs.x - (2 * i + 1) * w, vs.y - (2 * i + 1) * w), Color(c, alpha * k * k), false, w)
+
+func _streaks(c: Color, strength: float) -> void:
+	var vs := get_viewport_rect().size; var ctr := vs * Vector2(0.5, 0.45)
+	for i in 36:
+		var a := i * TAU / 36.0 + sin(i * 12.9898) * 0.08
+		var ph := fposmod(now * (2.2 + 0.9 * sin(i * 3.7)) + i * 0.37, 1.0)
+		var d := Vector2(cos(a), sin(a)); var far := vs.length() * 0.62
+		draw_line(ctr + d * far * (0.55 + 0.45 * ph), ctr + d * far * (0.55 + 0.45 * ph + 0.10), Color(c, 0.5 * strength * (1.0 - ph * 0.5)), 2.5, true)
+
+## call-outs in the style of a fighting game: "SLIPSTREAM +4  +  PERFECT SLING +4  +  DROP IN +6", with a combo total
+func _draw_combo(W: float, H: float, t: float) -> void:
+	var cb: Dictionary = slow.get("combo", {})
+	var its: Array = cb.get("items", [])
+	if its.size() == 0 or mode != "race": return
+	var last := float(cb.get("lastT", -99.0))
+	if t - last > 3.2 or t < last: return
+	var parts: Array[String] = []; var total := 0.0; var newest := -1e9
+	for it in its:
+		var v = it.get("v")
+		parts.append(str(it.k) + ("" if v == null else (" +%d" % int(round(v)) if float(v) >= 0.0 else " -%d" % int(round(-float(v))))))
+		if v != null: total += float(v)
+		newest = maxf(newest, float(it.at))
+	var fs := 34; var sep := "  +  "
+	var width := func(sz: int) -> float:
+		var w := 0.0
+		for i in parts.size(): w += _font.get_string_size(parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + (_font.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x if i > 0 else 0.0)
+		return w
+	while width.call(fs) > W * 0.6 and fs > 16: fs -= 2
+	var wd: float = width.call(fs)
+	var combo := its.size() > 1 and not bool(cb.get("broken", false))
+	var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - (t - newest) / 0.22); var fade := clampf((3.2 - (t - last)) / 0.5, 0.0, 1.0)
+	var ctr := Vector2(W / 2, H * 0.27)
+	draw_set_transform(ctr, 0.0, Vector2(pop, pop))
+	_panel(Rect2(-wd / 2 - 22, -fs - 8, wd + 44, (fs + 52) if combo else (fs + 26)), Color(0.03, 0.04, 0.07, 0.76 * fade), 12)
+	var x := -wd / 2
+	for i in parts.size():
+		if i > 0:
+			_txt(Vector2(x, 0), sep, fs, Color(0.9, 0.92, 0.95, fade)); x += _font.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var col := Color.html(str(its[i].col)); col.a = fade
+		_txt(Vector2(x + 2, 2), parts[i], fs, Color(0, 0, 0, 0.5 * fade)); _txt(Vector2(x, 0), parts[i], fs, col)
+		x += _font.get_string_size(parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if combo: _txt(Vector2(-wd / 2, 30), "COMBO x%d   ·   %s%d km/h" % [its.size(), "+" if total >= 0.0 else "-", int(round(absf(total)))], 18, Color(0.99, 0.88, 0.28, fade), HORIZONTAL_ALIGNMENT_CENTER, wd)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw() -> void:
 	var vs := get_viewport_rect().size; var W := vs.x; var H := vs.y
 	if mode == "title": _draw_title(W, H); return
 	if f.size() < 16: return
-	var per := 12; var head := 16
+	var per := int(st.get("per", 13)); var head := int(st.get("head", 32))
+	_roster()
 	var pid := int(f[4]); var oid := int(f[5])
-	# ---- lap counter, top left
-	_panel(Rect2(18, 16, 300, 96))
-	_txt(Vector2(34, 44), str(st.get("event", "Madison")).to_upper(), 16, Color(1, 0.82, 0.3))
+	# ---- lap counter (compact) with the track map under it, top left
 	var t := f[0]
-	_txt(Vector2(34, 80), "LAP %d / %d" % [mini(int(f[1]) + 1, int(f[2])), int(f[2])], 30)
+	_panel(Rect2(18, 16, 236, 58))
+	_txt(Vector2(30, 42), "LAP %d/%d" % [mini(int(f[1]) + 1, int(f[2])), int(f[2])], 24)
+	_txt(Vector2(158, 40), "%d:%02d" % [int(maxf(t, 0)) / 60, int(maxf(t, 0)) % 60], 15, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 84)
 	var ns := int(f[12]); var to := ns - int(f[1])
-	_txt(Vector2(34, 102), ("Sprint this lap" if to <= 1 else "Sprint in %d laps" % to) if ns > 0 and f[3] < 0.5 else "", 15, Color(0.8, 0.85, 0.95))
-	_txt(Vector2(220, 44), "%d:%02d" % [int(maxf(t, 0)) / 60, int(maxf(t, 0)) % 60], 16, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 84)
+	var sp := ("sprint this lap" if to <= 1 else "sprint in %d" % to) if ns > 0 and f[3] < 0.5 else ""
+	_txt(Vector2(30, 64), str(st.get("event", "Madison")).to_upper() + ("  ·  " + sp if sp != "" else ""), 12, Color(1, 0.82, 0.3))
+	_draw_map(Rect2(18, 80, 236, 128), t, head, per)
 	# ---- rider list, right
 	var table: Array = slow.get("table", [])
 	if table.size() > 0:
@@ -112,15 +223,32 @@ func _draw() -> void:
 			_vbar(Rect2(bx + 126, by + bh * 0.4, 9, bh * 0.6), f[ko + 6], Color(0.95, 0.25, 0.2), "", -1.0)
 			_vbar(Rect2(bx + 139, by + bh * 0.4, 9, bh * 0.6), f[ko + 7] / 100.0, Color(0.4, 0.85, 0.5), "", -1.0)
 			_txt(Vector2(bx + 112, by + bh + 18), "MATE", 11, Color(0.65, 0.7, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 50)
+		# who is who: racing rider on top, partner under, with the distance to the change once it is called
+		_panel(Rect2(200, H - 76, 292, 62))
+		_badge(Vector2(212, H - 68), pid); _txt(Vector2(240, H - 52), _name(pid), 16); _txt(Vector2(400, H - 52), "RACING", 11, Color(0.45, 0.9, 0.55))
+		if oid >= 0 and oid != pid:
+			_badge(Vector2(212, H - 42), oid); _txt(Vector2(240, H - 26), _name(oid), 16, Color(0.85, 0.88, 0.95))
+			var cd := f[23]
+			if cd >= 0.0 and (f[15] > 0.5 or f[6] > 0.5): _txt(Vector2(366, H - 26), "CHANGE IN %d m" % int(round(cd)), 12, Color(0.5, 0.8, 1.0) if fmod(now, 0.6) < 0.45 else Color(1, 1, 1))
+			elif cd >= 0.0: _txt(Vector2(400, H - 26), "%d m ahead" % int(round(cd)), 11, Color(0.65, 0.7, 0.8))
 		_txt(Vector2(26, H - 34), "%.0f" % (v * 3.6), 50); _txt(Vector2(122, H - 34), "km/h", 14, Color(0.7, 0.75, 0.85))
 		# status chips
-		var cy := H - 62.0
+		var cy := H - 118.0
+		var ch := f[k + 10]; var kick := f[22]
 		if fl & 4: cy = _chip(cy, "lead", "LEADING", Color(1, 0.82, 0.3))
 		elif dr > 0.03: cy = _chip(cy, "draft", "DRAFT %d%%" % int(round(dr * 100)), Color(0.45, 0.9, 0.55))
 		else: cy = _chip(cy, "wind", "IN THE WIND", Color(1, 0.6, 0.45))
 		if fl & 1: cy = _chip(cy, "sprint", "SPRINT", Color(1, 0.85, 0.2))
 		if fl & 2: cy = _chip(cy, "blown", "BLOWN", Color(1, 0.3, 0.25))
 		if f[15] > 0.5: cy = _chip(cy, "change", "CHANGE CALLED", Color(0.5, 0.8, 1.0))
+		if kick > 0.0: cy = _chip(cy, "sprint", "SLINGSHOT", Color(0.4, 0.75, 1.0))
+		elif ch > 0.3: cy = _chip(cy, "sling", "SLINGSHOT READY  ·  pull out", Color(1, 0.82, 0.3) if fmod(now, 0.5) < 0.32 else Color.WHITE, minf(ch, 1.0))
+		elif ch > 0.04: cy = _chip(cy, "sling", "WINDING UP", Color(0.4, 0.75, 1.0), minf(ch, 1.0))
+		if f[27] > 0.0 and f[28] * 3.6 >= 2.0: cy = _chip(cy, "dive", "DROP IN  +%d" % int(round(f[28] * 3.6)), Color(0.98, 0.75, 0.14))
+		# the edge of your vision: blue while a slingshot is wound up, streaks while a kick or a dive is on
+		if kick <= 0.0 and ch >= 0.15 and t >= 0.0: _edge(Color(0.3, 0.55, 1.0), (0.2 + 0.4 * minf(1.0, ch)) * (0.72 + 0.28 * sin(now * 6.6)))
+		if kick > 0.0: _streaks(Color(0.6, 0.8, 1.0), clampf(kick / 2.5, 0.0, 1.0))
+		elif f[27] > 0.0 and f[28] * 3.6 >= 2.0: _streaks(Color(1.0, 0.85, 0.4), 0.6)
 	# ---- sling timing bar
 	if f[6] > 0.5 and f[8] > 0.0:
 		var qw := 520.0; var qx := W / 2 - qw / 2; var qy := H * 0.36
@@ -133,6 +261,7 @@ func _draw() -> void:
 	if now - _flash_t < 1.6:
 		var fc := Color(1, 0.82, 0.3) if _flash.begins_with("PERFECT") else (Color(0.45, 0.9, 0.55) if _flash.begins_with("GOOD") else Color(1, 0.5, 0.45))
 		_txt(Vector2(0, H * 0.3), _flash, 40, fc, HORIZONTAL_ALIGNMENT_CENTER, W)
+	_draw_combo(W, H, t)
 	# ---- big events
 	var evs: Array = slow.get("events", [])
 	if evs.size() > 0 and mode == "race":

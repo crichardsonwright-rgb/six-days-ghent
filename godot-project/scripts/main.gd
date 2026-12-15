@@ -23,10 +23,15 @@ var rp_slow: Array = []
 var rp_fps := 30.0
 var rp_t := 0.0
 var shot := {}
+var zone: MeshInstance3D
+var zone_floor: MeshInstance3D
+var chev: Array[MeshInstance3D] = []
+var fov_kick := 0.0
 
 func _ready() -> void:
 	var track := Node3D.new(); track.set_script(load("res://scripts/track.gd")); add_child(track)
 	cam = Camera3D.new(); cam.near = 0.08; cam.far = 260.0; cam.fov = 78.0; add_child(cam); cam.make_current()
+	_build_cues()
 	var layer := CanvasLayer.new(); add_child(layer)
 	hud = Control.new(); hud.set_script(load("res://scripts/hud.gd")); layer.add_child(hud); hud.web = web
 	for a in OS.get_cmdline_user_args():
@@ -73,6 +78,7 @@ func _tick(dt: float, steer: float, thr: float, sprint: bool) -> void:
 			if j is Dictionary: slow = j
 	elif rp_frames.size() > 0:
 		rp_t += dt
+		if shot.has("out"): rp_t = float(shot.get("t", "5")) + int(shot.get("n", 0)) * 0.001
 		var i := int(rp_t * rp_fps) % rp_frames.size()
 		f = rp_frames[i]; slow = rp_slow[mini(i / 8, rp_slow.size() - 1)]
 
@@ -93,6 +99,7 @@ func _process(dt: float) -> void:
 	var pid := int(f[4]); if pid < 0: pid = int(f[5])
 	if mode == "title" or pid < 0 or pid >= riders.size(): _cam_title(dt)
 	else: _cam_follow(riders[pid], pid, dt)
+	_update_cues(pid, dt)
 	if racing and f[3] > 0.5 and web:
 		done_t += dt
 		if done_t > 2.0: mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -102,6 +109,64 @@ func _process(dt: float) -> void:
 		if shot.n == 40:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(shot.out); get_tree().quit()
+
+func _glow(c: Color, a: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(c, a)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED; return m
+
+## the pass box behind the partner, and the slipstream arrows on the boards behind the wheel you are following
+func _build_cues() -> void:
+	zone = MeshInstance3D.new(); zone.mesh = BoxMesh.new(); zone.material_override = _glow(Color.GREEN, 0.2); zone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(zone)
+	zone_floor = MeshInstance3D.new(); zone_floor.mesh = BoxMesh.new(); zone_floor.material_override = _glow(Color.GREEN, 0.45); zone_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(zone_floor)
+	var v := PackedVector3Array(); var w := 0.42
+	# a chevron lying flat, pointing forward (-Z)
+	for q in [[Vector3(-w, 0, 0.22), Vector3(0, 0, -0.22), Vector3(0, 0, 0.02)], [Vector3(-w, 0, 0.22), Vector3(0, 0, 0.02), Vector3(-w, 0, 0.46)], [Vector3(w, 0, 0.22), Vector3(0, 0, 0.02), Vector3(0, 0, -0.22)], [Vector3(w, 0, 0.22), Vector3(w, 0, 0.46), Vector3(0, 0, 0.02)]]:
+		v.append_array(PackedVector3Array(q))
+	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v
+	var nn := PackedVector3Array(); nn.resize(v.size()); nn.fill(Vector3.UP); arr[Mesh.ARRAY_NORMAL] = nn
+	var cm := ArrayMesh.new(); cm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	for i in 4:
+		var c := MeshInstance3D.new(); c.mesh = cm; c.material_override = _glow(Color(0.35, 0.65, 1.0), 0.6); c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; c.visible = false
+		add_child(c); chev.append(c)
+	zone.visible = false; zone_floor.visible = false
+
+func _surface_basis(s: float, h: float) -> Basis:
+	var fw := Geo.forward(s, h); var n := Geo.normal(s, h); var right := fw.cross(n).normalized()
+	return Basis(right, n, -fw)
+
+func _update_cues(pid: int, dt: float) -> void:
+	var show := mode == "race" and f.size() >= 32 and int(st.get("head", 32)) >= 32
+	var on := show and f[16] > 0.5
+	zone.visible = on; zone_floor.visible = on
+	if on:
+		var s0 := f[17]; var s1 := f[18]; var h0 := f[19]; var h1 := f[20]; var sm := (s0 + s1) * 0.5; var hm := (h0 + h1) * 0.5
+		var col: Color = [Color(0.98, 0.75, 0.14), Color(0.29, 0.87, 0.5), Color(0.38, 0.65, 0.98)][clampi(int(f[21]), 0, 2)]
+		var b := _surface_basis(sm, hm); var o := Geo.pos3(sm, hm); var wid := maxf(0.5, (h1 - h0) * Geo.W); var len := maxf(1.0, s1 - s0)
+		zone.global_transform = Transform3D(b.scaled_local(Vector3(wid, 1.0, len)), o + b.y * 1.25)
+		zone_floor.global_transform = Transform3D(b.scaled_local(Vector3(wid, 0.03, len)), o + b.y * 0.04)
+		var pulse := 0.16 + 0.08 * sin(Time.get_ticks_msec() / 130.0)
+		(zone.material_override as StandardMaterial3D).albedo_color = Color(col, pulse)
+		(zone_floor.material_override as StandardMaterial3D).albedo_color = Color(col, 0.5)
+	# slipstream arrows: they light one by one as the slingshot winds up, and turn gold when it is ready
+	var head := int(st.get("head", 32)); var per := int(st.get("per", 13))
+	var wheel := int(f[24]) if show else -1
+	var charge := 0.0; var kick := f[22] if show else 0.0
+	if show and pid >= 0 and head + pid * per + per <= f.size(): charge = f[head + pid * per + 10]
+	fov_kick = lerpf(fov_kick, 9.0 * clampf(kick / 2.5, 0.0, 1.0), 1.0 - exp(-dt * 6.0))
+	var lit := wheel >= 0 and wheel < riders.size() and kick <= 0.0 and charge > 0.04
+	for i in chev.size():
+		chev[i].visible = lit
+		if not lit: continue
+		var kw := head + wheel * per; var ws := f[kw]; var wh := f[kw + 1]
+		# a lane of arrows on the outside of the wheel ahead: where to pull out
+		var s := ws + 0.1 + i * 1.3; var hh := minf(0.97, wh + 0.8 / Geo.W)
+		var b2 := _surface_basis(s, hh)
+		chev[i].global_transform = Transform3D(b2.scaled_local(Vector3(1.5, 1.0, 1.5)), Geo.pos3(s, hh) + b2.y * 0.06)
+		var filled := charge * 4.0 >= float(i) + 0.5
+		var ready := charge > 0.3
+		var c2 := Color(0.0, 0.85, 1.0) if ready else Color(0.1, 0.35, 1.0)
+		var a2 := (0.95 if filled else 0.22) * (0.7 + 0.3 * sin(Time.get_ticks_msec() / 90.0 - i * 0.9) if ready else 1.0)
+		(chev[i].material_override as StandardMaterial3D).albedo_color = Color(c2, a2)
 
 func _set_cockpit(id: int) -> void:
 	if id == cockpit_id: return
@@ -116,7 +181,7 @@ func _cam_title(dt: float) -> void:
 	if riders.size() > 0 and f.size() >= 16:
 		var lead := 0; var best := -1e9
 		for i in riders.size():
-			var k := 16 + i * 12
+			var k := int(st.get("head", 32)) + i * int(st.get("per", 13))
 			if int(f[k + 3]) == 1 and f[k + 5] > best: best = f[k + 5]; lead = i
 		target = riders[lead].global_position
 	var p := Vector3(cos(orbit) * 7.0, 12.0, sin(orbit) * 3.0)
@@ -133,7 +198,7 @@ func _cam_follow(r: Rider, id: int, dt: float) -> void:
 		var right := fw.cross(cup).normalized(); cup = right.cross(fw).normalized()
 		var b := Basis(right, cup, -fw)
 		b = b * Basis(Vector3.UP, -look.x) * Basis(Vector3.RIGHT, look.y - 0.24)
-		cam.fov = 82.0
+		cam.fov = 82.0 + fov_kick
 		cam.global_transform = Transform3D(b, T * Rider.P(0.06, 1.46, 0.0))
 	elif cam_mode == 1:
 		_set_cockpit(-1)
@@ -153,7 +218,7 @@ func _start(laps: int) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		look.x = clampf(look.x + e.relative.x * 0.0035, deg_to_rad(-200), deg_to_rad(200))
+		look.x = clampf(look.x + e.relative.x * 0.0035, deg_to_rad(-150), deg_to_rad(150))
 		look.y = clampf(look.y - e.relative.y * 0.0030, deg_to_rad(-45), deg_to_rad(35))
 	elif e is InputEventMouseButton and e.pressed and mode == "race":
 		if e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
