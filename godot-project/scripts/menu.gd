@@ -43,6 +43,8 @@ var _next: VBoxContainer
 var net := {"mode": "solo", "status": "Not linked yet. One laptop clicks Host and reads out the code; the other types it in and clicks Join.", "kind": "", "code": "", "linked": false}
 var _mp := {}
 var _res_guest := false
+var _res_first: Control = null      # the button that has the focus under a lesson's result
+var _tut_from := "home"         # where the lesson list was opened from: "home" or "mp"
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -153,11 +155,13 @@ func show_step(s: String) -> void:
 	match s:
 		"results":
 			first = _bar.get_child(_bar.get_child_count() - 1)
+			if _res_first != null and is_instance_valid(_res_first): first = _res_first
 			if _res_guest: first = null      # the guest's only button is Leave: Enter must not press it by habit
 		"home":
 			_head("Six Days of Ghent", "Track racing on the boards of the Kuipke: ride for team 7 against eleven other pairs.", false)
 			var a := _tile("Single player", "One event, one night, or the whole Six Days against eleven other teams.", "start here", func() -> void: show_step("type"))
-			_box.add_child(_grid(2, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two laptops", func() -> void: show_step("mp"))]))
+			var tu := _tile("Tutorial", "New to the boards? Six short lessons: a few lines to read, then a small scene to ride.", "about 8 minutes in all", func() -> void: _tut_from = "home"; show_step("tutorial"))
+			_box.add_child(_grid(3, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two laptops", func() -> void: show_step("mp")), tu]))
 			_load_tile()
 			_box.add_child(_label("Godot build. The race engine underneath is the same one as the app.   F for full screen.", 14, DIM))
 			first = a
@@ -188,6 +192,16 @@ func show_step(s: String) -> void:
 			_box.add_child(_grid(3, tiles))
 		"mp":
 			first = _mp_screen()
+		"tutorial":
+			var linked := str(net.get("mode", "solo")) == "host" and bool(net.get("linked", false))
+			_head("Tutorial", "Each lesson has a few lines to read, then a small scene to ride with tasks to tick off. Take them in order, or pick one." + (" You are linked: your rival rides each lesson with you, with their own tasks." if linked else ""), true)
+			var lt: Array = []
+			for L in info.get("lessons", []):
+				var li := int(L.i)
+				var t4 := _tile("%d  ·  %s" % [li + 1, str(L.title)], str(L.line), str(L.mins), func() -> void: _go_tut(li))
+				t4.custom_minimum_size.y = 150; lt.append(t4)
+				if first == null: first = t4
+			_box.add_child(_grid(3, lt))
 		"setup":
 			var m: String = wiz.mode
 			if prog.info.has(m):
@@ -266,9 +280,10 @@ func _mp_screen() -> Control:
 	var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", 20)
 	var note := _label("W / S effort, A / D steer, Space sprint" + (", X release" if tt else "" if one else ", R change, X sling") + ". Either of you can pause with P; only the host can start.", 14, DIM, true)
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot.add_child(note)
+	var tb := _btn("Tutorial lessons", func() -> void: _tut_from = "mp"; show_step("tutorial")); tb.custom_minimum_size = Vector2(190, 56); tb.disabled = not (m == "host" and bool(net.get("linked", false))); foot.add_child(tb)
 	var go := _btn("Start race  >", _go_mp, true); go.custom_minimum_size = Vector2(220, 56); go.disabled = not (m == "host" and bool(net.get("linked", false))); foot.add_child(go)
 	_box.add_child(foot)
-	_mp.start = go
+	_mp.start = go; _mp["tut"] = tb
 	if m == "solo": return host
 	return null if go.disabled else go
 
@@ -289,7 +304,14 @@ func set_net(n: Dictionary) -> void:
 		var can: bool = was == "host" and bool(n.get("linked", false))
 		if _mp.start.disabled == can:
 			_mp.start.disabled = not can
+			if _mp.has("tut") and is_instance_valid(_mp.tut): _mp.tut.disabled = not can
 			if can: _grab.call_deferred(_mp.start)
+
+## start a lesson; in a linked game the host's rival rides it too
+func _go_tut(i: int) -> void:
+	var o := {"tut": i, "startRider": "R"}
+	if str(net.get("mode", "solo")) == "host" and bool(net.get("linked", false)): o["h2h"] = true
+	start.emit(o)
 
 func _go_mp() -> void:
 	var m: String = wiz.mode
@@ -313,7 +335,23 @@ func set_result(res: Dictionary) -> void:
 	for c in _bar.get_children():
 		_bar.remove_child(c); c.queue_free()
 	var six = res.get("six")
-	_res_guest = str(res.get("mp", "")) == "guest"
+	_res_guest = str(res.get("mp", "")) == "guest"; _res_first = null
+	var tw = res.get("tut")
+	if tw is Dictionary:
+		# a tutorial lesson: the list, another go, or the next one. In a linked game only the host chooses
+		_foot.add_theme_stylebox_override("panel", StyleBoxEmpty.new()); _foot.custom_minimum_size.x = 0; _next.visible = false
+		if _res_guest:
+			var wl2 := _label("The host starts the next lesson.", 18, AMBER); wl2.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _bar.add_child(wl2)
+			var lv2 := _btn("Leave", func() -> void: after.emit("leave")); lv2.focus_mode = Control.FOCUS_NONE; _bar.add_child(lv2)
+			return
+		var good := str(tw.get("over", "")) == "done"
+		_bar.add_child(_btn("All lessons", func() -> void: after.emit("lessons")))
+		var again := _btn("Try again", func() -> void: after.emit("again"), not good or tw.get("next") == null); _bar.add_child(again)
+		_res_first = again
+		if tw.get("next") != null:
+			var nb := _btn("Next lesson  >", func() -> void: after.emit("tutnext"), good); _bar.add_child(nb)
+			if good: _res_first = nb
+		return
 	if not (six is Dictionary):
 		_foot.add_theme_stylebox_override("panel", StyleBoxEmpty.new()); _foot.custom_minimum_size.x = 0; _next.visible = false
 		# two players: only the host starts the next race (the app hides Start on the guest's screen)
@@ -373,5 +411,6 @@ func back() -> void:
 		"mp":
 			if str(net.get("mode", "solo")) != "solo": net_cmd.emit("leave", "")
 			show_step("home")
+		"tutorial": show_step("mp" if _tut_from == "mp" and str(net.get("mode", "solo")) == "host" else "home")
 		"event", "prog": show_step("type")
 		"setup": show_step(str(wiz.get("from", "event")))

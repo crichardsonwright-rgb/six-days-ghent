@@ -10,7 +10,7 @@ srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8767', '--director
 time.sleep(1)
 K = 0.5   # each page is 800x450; the game lays itself out on 1600x900
 G_LEAVE = (934, 846)         # 'Leave' under the guest's results
-MP_TILE = (1050, 480); HOST = (368, 302); CODE = (977, 302); JOIN = (1105, 302); LEAVE = (1229, 302); START = (1175, 785)
+MP_TILE = (800, 480); HOST = (368, 302); CODE = (977, 302); JOIN = (1105, 302); LEAVE = (1229, 302); START = (1175, 785)
 EV_ELIM = (893, 490)        # 'Elimination' on the host's Event row
 URL = 'http://localhost:8767/index.html#local'
 ok = True

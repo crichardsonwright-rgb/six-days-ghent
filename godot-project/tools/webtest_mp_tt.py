@@ -8,7 +8,7 @@ event = sys.argv[1] if len(sys.argv) > 1 else 'flying'
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8769', '--directory', root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 K = 0.5
-MP_TILE = (1050, 480); HOST = (368, 302); CODE = (977, 302); EV = {'flying': (1131, 490), 'tt500': (1241, 490)}
+MP_TILE = (800, 480); HOST = (368, 302); CODE = (977, 302); EV = {'flying': (1131, 490), 'tt500': (1241, 490)}
 ok = True
 def check(what, cond, extra=''):
     global ok

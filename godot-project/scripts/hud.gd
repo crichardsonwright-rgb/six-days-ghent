@@ -283,7 +283,10 @@ func _draw() -> void:
 	var solo := bool(st.get("solo", false))
 	var table: Array = slow.get("table", [])
 	var t := f[0]
-	if mode == "results": _draw_results(W, H); return
+	if mode == "results":
+		if slow.get("tut") is Dictionary: _draw_tut_result(W, H, slow.tut)
+		else: _draw_results(W, H)
+		return
 	# ---- lap counter (compact), the next sprint, then the track map, top left
 	var timed := bool(slow.get("timed", false))
 	var el = slow.get("elim")
@@ -333,6 +336,10 @@ func _draw() -> void:
 	_draw_map(Rect2(18, 156 + ex, 236, 128), t, head, per)
 	var rad_h := clampf(H - 382.0 - 292.0 - 10.0 - ex, 150.0, 300.0)
 	if pid >= 0: _draw_radar(Rect2(18, 292 + ex, 124, rad_h), pid, head, per)
+	# ---- a tutorial lesson: the tasks, under the list on the right
+	if slow.get("tut") is Dictionary and mode == "race":
+		var n_rows: int = (slow.get("tt").times.size() if slow.get("tt") is Dictionary else (slow.get("road", []) as Array).size())
+		_draw_tut(W, 16.0 + 34.0 + 25.0 * n_rows + 12.0, slow.tut)
 	# ---- the race in one line, top centre: where you are, how far in, and any move up the road
 	var ln = slow.get("line")
 	if ln is Dictionary and mode == "race":
@@ -477,6 +484,8 @@ func _draw() -> void:
 		if bool(st.get("prog", false)):
 			_panel(Rect2(W / 2 - 290, 70, 580, 34), Color(0.04, 0.05, 0.08, 0.85), 12)
 			_txt(Vector2(W / 2 - 290, 93), "Quitting now keeps your progress up to the start of this event.", 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 580)
+		if st.get("tut") is Dictionary:
+			_draw_brief(W, H, st.tut, t); return
 		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "T    restart this event", "N    quit to the main menu", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint"]
 		if bool(st.get("h2h", false)):
 			# two players: either can pause and carry on, only the host can restart; and why it is paused, if the link has gone
@@ -593,3 +602,86 @@ func _draw_results(W: float, H: float) -> void:
 		var q: Dictionary = rr[i]; var qy := ry + 52 + 26 * i
 		_txt(Vector2(x0, qy), str(q.name), 18); _txt(Vector2(x0 + 420, qy), str(q.start), 18, Color(0.86, 0.88, 0.92), HORIZONTAL_ALIGNMENT_RIGHT, 200); _txt(Vector2(x0 + 660, qy), str(q.end), 18, Color(0.86, 0.88, 0.92), HORIZONTAL_ALIGNMENT_RIGHT, 200)
 	_txt(Vector2(x0, ry + 52 + 26 * rr.size() + 6), str(res.note), 15, grey)
+
+
+## ---- the tutorial ----
+func _wrap_h(text: String, size: int, width: float) -> float:
+	return _font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, size).y
+
+## wrapped text from its top left corner; returns the height it took
+func _para(pos: Vector2, text: String, size: int, col: Color, width: float) -> float:
+	draw_multiline_string(_font, pos + Vector2(0, _font.get_ascent(size)), text, HORIZONTAL_ALIGNMENT_LEFT, width, size, -1, col)
+	return _wrap_h(text, size, width)
+
+## the tasks of the lesson: done ones ticked in green, the one in hand in white with how far along it is, the rest dim
+func _draw_tut(W: float, y0: float, tw: Dictionary) -> void:
+	var x := W - 438.0; var wd := 420.0; var tx := x + 42.0; var twd := wd - 56.0
+	var tasks: Array = tw.get("tasks", []); var k := int(tw.get("k", 0)); var over = tw.get("over")
+	var prog := str(tw.get("prog", "")); var msg := str(tw.get("msg", "")); var note := str(tw.get("note", ""))
+	var h := 38.0
+	for i in tasks.size():
+		h += _wrap_h(str(tasks[i]), 15, twd) + 8.0
+		if i == k and prog != "" and over == null: h += 22.0
+	if msg != "" and over == null: h += _wrap_h(msg, 14, wd - 28.0) + 10.0
+	if over != null: h += 34.0 + (_wrap_h(note, 14, wd - 28.0) + 6.0 if note != "" else 0.0)
+	var waiting: bool = over != null and str(tw.get("rival", "")) == "riding"
+	if waiting: h += 24.0
+	_panel(Rect2(x, y0, wd, h + 8.0), Color(0.04, 0.05, 0.08, 0.82))
+	_txt(Vector2(x + 14, y0 + 24), "LESSON %d OF %d  ·  %s" % [int(tw.get("i", 0)) + 1, int(tw.get("n", 6)), str(tw.get("title", "")).to_upper()], 12, Color(1, 0.82, 0.3))
+	var y := y0 + 38.0
+	for i in tasks.size():
+		var done := i < k; var cur := i == k and over == null
+		var bx := Rect2(x + 14, y + 2, 16, 16)
+		if done:
+			draw_rect(bx, Color(0.13, 0.77, 0.37)); draw_polyline(PackedVector2Array([bx.position + Vector2(3, 8), bx.position + Vector2(7, 12), bx.position + Vector2(13, 4)]), Color(0.04, 0.05, 0.08), 2.5, true)
+		else: draw_rect(bx, Color.WHITE if cur else Color(1, 1, 1, 0.3), false, 2.0)
+		y += _para(Vector2(tx, y), str(tasks[i]), 15, Color(0.53, 0.94, 0.67) if done else (Color.WHITE if cur else Color(0.6, 0.64, 0.7)), twd) + 8.0
+		if cur and prog != "":
+			_txt(Vector2(tx, y + 12), prog, 14, Color(0.98, 0.75, 0.14)); y += 22.0
+	if msg != "" and over == null: y += _para(Vector2(x + 14, y + 2), msg, 14, Color(0.58, 0.77, 0.99), wd - 28.0) + 10.0
+	if over != null:
+		var good := str(over) == "done"
+		_txt(Vector2(x + 14, y + 24), "LESSON COMPLETE" if good else "NOT THIS TIME", 20, Color(0.29, 0.87, 0.5) if good else Color(0.98, 0.75, 0.14)); y += 34.0
+		if note != "": y += _para(Vector2(x + 14, y), note, 14, Color(0.9, 0.91, 0.93), wd - 28.0) + 6.0
+		if waiting: _txt(Vector2(x + 14, y + 16), "waiting for your rival to finish  ·  P then N to leave", 13, Color(0.65, 0.7, 0.8))
+
+## the lesson's few lines to read, shown before it starts and whenever it is paused
+func _draw_brief(W: float, H: float, tu: Dictionary, t: float) -> void:
+	var wd := 860.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
+	var text: Array = tu.get("text", []); var tasks: Array = tu.get("tasks", [])
+	var h := 104.0
+	for p in text: h += _wrap_h(str(p), 18, inner) + 12.0
+	h += 40.0
+	for i in tasks.size(): h += _wrap_h("%d.  %s" % [i + 1, str(tasks[i])], 16, inner) + 6.0
+	h += 78.0
+	var y0 := maxf(112.0, (H - h) / 2.0)
+	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
+	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  LESSON %d OF %d" % [int(tu.get("i", 0)) + 1, int(tu.get("n", 6))], 13, Color(1, 0.82, 0.3))
+	_txt(Vector2(x + 34, y0 + 80), str(tu.get("title", "")), 34)
+	var y := y0 + 104.0
+	for p in text: y += _para(Vector2(x + 34, y), str(p), 18, Color(0.86, 0.88, 0.92), inner) + 12.0
+	_txt(Vector2(x + 34, y + 26), "What to do", 20, Color(1, 0.82, 0.3)); y += 40.0
+	for i in tasks.size(): y += _para(Vector2(x + 34, y), "%d.  %s" % [i + 1, str(tasks[i])], 16, Color.WHITE, inner) + 6.0
+	_txt(Vector2(x + 34, y + 28), str(tu.get("keys", "")), 14, Color(0.6, 0.64, 0.7))
+	var go := "ENTER or P to start" if t < -4.9 else "ENTER or P to carry on"
+	_panel(Rect2(x + 34, y + 40, 300, 30), Color(0.15, 0.39, 0.92), 8)
+	_txt(Vector2(x + 34, y + 61), go, 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	_txt(Vector2(x + 350, y + 61), "T start again  ·  N leave  ·  C camera: %s" % cam_name, 14, Color(0.6, 0.64, 0.7))
+
+## how the lesson went, in place of a results card
+func _draw_tut_result(W: float, H: float, tw: Dictionary) -> void:
+	var wd := 820.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
+	var good := str(tw.get("over", "")) == "done"; var note := str(tw.get("note", "")); var fb: Array = tw.get("fb", [])
+	var nx = tw.get("next")
+	var last := "Next:  lesson %d  ·  %s" % [int(tw.get("i", 0)) + 2, str(nx)] if nx != null else "That was the last lesson. You are ready to race."
+	var h := 132.0 + (_wrap_h(note, 18, inner) + 14.0 if note != "" else 0.0)
+	for l in fb: h += _wrap_h(str(l), 17, inner) + 10.0
+	h += 52.0
+	var y0 := maxf(60.0, (H - h) / 2.0 - 40.0)
+	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
+	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  LESSON %d OF %d  ·  %s" % [int(tw.get("i", 0)) + 1, int(tw.get("n", 6)), str(tw.get("title", "")).to_upper()], 13, Color(1, 0.82, 0.3))
+	_txt(Vector2(x + 34, y0 + 92), "Lesson complete" if good else "Not this time", 40, Color(0.29, 0.87, 0.5) if good else Color(0.98, 0.75, 0.14))
+	var y := y0 + 118.0
+	if note != "": y += _para(Vector2(x + 34, y), note, 18, Color.WHITE, inner) + 14.0
+	for l in fb: y += _para(Vector2(x + 34, y), str(l), 17, Color(0.86, 0.88, 0.92), inner) + 10.0
+	_txt(Vector2(x + 34, y + 30), last, 17, Color(0.58, 0.77, 0.99))

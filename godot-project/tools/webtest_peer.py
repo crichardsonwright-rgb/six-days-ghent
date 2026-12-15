@@ -22,7 +22,7 @@ try:
         H = page('h'); G = page('g'); time.sleep(4)
         net = lambda pg: pg.evaluate('() => { const N = SD.NET; return { mode: N.mode, code: N.code, kind: N.stKind, status: N.status, scr: N.scr, g: N.gameId, gon: SD.G.on, gscr: SD.G.scr, bytes: N.sent }; }')
         K = 0.5
-        H.mouse.click(1050 * K, 480 * K); time.sleep(1); G.mouse.click(1050 * K, 480 * K); time.sleep(1)
+        H.mouse.click(800 * K, 480 * K); time.sleep(1); G.mouse.click(800 * K, 480 * K); time.sleep(1)
         H.mouse.click(368 * K, 302 * K); time.sleep(3); n = net(H); print('host', n); code = n['code']
         G.mouse.click(977 * K, 302 * K); G.keyboard.type('qqqq'); G.keyboard.press('Enter'); t0 = time.time()
         while time.time() - t0 < 40 and net(G)['mode'] != 'solo': time.sleep(0.5)

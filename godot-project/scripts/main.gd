@@ -124,6 +124,7 @@ func _tick(dt: float, steer: float, thr: float, sprint: bool) -> void:
 ## ---- two players ----
 func _is_guest() -> bool: return str(net.get("mode", "solo")) == "guest"
 func _is_h2h() -> bool: return bool(st.get("h2h", false))
+func _is_tut() -> bool: return st.get("tut") is Dictionary
 
 func _net_cmd(what: String, arg: String) -> void:
 	if not web: return
@@ -179,6 +180,7 @@ func _net_poll() -> void:
 		if sj is Dictionary: slow = sj
 		var rs = slow.get("result")
 		var res: Dictionary = rs if rs is Dictionary else {}
+		if slow.get("tut") is Dictionary: res = {"tut": slow.tut}
 		res["mp"] = "guest"; menu.set_result(res); menu.show_step("results")
 
 func _process(dt: float) -> void:
@@ -201,7 +203,17 @@ func _process(dt: float) -> void:
 	if mode == "title" or pid < 0 or pid >= riders.size(): _cam_title(dt)
 	else: _cam_follow(riders[pid], pid, dt)
 	_update_cues(pid, dt)
-	if racing and f[3] > 0.5 and web and not _is_guest():      # the guest's results come up when the host's do
+	if racing and web and _is_tut() and not _is_guest():
+		# a lesson is over when its tasks are done (or cannot be); in a linked game, when both players' are
+		var tw = slow.get("tut")
+		if tw is Dictionary and tw.get("over") != null and str(tw.get("rival", "")) != "riding":
+			done_t += dt
+			if done_t > 2.5:
+				mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; slow_t = 0.0; _tick(0.0, 0.0, 0.0, false)
+				var tr := {"tut": slow.get("tut", tw)}
+				if _is_h2h(): tr["mp"] = "host"
+				menu.set_result(tr); menu.show_step("results")
+	elif racing and f[3] > 0.5 and web and not _is_guest():      # the guest's results come up when the host's do
 		done_t += dt
 		if int(st.get("turn", 0)) == 1:
 			# a head to head time trial, and the host's run is over: after a look at the time, the guest's run, with this screen watching from the TV camera
@@ -333,12 +345,19 @@ func _start(opts: Dictionary) -> void:
 	if opts.has("prog"): last_opts = {"prog": true, "startRider": opts.get("startRider", "R")}      # a restart carries on with the programme in hand
 	menu.show_step("")
 	mode = "race"; cam_mode = 2 if bool(st.get("watch", false)) else 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0; net_auto = false
+	if _is_tut():      # a lesson starts held, with its few lines to read; Enter or P sets it going (in a linked game, for both)
+		_tick(0.0, 0.0, 0.0, false); mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 ## the buttons under the results
 func _after(what: String) -> void:
 	if what == "again" and not last_opts.is_empty(): _start(last_opts); return
 	if what == "next":
 		_start({"prog": true, "startRider": menu.next_rider}); return
+	if what == "lessons":      # back to the list of lessons (a linked host stays linked; its rival goes back to the Multiplayer screen)
+		_to_title(); menu.show_step("tutorial"); return
+	if what == "tutnext" and last_opts.has("tut"):
+		var o3 := last_opts.duplicate(); o3["tut"] = int(o3.tut) + 1
+		_start(o3); return
 	if what == "mp" or what == "leave":      # two players: the host back to its settings (still linked); the guest unlinks
 		if what == "leave": _net_cmd("leave", "")
 		_to_mp(); return
@@ -372,11 +391,13 @@ func _key(k: int) -> void:
 		"title":
 			if k == KEY_ESCAPE or (k == KEY_BACKSPACE and menu.step != "mp"): menu.back()      # not Backspace on the Multiplayer screen: it has a box to type in
 		"paused":
-			if k == KEY_P or k == KEY_ESCAPE:
+			if k == KEY_P or k == KEY_ESCAPE or (_is_tut() and (k == KEY_ENTER or k == KEY_KP_ENTER)):
 				if _is_guest(): _net_cmd("resume", "")      # the guest asks; its screen follows the host's
 				elif not (_is_h2h() and not bool(net.get("linked", false))):      # no carrying on while the rival is away
 					mode = "race"; net_auto = false
 			elif k == KEY_N:
+				if _is_tut() and not _is_guest():
+					_to_title(); menu.show_step("tutorial"); return
 				if _is_h2h():
 					if _is_guest(): _net_cmd("leave", "")
 					_to_mp(); return
