@@ -5,7 +5,7 @@
   const SIM = root.SIM, DT = 0.025, RC = { rest: 0, active: 1, down: 2, out: 3, off: 4 };
   const RULES = /*__RULES__*/{ rollIn: 5, tank: true, posture: true, restDrainMul: 3.5, reserveHard: 4, moves: true, sprintAware: true, counters: true, phases: true, sc1: true, sc2: true, sc3: true };
   const HEAD = 32, PER = 13;
-  let R = null, acc = 0, evSeen = 0, sling = false, call = false;
+  let R = null, acc = 0, evSeen = 0, sling = false, call = false, RES = null;
   // combo call-outs (slipstream, slings, drop-ins): the app's own rules, timed on the race clock
   let CUE = { items: [], lastT: -1e9, prev: {}, broken: false };
   function cueTrack() {
@@ -37,11 +37,12 @@
     return [...out];
   }
   function create(json) {
-    const o = Object.assign({ crashes: true, startRider: 'R', seed: 1 + Math.floor(Math.random() * 9000), laps: 40 }, RULES, JSON.parse(json || '{}'));
-    R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
+    const o = Object.assign({ crashes: true, startRider: 'R', seed: 1 + Math.floor(Math.random() * 9000) }, RULES, JSON.parse(json || '{}'));   // no laps here: each event has its own length
+    R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     return JSON.stringify({
       lap: SIM.LAP, width: SIM.W, rBend: SIM.R_BEND, straight: SIM.STRAIGHT, lanes: SIM.LANE, head: HEAD, per: PER,
-      event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, laps: R.laps, player: R.player.num,
+      event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, ev: R.event || 'madison', laps: R.laps, player: R.player.num,
+      solo: !!R.solo, tt: !!R.tt, elim: !!R.elim, auto: !!R.opts.autopilot, crashes: !!R.opts.crashes, minutes: R.opts.minutes || 0, endLaps: R.endLaps || 0,
       teams: R.teams.map(t => ({ num: t.num, name: t.name, color: t.color, isPlayer: !!t.isPlayer, riders: t.riders.map(r => ({ id: r.id, name: r.name, type: r.type })) }))
     });
   }
@@ -69,6 +70,8 @@
         f[16] = 1; f[17] = po.s - Math.min(len, 9); f[18] = po.s; f[19] = Math.max(0.02, pa.h - 0.06); f[20] = Math.min(0.98, pa.h + 0.06); f[21] = q ? 2 : rl.state === 'approach' ? 1 : 0; }
     } else f[23] = -1;
     f[22] = pa ? pa.slingT || 0 : 0; f[24] = pa && pa.wheel && pa.wheel.role === 'active' ? pa.wheel.id : -1;
+    f[29] = R.toSprint || 0; f[30] = R.sprint ? R.sprint.lap : 0;
+    { const mine = P.riders.find(r => r.role !== 'off') || P.riders[0]; f[31] = mine.id; if (R.solo) f[5] = -1; }   // one-rider events: nobody in the relay lane
     f[25] = R.mainFront || 0; f[26] = R.mainTail || 0; f[27] = pa ? pa.diveT || 0 : 0; f[28] = pa ? pa.diveBoost || 0 : 0;
     const span = (R.mainTail || 0) + SIM.LAP - (R.mainFront || 0);
     const a = R.finished ? 0 : acc;
@@ -82,16 +85,75 @@
     }
     return f;
   }
+  // ---- the words the app puts on the view, by the app's own rules (index.html: statusOf, nextLabel, the race line, resultsHtml) ----
+  const EVNAME = e => (SIM.EVENTS[e] || {}).name || e;
+  const fmtT = t0 => { const t = Math.max(0, t0); return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); };
+  function statusOf(t) {
+    const r = t.active, ai = t.ai;
+    if (!r) return t.elimOut ? 'eliminated' : t.out ? 'out' : 'down';
+    if (t === R.player) return 'you';
+    if (ai.home) return 'lap conceded';
+    if (ai.mode === 'move') return R.gEsc && R.gEsc.all.length > 1 ? ({ full: 'move·working', tempo: 'move·tempo', passenger: 'move·sits on' }[ai.commitNow] || 'in the move') : 'away alone';
+    if (ai.mode === 'attack') return 'attacking';
+    if (ai.mode === 'follow') return 'going across';
+    if (ai.mode === 'fade' || ai.satUp) return 'sat up';
+    if (ai.chasing) return ai.role === 'PULLING' ? 'chase·front' : 'chasing';
+    if (ai.mode === 'sprint') return 'sprinting';
+    if (r.blown) return 'blown';
+    if (ai.swing) return 'swinging off';
+    if (r.dist - R.median < -18) return 'dropped';
+    return 'in the bunch';
+  }
+  const nextLabel = () => R.elim ? (R.elim.final ? 'TWO LEFT · SPRINT FOR THE WIN' : 'NEXT ELIMINATION · ' + R.teams.filter(q => !q.out).length + ' left') : 'NEXT SPRINT · lap ' + R.nextSprintLap;
+  function raceLine() {
+    const LAP = SIM.LAP, road = SIM.roadOrder(R), mv = R.move, inMove = mv ? R.teams.filter(t => t.active && mv.lap0[t.num] !== undefined && (t.ai.mode === 'move' || (t === R.player && t.active.dist > R.bunchFront + 5))) : [];
+    const home = R.teams.filter(t => t.ai.home && t.active), ch = R.teams.filter(t => t.ai.chasing).length;
+    let txt = '', col = '#e6e9ee';
+    if (inMove.length) { const mine = inMove.includes(R.player); txt = (mine ? 'YOU ARE CLEAR' + (inMove.length > 1 ? ' with ' + inMove.filter(t => t !== R.player).map(t => t.num).join(', ') : '') : 'MOVE: team' + (inMove.length > 1 ? 's ' : ' ') + inMove.map(t => t.num).join(', ')) + ' · +' + Math.round(R.escapeLead) + ' m · ' + (ch ? ch + ' chasing' : 'no chase'); col = '#f59e0b'; }
+    else if (home.length) { txt = 'LAP CONCEDED to ' + home.map(t => t === R.player ? 'you' : t.num).join(', ') + ' · ' + Math.max(0, Math.round((R.mainTail || 0) + LAP - home[0].active.dist)) + ' m to go'; col = '#22c55e'; }
+    else if (R.counter && R.time < R.counter.until) { txt = 'COUNTER WINDOW · ' + Math.ceil(R.counter.until - R.time) + ' s'; col = '#f59e0b'; }
+    const pos = R.tt ? EVNAME(R.event).toUpperCase() : (R.event !== 'madison' ? EVNAME(R.event).toUpperCase() + ' · ' : '') + 'P' + (road.indexOf(R.player) + 1) + '/' + road.length + ' · ' + (R.timed ? 'LAP ' + (R.lapsDone + 1) + ' · ' + fmtT(R.clock - R.time) + ' left, then ' + R.endLaps + ' laps' : (R.elim ? R.teams.filter(q => !q.out).length + ' LEFT' : R.opts.minutes ? Math.max(0, R.laps - R.lapsDone) + ' LAPS TO GO' : 'LAP ' + Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps) + ' · ' + fmtT(R.time)) + (R.opts.crashes ? '' : ' · crashes off');
+    return { pos, txt, col };
+  }
+  // the result of the event, as the app's results screen sets it out; worked out once, when the race ends
+  function result() {
+    if (RES) return RES;
+    const me = R.player, res = SIM.eventResult(R), mine = res.find(x => x.num === me.num), s = me.slings || {};
+    const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+    RES = {
+      title: R.over === 'crash' ? 'Serious crash — your race is over' : 'Race results', event: EVNAME(R.event || 'madison'), timeCol: res[0].time !== undefined,
+      mine: 'You finished ' + ord(mine.pos) + ' of ' + res.length + (mine.laps ? ' · ' + (mine.laps > 0 ? '+' : '') + mine.laps + ' lap' + (Math.abs(mine.laps) > 1 ? 's' : '') : '') + ' · ' + mine.placing + ' points to the overall',
+      rows: res.map(x => { const tm = R.teams.find(q => q.num === x.num); return { pos: x.pos, num: x.num, color: tm.color, me: tm === me,
+        name: x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : ''),
+        a: x.time !== undefined ? (x.time >= 99 ? 'no time' : x.time.toFixed(3) + ' s') : (x.laps > 0 ? '+' : '') + x.laps, b: x.time !== undefined ? '' : String(x.pts),
+        c: (x.placing ? '+' + x.placing : '–') + (x.lapsToOverall ? ' · ' + (x.lapsToOverall > 0 ? '+' : '') + x.lapsToOverall + ' lap' : '') }; }),
+      riders: me.riders.map(r => ({ name: r.name + ' (' + r.type + ')', start: r.startReserve.toFixed(0) + '%', end: r.role === 'off' ? 'did not ride' : r.reserve.toFixed(0) + '%' })),
+      note: (R.solo ? '' : 'Slings: ' + (s.perfect || 0) + ' perfect, ' + (s.good || 0) + ' good, ' + (s.fumble || 0) + ' fumbled, ' + (s.missed || 0) + ' missed · ') + 'race time ' + fmtT(R.time)
+    };
+    return RES;
+  }
   // the slow-changing things, a few times a second
   function slow() {
     if (!R) return '{}';
-    const st = SIM.standings(R), ev = R.events.slice(-3).map(e => ({ t: e.t, kind: e.kind, text: e.text, teams: evTeams(e.text) }));
+    const st = SIM.standings(R), n0 = Math.max(0, R.events.length - 6), ev = R.events.slice(n0).map((e, i) => ({ i: n0 + i, rev: e.rev || 0, t: e.t, kind: e.kind, text: e.text, teams: evTeams(e.text) }));
     const lq = R.lastQte ? { quality: R.lastQte.quality, time: R.lastQte.time } : null;
+    // who is where: the order on the road, then the teams not riding (the app's ON THE ROAD list)
+    const road = SIM.roadOrder(R), all = road.concat(R.teams.filter(t => !road.includes(t)));
+    const final = !R.timed && R.nextSprintLap === R.laps;
     return JSON.stringify({
       time: R.time, timed: !!R.timed, clock: R.clock || 0, finished: !!R.finished, over: R.over || null, lapsDone: R.lapsDone, laps: R.laps, nextSprint: R.nextSprintLap,
       events: ev, lastQte: lq, combo: { items: CUE.items.map(i => ({ k: i.k, v: i.v, col: i.col, at: i.at })), lastT: CUE.lastT, broken: CUE.broken },
+      spr: R.sprint ? 'SPRINT LAP ' + R.sprint.lap : final ? 'FINAL SPRINT · double points' : nextLabel(),
+      line: R.time >= 0 ? raceLine() : null,
+      road: all.map(t => { const r = t.active; return { num: t.num, color: t.color, me: t === R.player, riding: !!r, name: (r ? r.name : t.riders[0].name), kmh: r ? r.v * 3.6 : -1, laps: t.lapGain, pts: t.points, rank: st.indexOf(t) + 1, status: statusOf(t) }; }),
+      result: R.finished && !R.opts.autopilot ? result() : null,
       table: st.map(t => ({ num: t.num, color: t.color, me: !!t.isPlayer, out: !!t.out, laps: t.lapGain, pts: t.points, name: t.active ? t.active.name : t.riders[0].name, kmh: t.active ? t.active.v * 3.6 : 0, status: (!t.isPlayer && t.ai && t.ai.role) || '' }))
     });
   }
-  root.SD = { create, tick, slow, press, get R() { return R; } };
+  // what the menus need to know before a race exists: the events, and the names of your pair
+  function menu() {
+    const ev = {}; for (const k in SIM.EVENTS) { const E = SIM.EVENTS[k]; ev[k] = { name: E.name, solo: !!E.solo, tt: !!E.tt, pick: E.pick ? E.pick.type : 'R' }; }
+    return JSON.stringify({ events: ev, S: SIM.PLAYER_TEAM.S.name, R: SIM.PLAYER_TEAM.R.name });
+  }
+  root.SD = { create, tick, slow, press, menu, get R() { return R; } };
 })(typeof window !== 'undefined' ? window : globalThis);

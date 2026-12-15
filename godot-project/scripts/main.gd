@@ -10,6 +10,8 @@ var st := {}
 var slow := {}
 var f := PackedFloat32Array()
 var hud: Control
+var menu: Control
+var last_opts := {}
 var cam: Camera3D
 var mode := "title"
 var cam_mode := 2
@@ -35,15 +37,25 @@ func _ready() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	hud = Control.new(); hud.set_script(load("res://scripts/hud.gd")); layer.add_child(hud); hud.web = web
 	hud.pause_toggle.connect(func() -> void: _key(KEY_P))
+	menu = Control.new(); menu.set_script(load("res://scripts/menu.gd")); layer.add_child(menu)
+	menu.start.connect(_start)
+	menu.after.connect(_after)
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("="); if kv.size() == 2: shot[kv[0]] = kv[1]
 	if web:
 		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/sim.js"), true)
 		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/bridge.js"), true)
+		var mi = JSON.parse_string(str(JavaScriptBridge.eval("SD.menu()", true)))
+		if mi is Dictionary: menu.info = mi
 		_new_race({"autopilot": true, "laps": 40})
+		# a test door: ...?start=points starts that event at once, without the menus
+		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('start') || ''", true))
+		if q != "" and menu.info.events.has(q): _start({"event": q, "minutes": 5 if q == "madison" else 0, "night": 1, "startRider": str(menu.info.events[q].pick), "crashes": true})
 	else:
 		_load_replay()
-	if shot.has("cam"): cam_mode = int(shot.cam); mode = "race" if shot.get("mode", "race") == "race" else "title"; rp_t = float(shot.get("t", "5"))
+	if shot.has("cam"): cam_mode = int(shot.cam); mode = str(shot.get("mode", "race")); rp_t = float(shot.get("t", "5"))
+	if mode == "title": menu.show_step(str(shot.get("menu", "home")))
+	elif mode == "results": menu.show_step("results")
 
 func _new_race(opts: Dictionary) -> void:
 	var s = JavaScriptBridge.eval("SD.create(%s)" % JSON.stringify(JSON.stringify(opts)), true)
@@ -90,7 +102,7 @@ func _process(dt: float) -> void:
 		steer = (1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)
 		thr = (1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)
 		sprint = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_SHIFT)
-	if mode != "paused" and mode != "results": _tick(dt, steer, thr, sprint)
+	if (mode != "paused" and mode != "results") or f.size() < 16: _tick(dt, steer, thr, sprint)
 	if f.size() < 16: return
 	var head := int(st.get("head", 16)); var per := int(st.get("per", 12))
 	for i in riders.size():
@@ -98,12 +110,14 @@ func _process(dt: float) -> void:
 		if k + per > f.size(): break
 		riders[i].update_state(f[k], f[k + 1], f[k + 2], int(f[k + 3]), (int(f[k + 4]) & 1) == 1, dt if mode != "paused" else 0.0)
 	var pid := int(f[4]); if pid < 0: pid = int(f[5])
+	if pid < 0 and head >= 32 and mode != "title": pid = int(f[31])      # a one-rider event with your rider down: stay with them
 	if mode == "title" or pid < 0 or pid >= riders.size(): _cam_title(dt)
 	else: _cam_follow(riders[pid], pid, dt)
 	_update_cues(pid, dt)
 	if racing and f[3] > 0.5 and web:
 		done_t += dt
-		if done_t > 2.0: mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if done_t > 2.0:
+			mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; slow_t = 0.0; _tick(0.0, 0.0, 0.0, false); menu.show_step("results")
 	hud.f = f; hud.slow = slow; hud.mode = mode; hud.cam_name = CAMS[cam_mode]
 	if shot.has("out"):
 		shot["n"] = int(shot.get("n", 0)) + 1
@@ -216,9 +230,17 @@ func _cam_follow(r: Rider, id: int, dt: float) -> void:
 		cam.global_position = p; cam.fov = 30.0
 		cam.look_at(T.origin + Vector3.UP * 0.9, Vector3.UP)
 
-func _start(laps: int) -> void:
-	if web: _new_race({"laps": laps})
-	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO
+func _start(opts: Dictionary) -> void:
+	last_opts = opts
+	if web: _new_race(opts)
+	menu.show_step("")
+	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
+
+## the buttons under the results
+func _after(what: String) -> void:
+	if what == "again" and not last_opts.is_empty(): _start(last_opts); return
+	_to_title()
+	if what == "pick": menu.show_step("event")
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (mode == "paused" and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0)):
@@ -234,6 +256,7 @@ func _to_title() -> void:
 	mode = "title"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if web:
 		_new_race({"autopilot": true, "laps": 40})
+	menu.show_step("home")
 
 func _key(k: int) -> void:
 	if k == KEY_F:
@@ -242,14 +265,11 @@ func _key(k: int) -> void:
 		return
 	match mode:
 		"title":
-			if k == KEY_1: _start(20)
-			elif k == KEY_2 or k == KEY_ENTER or k == KEY_KP_ENTER: _start(40)
-			elif k == KEY_3: _start(60)
-		"results":
-			if k == KEY_ENTER or k == KEY_KP_ENTER: _to_title()
+			if k == KEY_ESCAPE or k == KEY_BACKSPACE: menu.back()
 		"paused":
 			if k == KEY_P or k == KEY_ESCAPE: mode = "race"
 			elif k == KEY_N: _to_title()
+			elif k == KEY_T and not last_opts.is_empty(): _start(last_opts)
 			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
 			elif k == KEY_V: look = Vector2.ZERO
 		"race":
