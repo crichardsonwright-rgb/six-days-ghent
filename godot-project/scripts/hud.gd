@@ -344,6 +344,9 @@ func _draw() -> void:
 		# two players: which team is yours (the app's banner under the top line)
 		if bool(st.get("h2h", false)):
 			var bt := "HEAD TO HEAD · you ride team %d" % int(st.get("player", 7))
+			if int(st.get("turn", 0)) > 0:      # a time trial: you take turns
+				if bool(st.get("watch", false)): bt = "HEAD TO HEAD · watching team %d's run · %s" % [int(st.get("riding", 0)), "you ride next" if int(st.turn) == 1 else "you have ridden"]
+				else: bt = "HEAD TO HEAD · your run (team %d) · %s" % [int(st.get("own", 7)), "your rival rides next" if int(st.turn) == 1 else "your rival has ridden"]
 			var bw := _font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0; var by := 82.0 if lt != "" else 56.0
 			_panel(Rect2(W / 2 - bw / 2, by, bw, 22), Color(0.13, 0.77, 0.37, 0.85), 6)
 			_txt(Vector2(W / 2 - bw / 2, by + 16), bt, 13, Color(0.07, 0.07, 0.07), HORIZONTAL_ALIGNMENT_CENTER, bw)

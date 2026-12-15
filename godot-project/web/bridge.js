@@ -218,14 +218,14 @@
   // What goes to the guest, as three kinds of message so that the one that matters most stays small:
   // 'f' the frame, packed, 20 times a second, stamped with the host's clock; 'w' the slow words 4 times a second; 'i' the static info every 2 seconds
   function send(tp, d) { NET.sent = (NET.sent || 0) + JSON.stringify(d).length + 12; NET.tr.send(tp, d); }
-  function guestWords() { const o = slowObj(); delete o.table; o.time = r3(o.time); for (const r of o.road) r.kmh = Math.round(r.kmh); return o; }      // the table is not drawn; speeds are shown whole
+  function guestWords() { const o = TURN ? wordsTurn(true) : asGuest(slowObj); delete o.table; o.time = r3(o.time); for (const r of o.road) r.kmh = Math.round(r.kmh); return o; }      // the table is not drawn; speeds are shown whole
   function hostSend(now) {
     const g = NET.gameId;
     if (NET.scr === 'lobby' || !R || R.opts.autopilot || !GV) { if (now - NET.sendAt >= 400) { NET.sendAt = now; send('f', { g, scr: 'lobby' }); } NET.sentScr = 'lobby'; return; }
     const fresh = NET.oGame !== g, turn = NET.scr !== NET.sentScr, race = NET.scr === 'race';
     if (fresh || now - NET.statAt >= 2000) { NET.statAt = now; NET.oGame = g; send('i', { g, st: GV.stat }); }
-    if (fresh || turn || now - NET.slowAt >= (race ? 250 : 1000)) { NET.slowAt = now; send('w', { g, sl: asGuest(guestWords) }); }
-    if (fresh || turn || now - NET.sendAt >= (race ? 50 : 400)) { NET.sendAt = now; send('f', { g, scr: NET.scr, t: Math.round(now), f: asGuest(() => packFrame(frame())) }); }
+    if (fresh || turn || now - NET.slowAt >= (race ? 250 : 1000)) { NET.slowAt = now; send('w', { g, sl: guestWords() }); }
+    if (fresh || turn || now - NET.sendAt >= (race ? 50 : 400)) { NET.sendAt = now; send('f', { g, scr: NET.scr, t: Math.round(now), f: (TURN ? riderView : asGuest)(() => packFrame(frame())) }); }
     NET.sentScr = NET.scr;
   }
   // ---------- guest ----------
@@ -333,16 +333,23 @@
     } else if (!o.autopilot) { SIX = null; curEv = null; }
     // head to head: the host's race has a second ridden team (the app's start(): rival 5 is team 6, light blue, starting on its Roller)
     const h2h = !!o.h2h && NET.mode === 'host' && !o.autopilot && !o.prog; delete o.h2h;
-    if (h2h) { o.rival = 5; o.rivalStart = 'R'; SIX = null; curEv = null; }
+    // head to head time trials: the two of you take turns. Two runs of the same event on the same seed (so the other ten teams' times are the same):
+    // the host's (team 7), then the guest's (the engine's 'only' option puts team 6 on the track), which carries the host's real time in place of a made-up one
+    const turn = h2h && (SIM.EVENTS[o.event] || {}).tt ? (o.turn === 2 && T1 && T1.done ? 2 : 1) : 0; delete o.turn;
+    if (h2h) { o.rival = 5; o.rivalStart = turn ? o.startRider : 'R'; SIX = null; curEv = null; }      // in a time trial your rival's timed rider is the same type as yours
+    if (turn === 2) { o.only = 6; o.seed = T1.seed; }
+    TURN = turn;
     R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; sixDone = null;
     const inProg = !!SIX && !o.autopilot; if (inProg) saveGame(); CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     GV = null;
+    if (TURN === 1) { T1 = { seed: o.seed, done: false, time: null }; delete R.ttTimes[R.rival.num]; }      // your rival has not ridden yet: no time for them on the board
+    if (TURN === 2) R.ttTimes[R.player.num] = T1.time || 99;
     if (h2h && R.rival) {
       NET.gameId++; R.qteGrace = 0.5; R.jointSling = false; NET.pendSling = null; NET.pendCall = false; NET.sendAt = 0;
       GV = { CUE: { items: [], lastT: -1e9, prev: { q: null }, broken: false }, RES: null, rode: -1, stat: null };
-      GV.stat = asGuest(() => staticInfo(false));
+      GV.stat = TURN ? statTurn(true) : asGuest(() => staticInfo(false));
     }
-    return JSON.stringify(staticInfo(inProg));
+    return JSON.stringify(TURN ? statTurn(false) : staticInfo(inProg));
   }
   // what never changes in a race, for whoever is looking: 'player' and 'isPlayer' are the team of the view
   function staticInfo(inProg) {
@@ -356,7 +363,19 @@
   }
   // head to head: the same race as the guest sees it. The bridge reads R.player everywhere, so for the guest's frame, words and result the
   // rival team stands in as R.player (the app does the same for the guest's results), with its own sling bar, call-outs, result and last rider
-  let GV = null;
+  let GV = null, TURN = 0, T1 = null;      // TURN: 1 or 2 in a head to head time trial, else 0. T1: what is kept of the first run
+  // taking turns: both screens show the run from the rider's side; the one not riding is the watcher
+  const riderIsGuest = () => !!(GV && R.tt && R.tt.team === R.rival.num);
+  const riderView = fn => riderIsGuest() ? asGuest(fn) : fn();
+  function statTurn(guestSide) {
+    const x = riderView(() => staticInfo(false)); x.turn = TURN; x.watch = guestSide !== riderIsGuest(); x.own = guestSide ? R.rival.num : R.player.num; x.riding = R.tt.team; return x;
+  }
+  function wordsTurn(guestSide) {
+    const o = riderView(slowObj), watch = guestSide !== riderIsGuest();
+    if (watch) { if (o.tt) { o.tt.hint = ''; } o.result = R.finished && TURN === 2 ? (guestSide ? asGuest(result) : result()) : null; }      // the watcher: no riding hints, and at the end its own result
+    if (TURN === 1) o.result = null;      // nothing to show until both have ridden
+    return o;
+  }
   function asGuest(fn) {
     const p = R.player, q = R.qte, lq = R.lastQte, c = CUE, rs = RES, rd = rode;
     R.player = R.rival; R.qte = R.rival.qte || null; R.lastQte = R.rival.lastQte || null; CUE = GV.CUE; RES = GV.RES; rode = GV.rode;
@@ -387,7 +406,8 @@
     if (R.player.active) rode = R.player.active.id;
     // you are out: run the rest through quickly (the app's own rule). Head to head: only once both of you are out, so the one still in can ride on
     if (R.elim && R.player.elimOut && (!GV || R.rival.elimOut || R.rival.out) && !R.finished && !R.opts.autopilot) { let n = 0; while (!R.finished && n++ < 3000) SIM.step(R, DT, {}); }
-    return frame();
+    if (TURN === 1 && R.finished && T1 && !T1.done) { const r = result(); T1.done = true; T1.time = R.tt.time; T1.riders = r.riders; T1.note = r.note; }      // the host's run is over: keep its time and its riders' tanks for the results
+    return TURN ? riderView(frame) : frame();
   }
   // one Float32Array for the view: header then PER floats a rider
   function frame() {
@@ -455,8 +475,9 @@
     const inProg = !!SIX && !R.opts.autopilot, ev = inProg && curEv ? curEv : { event: R.event || 'madison' };
     const me = R.player, res = inProg && sixDone !== R ? SIM.sixApply(SIX, R) : SIM.eventResult(R), mine = res.find(x => x.num === me.num), s = me.slings || {}; sixDone = R;      // the first call for a race also pays its result into the programme
     const ord = ordinal;
+    // head to head: the engine ends the race for both when either ridden team has a serious crash, so the title says whose it was
     RES = {
-      title: R.over === 'crash' ? (R.rival && !R.player.out ? 'Your rival has had a serious crash — the race is over' : 'Serious crash — your race is over') : 'Race results',      // head to head: the engine ends the race for both when either ridden team has a serious crash event: EVNAME(ev.event) + (ev.night ? ' — ' + evWhere(ev) : ''), timeCol: res[0].time !== undefined, bare: !!R.elim,
+      title: R.over === 'crash' ? (R.rival && !R.player.out ? 'Your rival has had a serious crash — the race is over' : 'Serious crash — your race is over') : 'Race results', event: EVNAME(ev.event) + (ev.night ? ' — ' + evWhere(ev) : ''), timeCol: res[0].time !== undefined, bare: !!R.elim,
       mine: 'You finished ' + ord(mine.pos) + ' of ' + res.length + (mine.laps ? ' · ' + (mine.laps > 0 ? '+' : '') + mine.laps + ' lap' + (Math.abs(mine.laps) > 1 ? 's' : '') : '') + ' · ' + mine.placing + ' points to the overall',
       rows: res.map(x => { const tm = R.teams.find(q => q.num === x.num); return { pos: x.pos, num: x.num, color: tm.color, me: tm === me,
         name: x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : ''),
@@ -466,6 +487,7 @@
       note: (R.tt ? (R.tt.release ? 'Release: ' + R.tt.release.quality + ' at ' + (R.tt.release.v * 3.6).toFixed(0) + ' km/h · ' : '') : R.solo ? '' : 'Slings: ' + (s.perfect || 0) + ' perfect, ' + (s.good || 0) + ' good, ' + (s.fumble || 0) + ' fumbled, ' + (s.missed || 0) + ' missed · ') + 'race time ' + fmtT(R.time),
       six: inProg ? sixBlock(false) : null
     };
+    if (TURN === 2 && T1 && R.player !== R.rival) { RES.riders = T1.riders; RES.note = T1.note; }      // the host rode in the first run: its tanks and release are from there
     return RES;
   }
   // time trials: what the panel says (the app's ttText, laptop wording) and the times to beat (drawTT). Godot redraws the two figures that move every frame (metres to the line, the clock) itself
@@ -488,7 +510,7 @@
   function slow() {
     if (mirror()) return JSON.stringify(G.sl || {});
     if (!R) return '{}';
-    return JSON.stringify(slowObj());
+    return JSON.stringify(TURN ? wordsTurn(false) : slowObj());
   }
   function slowObj() {
     const st = SIM.standings(R), n0 = Math.max(0, R.events.length - 6), ev = R.events.slice(n0).map((e, i) => ({ i: n0 + i, rev: e.rev || 0, t: e.t, kind: e.kind, text: e.text, teams: evTeams(e.text) }));

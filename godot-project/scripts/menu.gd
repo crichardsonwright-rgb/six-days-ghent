@@ -20,8 +20,8 @@ const MINS := ["5", "10", "20", "30", "45", "60"]
 ## the events the Godot version can run so far; the rest are listed but cannot be started yet
 const BUILT := ["madison", "points", "scratch", "elim", "teamelim", "flying", "tt500"]
 const NOT_YET := "not in the Godot version yet"
-## head to head: the events with everyone on the track together. In a time trial each team rides alone, so there is nobody to race
-const H2H_EV := [["madison", "Madison"], ["points", "Points race"], ["scratch", "Scratch"], ["elim", "Elimination"], ["teamelim", "Team elimination"]]
+## head to head: every event. In a time trial each team rides alone, so the two of you take turns: the host first, the other watching
+const H2H_EV := [["madison", "Madison"], ["points", "Points"], ["scratch", "Scratch"], ["elim", "Elimination"], ["teamelim", "Team elim."], ["flying", "Flying lap"], ["tt500", "500 m TT"]]
 const KIND := {"red": Color(0.94, 0.27, 0.27), "green": Color(0.13, 0.77, 0.37), "amber": Color(0.96, 0.62, 0.04)}
 const DIM := Color(0.55, 0.59, 0.65)
 const AMBER := Color(0.96, 0.62, 0.04)
@@ -255,16 +255,16 @@ func _mp_screen() -> Control:
 		return null      # nothing has the focus while waiting: Enter must not press Leave
 	if not H2H_EV.any(func(x: Array) -> bool: return x[0] == wiz.mode):
 		wiz.mode = "madison"; wiz.rider = "R"
-	var ev := str(wiz.mode); var one := _one_rider(ev)
-	var erow := _setrow("Event", "The time trials are ridden one team at a time, so they are not head to head", "mode", H2H_EV, ev)
+	var ev := str(wiz.mode); var one := _one_rider(ev); var tt := bool(info.events.get(ev, {}).get("tt", false))
+	var erow := _setrow("Event", "Time trials: you take turns, the host first, the other watching", "mode", H2H_EV, ev)
 	for eb in erow.get_child(1).get_children(): eb.pressed.connect(_mp_event)
 	_box.add_child(erow)
 	if ev == "madison":
 		_box.add_child(_setrow("Length", "So many minutes on the clock, then 50 laps to the finish", "mins", MINS.map(func(x: String) -> Array: return [x, x + " min"]), str(wiz.mins)))
-	_box.add_child(_setrow("Your rider" if one else "Rider who starts", ("Only one of your pair rides this event" if one else "Your other rider waits in the relay lane for the first change") + ". Your rival starts on their Roller", "rider", [["S", "Sprinter — " + str(info.S)], ["R", "Roller — " + str(info.R)]], str(wiz.rider)))
+	_box.add_child(_setrow("Your rider" if one else "Rider who starts", ("Rides the timed laps; your other rider paces the wind-up. Your rival times the same kind of rider" if tt else ("Only one of your pair rides this event" if one else "Your other rider waits in the relay lane for the first change") + ". Your rival starts on their Roller"), "rider", [["S", "Sprinter — " + str(info.S)], ["R", "Roller — " + str(info.R)]], str(wiz.rider)))
 	_box.add_child(_setrow("Crashes", "Touching wheels can bring riders down", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
 	var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", 20)
-	var note := _label("W / S effort, A / D steer, Space sprint" + ("" if one else ", R change, X sling") + ". Either of you can pause with P; only the host can start.", 14, DIM, true)
+	var note := _label("W / S effort, A / D steer, Space sprint" + (", X release" if tt else "" if one else ", R change, X sling") + ". Either of you can pause with P; only the host can start.", 14, DIM, true)
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot.add_child(note)
 	var go := _btn("Start race  >", _go_mp, true); go.custom_minimum_size = Vector2(220, 56); go.disabled = not (m == "host" and bool(net.get("linked", false))); foot.add_child(go)
 	_box.add_child(foot)

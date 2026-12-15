@@ -169,7 +169,7 @@ func _net_poll() -> void:
 		var s = JSON.parse_string(str(JavaScriptBridge.eval("SD.netStat()", true)))
 		if not (s is Dictionary) or not s.has("teams"): return
 		_setup(s); last_opts = {}; menu.show_step("")
-		mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
+		mode = "race"; cam_mode = 2 if bool(st.get("watch", false)) else 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
 	if scr == "race" and mode == "paused": mode = "race"
 	elif scr == "pause" and mode == "race":
 		mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -203,7 +203,12 @@ func _process(dt: float) -> void:
 	_update_cues(pid, dt)
 	if racing and f[3] > 0.5 and web and not _is_guest():      # the guest's results come up when the host's do
 		done_t += dt
-		if done_t > 2.0:
+		if int(st.get("turn", 0)) == 1:
+			# a head to head time trial, and the host's run is over: after a look at the time, the guest's run, with this screen watching from the TV camera
+			if done_t > 4.0:
+				var o2 := last_opts.duplicate(); o2["turn"] = 2
+				_new_race(o2); cam_mode = 2 if bool(st.get("watch", false)) else 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
+		elif done_t > 2.0:
 			mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; slow_t = 0.0; _tick(0.0, 0.0, 0.0, false)
 			var rs = slow.get("result")
 			var res: Dictionary = rs if rs is Dictionary else {}
@@ -327,7 +332,7 @@ func _start(opts: Dictionary) -> void:
 	if web: _new_race(opts)
 	if opts.has("prog"): last_opts = {"prog": true, "startRider": opts.get("startRider", "R")}      # a restart carries on with the programme in hand
 	menu.show_step("")
-	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0; net_auto = false
+	mode = "race"; cam_mode = 2 if bool(st.get("watch", false)) else 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0; net_auto = false
 
 ## the buttons under the results
 func _after(what: String) -> void:

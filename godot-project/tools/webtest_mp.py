@@ -11,7 +11,7 @@ time.sleep(1)
 K = 0.5   # each page is 800x450; the game lays itself out on 1600x900
 G_LEAVE = (934, 846)         # 'Leave' under the guest's results
 MP_TILE = (1050, 480); HOST = (368, 302); CODE = (977, 302); JOIN = (1105, 302); LEAVE = (1229, 302); START = (1175, 785)
-EV_ELIM = (1052, 490)        # 'Elimination' on the host's Event row
+EV_ELIM = (893, 490)        # 'Elimination' on the host's Event row
 URL = 'http://localhost:8767/index.html#local'
 ok = True
 def check(what, cond, extra=''):
@@ -105,7 +105,7 @@ try:
         check('host out, guest still racing, race not run through', e['meOut'] and not e['themOut'] and not e['fin'], e)
         G.keyboard.down('KeyW'); time.sleep(3); G.keyboard.up('KeyW'); e2 = H.evaluate('() => ({ t: Math.round(SD.R.time), thr: SD.R.rival.active && +SD.R.rival.active.throttle.toFixed(2) })'); check('time still runs at riding speed for the guest', e2['t'] - e['t'] < 30, (e, e2))
         run('R.rival.elimOut', '{ byTeam: { 7: {}, 6: { throttleDelta: -0.0125 } } }'); wait(lambda: net(H)['scr'] == 'results' and net(G)['gscr'] == 'results'); time.sleep(3)
-        rg = G.evaluate('() => { const r = JSON.parse(SD.slow()).result; return r && r.mine; }'); rh = H.evaluate('() => { const r = JSON.parse(SD.slow()).result; return r && r.mine; }'); shot(G, 'g11_elimres')
+        rg = G.evaluate('() => { const r = JSON.parse(SD.slow()).result; return r && r.event === "Elimination" && r.bare === true && r.timeCol === false && r.mine; }'); rh = H.evaluate('() => { const r = JSON.parse(SD.slow()).result; return r && r.event === "Elimination" && r.bare === true && r.mine; }'); shot(G, 'g11_elimres')
         check('once both are out the rest runs through to the results', H.evaluate('() => SD.R.finished') and rg and rh and net(G)['gscr'] == 'results', (rh, rg))
         # ---- Leave from the guest's results; the host is told
         G.keyboard.press('Enter'); time.sleep(2); check('Enter on the guest\'s results does not leave', net(G)['mode'] == 'guest')
