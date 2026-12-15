@@ -390,11 +390,20 @@ func _draw() -> void:
 		_panel(Rect2(14, by - 34, 172, bh + 138))
 		_vbar(Rect2(bx, by, 26, bh), thr / 1.3, Color(0.35, 0.7, 1.0) if thr <= 1.0 else Color(1, 0.6, 0.2), "EFF", 1.0 / 1.3)
 		_txt(Vector2(bx - 12, by - 12), "%d%%" % int(round(thr * 100)), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 50)
-		_vbar(Rect2(bx + 42, by, 26, bh), eff, Color(0.95, 0.25, 0.2), "RED", -1.0)
+		# blown: the red bar throbs between the app's two reds (#ef4444 and #fca5a5, which the app blinks every 200 ms) inside a pulsing red halo, and says so
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 2.5)
+		var red := Color(0.95, 0.25, 0.2)
+		if fl & 2:
+			red = Color.html("#ef4444").lerp(Color.html("#fca5a5"), beat)
+			_panel(Rect2(bx + 42, by, 26, bh).grow(3.0 + 3.0 * beat), Color(0.94, 0.27, 0.27, 0.2 + 0.35 * beat), 8)
+		_vbar(Rect2(bx + 42, by, 26, bh), eff, red, "RED", -1.0)
+		if fl & 2:
+			draw_rect(Rect2(bx + 24, by + bh + 4, 62, 18), Color(0.04, 0.05, 0.08, 1.0))
+			_txt(Vector2(bx + 30, by + bh + 18), "BLOWN", 11, Color.html("#fca5a5").lerp(Color.html("#ef4444"), beat), HORIZONTAL_ALIGNMENT_CENTER, 50)
 		_vbar(Rect2(bx + 84, by, 26, bh), res / 100.0, Color(0.4, 0.85, 0.5), "TANK", maxr / 100.0)
 		if oid >= 0 and oid != pid:
 			var ko := head + oid * per
-			_vbar(Rect2(bx + 126, by + bh * 0.4, 9, bh * 0.6), f[ko + 6], Color(0.95, 0.25, 0.2), "", -1.0)
+			_vbar(Rect2(bx + 126, by + bh * 0.4, 9, bh * 0.6), f[ko + 6], Color.html("#ef4444").lerp(Color.html("#fca5a5"), beat) if int(f[ko + 4]) & 2 else Color(0.95, 0.25, 0.2), "", -1.0)
 			_vbar(Rect2(bx + 139, by + bh * 0.4, 9, bh * 0.6), f[ko + 7] / 100.0, Color(0.4, 0.85, 0.5), "", -1.0)
 			_txt(Vector2(bx + 112, by + bh + 18), "MATE", 11, Color(0.65, 0.7, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 50)
 		# who is who: racing rider on top, partner under, with the distance to the change once it is called
