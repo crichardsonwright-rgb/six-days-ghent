@@ -6,15 +6,11 @@ float band(float h, float a, float b, float aa) { return smoothstep(a - aa, a + 
 void fragment() {
 	float s = UV.x; float h = UV.y;
 	float aa = fwidth(h) * 1.2 + 0.0004;
-	float strips = 130.0;
+	// broad, quiet boards: a soft tone change every 20 cm or so, no drawn gaps
+	float strips = 30.0;
 	float st = floor(h * strips);
-	float seg = floor((s + hash(vec2(st, 3.0)) * 4.0) / 4.0);
-	float n = hash(vec2(st, seg));
-	vec3 wood = mix(vec3(0.60, 0.42, 0.22), vec3(0.83, 0.65, 0.40), n);
-	float fs = fract(h * strips);
-	float gap = smoothstep(0.0, 0.10, fs) * smoothstep(1.0, 0.90, fs);
-	float fade = clamp(1.0 - fwidth(h * strips) * 0.9, 0.0, 1.0);
-	wood *= mix(1.0, mix(0.78, 1.0, gap), fade);
+	float n = hash(vec2(st, floor(s / 12.0)));
+	vec3 wood = mix(vec3(0.72, 0.54, 0.31), vec3(0.78, 0.60, 0.36), n);
 	vec3 col = wood;
 	col = mix(col, vec3(0.06, 0.05, 0.05), band(h, 0.030, 0.042, aa));
 	col = mix(col, vec3(0.78, 0.12, 0.10), band(h, 0.160, 0.172, aa));
