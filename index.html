@@ -1673,6 +1673,25 @@ const SIM = (() => {
     if (T.laps === 1) r.sprint = true;                                            // a single lap: everything
   }
 
+  // ---------- coming round a wheel ----------
+  // Two reasons a rider in a group leaves the wheel in front without a plan of its own:
+  //  - the wheel is going well under what this rider would hold (a rider who has sat up on the racing line, or a person crawling): pull out and go round instead of queueing behind it;
+  //  - the rider leading the bunch has had a full turn and is not swinging off, whoever it is: the rider on the wheel comes through and takes it up.
+  // "Well under": following it would take less than 30% of this rider's threshold (a wheel below about 48 km/h). "A full turn": 12 s on the front of the bunch.
+  // Returns true while the rider is on the way round; the caller sets the lane and the effort. opts.noRoundSlow and opts.noFrontTurn switch each rule off; opts.slowAt and opts.frontTurn set the two numbers.
+  function comeRound(R, team, dt, calm, slowOnly) {
+    const r = team.active, ai = team.ai, L = r.nb.lead, o = R.opts;
+    if (ai.rnd) {
+      const w = ai.rnd.w; ai.rnd.t += dt;
+      if (w.role !== 'active' || r.blown || ai.rnd.t > 12 || sd(r, w) < -3.5) { ai.rnd = null; return false; }
+      return true;
+    }
+    if (!calm || !L || L.role !== 'active' || r.nb.leadGap > 3 || r.blown) { ai.slowT = 0; return false; }
+    const go = why => { ai.rnd = { w: L, t: 0, why }; ai.slowT = 0; if (!R.rounds) R.rounds = { slow: 0, turn: 0 }; R.rounds[why]++; return true; };
+    if (!o.noRoundSlow && r.blocked && powerFor(r, L.v, 1 - r.draftRed) < (o.slowAt || 0.3)) { ai.slowT = (ai.slowT || 0) + dt; if (ai.slowT > 2) return go('slow'); } else ai.slowT = 0;
+    if (!slowOnly && !o.noFrontTurn && R.ldr && L === R.ldr.active && R.ldrT > (o.frontTurn || 12) && !R.ldr.ai.swing && r.effort < 0.5) return go('turn');
+    return false;
+  }
   // ---------- eliminations: riders work together against anyone who gets clear, spend only what staying in needs, and fight for the front ----------
   function elimTactics(R) {
     const ord = R.teams.filter(t => !t.out && t.active).sort((a, b) => b.active.dist - a.active.dist);
@@ -1775,6 +1794,7 @@ const SIM = (() => {
         else thr = L && nb.leadGap < 3 ? 1.0 : 1.1;
       }
     }
+    if (pass) ai.rnd = null; else if (!E.final && to > 0 && comeRound(R, team, dt, true, true)) { pass = true; thr = Math.max(thr, 1.1); }   // nobody queues behind a wheel that is crawling
     if (pass) tgtH = pickLane(act, r, ai.tgtH);
     ai.tgtH = tgtH; r.targetH = tgtH; r.throttle = thr; ai.lastS = r.s;
     if (!R.solo) relayPlan(R, team, R.toSprint);
@@ -1885,7 +1905,10 @@ const SIM = (() => {
       const lvl = R.chaseLevel, resp = MV ? false : ai.resp >= R.respThr;
       if (MV && R.gChase.dropping && nb.lead && R.gChase.inLine.length > 1 && nb.lead === R.gChase.inLine[R.gChase.inLine.length - 1].active) r.gapWant = BIKE_LEN + R.linePar.slot;
       const moveUp = lvl > 0 && resp && !R.frontResp && R.bunchOrder.indexOf(team) > 1 && toSprint > 1.6 * LAP;
-      if ((!moveUp && nb.gapBack > 10 && r.dist - R.median > 8) || (MV && R.move && r.dist > R.bunchFront + 8 && !(R.opts.bunchPace && !R.move.gaveUp))) {
+      const calm = toSprint > 1.6 * LAP && !(MV && R.softPedal && !R.move && !R.teams.some(t => !t.isPlayer && going(t)));   // not into a sprint, and not while the bunch is waiting for a lap to be completed
+      if (ai.rnd && !ai.swing && !ai.satUp && comeRound(R, team, dt, calm)) {
+        ai.rule = 'round'; pass = true; thr = ai.rnd.why === 'slow' ? 1.1 : 1.2; ai.pullT = 0;   // on the way round a slow wheel, or coming through on a leader who has had a full turn
+      } else if ((!moveUp && nb.gapBack > 10 && r.dist - R.median > 8) || (MV && R.move && r.dist > R.bunchFront + 8 && !(R.opts.bunchPace && !R.move.gaveUp))) {
         ai.rule = 'sat up'; thr = 0.45; tgtH = 0.34; ai.pullT = 0; ai.swing = false; ai.satUp = true;   // off the front with no plan: sit up, move off the racing line, wait for the bunch
       } else if (ai.satUp) {
         ai.satUp = false; ai.swing = true; ai.swingT = 0; tgtH = 0.34; thr = 1.0;   // bunch has arrived: drop in like a rider coming off a turn
@@ -1903,7 +1926,7 @@ const SIM = (() => {
           const L = nb.lead, vDes = L.v + clamp(0.6 * (nb.leadGap - 0.4), -0.4, 1.6);
           thr = clamp(powerFor(r, vDes, 1 - r.draftRed) + 0.7 * (vDes - r.v), 0.3, 1.3);
           if (nb.leadGap > 3 && r.v < L.v + 0.3 && !r.blown && r.effort < 0.5) r.sprint = true;
-        }
+        } else if (comeRound(R, team, dt, calm)) { ai.rule = 'round'; pass = true; thr = ai.rnd.why === 'slow' ? 1.1 : 1.2; }
       } else if (nb.gapAny < 25 && (R.bunchOrder[0] !== team || (fastOn && R.gChase.inLine.length && R.gChase.inLine[R.gChase.inLine.length - 1].active && R.gChase.inLine[R.gChase.inLine.length - 1].active.dist > r.dist))) {
         ai.rule = 'gap'; thr = fastOn ? (r.blown ? 1.0 : r.effort < 0.6 ? 1.3 : 1.1) : 1.05;                               // closing a gap inside the group
         if (fastOn && nb.gapAny > 3 && nb.gapAny < 15 && !r.blown && r.effort < 0.45) r.sprint = true;   // a short sprint to get back on before the wheel is gone
@@ -2119,6 +2142,7 @@ const SIM = (() => {
     const neutral = R.time < 0;      // countdown: everyone rolls round in line at 80%, nothing can be done yet
     if (neutral) { for (const team of R.teams) if (team.active) { const r = team.active; r.throttle = 0.8; r.sprint = false; r.targetH = LANE.sprint; } input = {}; }
     else if (R.lab) labTactics(R); else if (R.tt || R.practice) {} else if (R.elim) elimTactics(R); else if (R.opts.moves) moveTactics(R); else updateTactics(R);
+    if (!neutral) { const f = (R.bunchOrder && R.bunchOrder[0]) || null; if (f !== R.ldr) { R.ldr = f; R.ldrT = 0; } else R.ldrT = (R.ldrT || 0) + dt; }   // how long the same rider has led the bunch
     const tin = t => (input.byTeam && input.byTeam[t.num]) || input;   // head to head: each human team has its own controls
     for (const team of R.teams) {
       if (neutral) break;
