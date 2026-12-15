@@ -288,12 +288,16 @@ func _draw() -> void:
 	_panel(Rect2(18, 16, 236, 58))
 	var lap_txt := "LAP %d/%d" % [mini(int(f[1]) + 1, int(f[2])), int(f[2])]
 	if timed: lap_txt = "LAP %d" % (int(f[1]) + 1)
+	elif bool(st.get("elim", false)): lap_txt = "LAP %d" % (int(f[1]) + 1)       # an elimination has no set length
 	elif int(st.get("minutes", 0)) > 0: lap_txt = "%d TO GO" % maxi(0, int(f[2]) - int(f[1]))
 	_txt(Vector2(30, 42), lap_txt, 24)
 	_txt(Vector2(150, 40), (_fmt(float(slow.get("clock", 0.0)) - t) + " left") if timed else _fmt(t), 15, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 92)
 	_txt(Vector2(30, 64), str(st.get("event", "Madison")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
 	# the next sprint: what it is, and how far away. Amber inside two laps, flashing red inside one, green while it is on
-	_panel(Rect2(18, 80, 236, 70))
+	# eliminations: one more line in the box, for where you are on the road; everything under it moves down to make room
+	var el = slow.get("elim")
+	var ex := 26.0 if bool(st.get("elim", false)) else 0.0
+	_panel(Rect2(18, 80, 236, 70 + ex))
 	var blink := fmod(now, 0.5) < 0.25
 	if t < 0.0:
 		_txt(Vector2(18, 99), "ROLLING START · 80% to the line", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
@@ -305,9 +309,13 @@ func _draw() -> void:
 		var big := "SPRINT!" if live else (("%.1f LAPS" % laps_to) if laps_to > 1.0 else "%d m" % int(round(f[29])))
 		var bc := Color(0.13, 0.77, 0.37) if live else ((Color(0.94, 0.27, 0.27) if blink else Color(0.99, 0.65, 0.65)) if laps_to <= 1.0 else (Color(0.96, 0.62, 0.04) if laps_to <= 2.0 else Color(0.9, 0.91, 0.93)))
 		_txt(Vector2(18, 138), big, 34, bc, HORIZONTAL_ALIGNMENT_CENTER, 236)
-	_draw_map(Rect2(18, 156, 236, 128), t, head, per)
-	var rad_h := clampf(H - 382.0 - 292.0 - 10.0, 150.0, 300.0)
-	if pid >= 0: _draw_radar(Rect2(18, 292, 124, rad_h), pid, head, per)
+		if el is Dictionary and mode == "race" and not bool(el.final) and int(el.p) > 0:
+			var ep := int(el.p); var en := int(el.n); var last := ep == en
+			var ec := (Color(0.94, 0.27, 0.27) if blink else Color(0.99, 0.65, 0.65)) if last else (Color(0.96, 0.62, 0.04) if ep >= en - 1 else Color(0.13, 0.77, 0.37))
+			_txt(Vector2(18, 166), "YOU ARE LAST — MOVE UP" if last else "you are %d of %d" % [ep, en], 15, ec, HORIZONTAL_ALIGNMENT_CENTER, 236)
+	_draw_map(Rect2(18, 156 + ex, 236, 128), t, head, per)
+	var rad_h := clampf(H - 382.0 - 292.0 - 10.0 - ex, 150.0, 300.0)
+	if pid >= 0: _draw_radar(Rect2(18, 292 + ex, 124, rad_h), pid, head, per)
 	# ---- the race in one line, top centre: where you are, how far in, and any move up the road
 	var ln = slow.get("line")
 	if ln is Dictionary and mode == "race":
@@ -338,7 +346,7 @@ func _draw() -> void:
 			if sx.contains("attack") or sx.contains("move") or sx.contains("across") or sx.contains("away"): sc = Color(0.98, 0.75, 0.14)
 			elif sx.contains("conceded"): sc = Color(0.29, 0.87, 0.5)
 			elif sx.contains("chasing"): sc = Color(0.58, 0.77, 0.99)
-			elif sx.contains("down") or sx.contains("out") or sx.contains("blown") or sx.contains("dropped"): sc = Color(0.97, 0.44, 0.44)
+			elif sx.contains("down") or sx.contains("out") or sx.contains("blown") or sx.contains("dropped") or sx.contains("elim"): sc = Color(0.97, 0.44, 0.44)
 			_txt(Vector2(x + 312, yy + 18), "YOU" if r.me else sx.left(13), 13, Color(1, 0.82, 0.3) if r.me else sc)
 	# ---- my rider: upright bars down the left edge, status chips beside them; the middle of the screen stays clear
 	if pid >= 0 and pid * per + head + per <= f.size():

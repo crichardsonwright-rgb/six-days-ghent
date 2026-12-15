@@ -57,6 +57,7 @@
       if (first) { if (sling) input.slingPress = true; if (call) input.callToggle = true; sling = call = false; first = false; }
       SIM.step(R, DT, input); acc -= DT; cueTrack();
     }
+    if (R.elim && R.player.elimOut && !R.finished && !R.opts.autopilot) { let n = 0; while (!R.finished && n++ < 3000) SIM.step(R, DT, {}); }   // you are out: run the rest through quickly (the app's own rule)
     const n = R.riders.length, f = new Float32Array(HEAD + n * PER), P = R.player, q = R.qte;
     const pa = P.active, po = pa ? SIM.partnerOf(pa) : P.riders[0];
     f[0] = R.time; f[1] = R.lapsDone; f[2] = R.laps; f[3] = R.finished ? 1 : 0; f[4] = pa ? pa.id : -1; f[5] = po ? po.id : -1;
@@ -145,6 +146,8 @@
       events: ev, lastQte: lq, combo: { items: CUE.items.map(i => ({ k: i.k, v: i.v, col: i.col, at: i.at })), lastT: CUE.lastT, broken: CUE.broken },
       spr: R.sprint ? 'SPRINT LAP ' + R.sprint.lap : final ? ((SIM.EVENTS[R.event] || {}).noSprints ? 'THE FINISH · first over the line wins' : 'FINAL SPRINT · double points') : nextLabel(),
       line: R.time >= 0 ? raceLine() : null,
+      // eliminations: where you are on the road, for the line under the distance (the app: 'YOU ARE LAST — MOVE UP' or 'you are p of n', gone once two are left)
+      elim: R.elim ? (() => { const ord = SIM.roadOrder(R); return { final: !!R.elim.final, p: R.player.active ? ord.indexOf(R.player) + 1 : 0, n: ord.length, out: !!R.player.elimOut }; })() : null,
       road: all.map(t => { const r = t.active; return { num: t.num, color: t.color, me: t === R.player, riding: !!r, name: (r ? r.name : t.riders[0].name), kmh: r ? r.v * 3.6 : -1, laps: t.lapGain, pts: t.points, rank: st.indexOf(t) + 1, status: statusOf(t) }; }),
       result: R.finished && !R.opts.autopilot ? result() : null,
       table: st.map(t => ({ num: t.num, color: t.color, me: !!t.isPlayer, out: !!t.out, laps: t.lapGain, pts: t.points, name: t.active ? t.active.name : t.riders[0].name, kmh: t.active ? t.active.v * 3.6 : 0, status: (!t.isPlayer && t.ai && t.ai.role) || '' }))

@@ -1,5 +1,6 @@
 """Play the browser build in headless Chrome: through the menus into a points race, the keys, the finish and the results buttons.
-   Pictures are written to /tmp/web_*.png. usage: webtest.py [points|scratch|madison]   (default points)"""
+   Pictures are written to /tmp/web_*.png. usage: webtest.py [points|scratch|elim|madison]   (default points)
+   elim also rides to stay in as long as it can, then starts again and leaves the controls alone to be eliminated early."""
 import sys, time, subprocess, os
 from playwright.sync_api import sync_playwright
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'web')
@@ -7,7 +8,7 @@ event = sys.argv[1] if len(sys.argv) > 1 else 'points'
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8765', '--directory', root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 K = 0.5   # the page is 800x450; the game lays itself out on 1600x900
-TILE = {'points': 800, 'scratch': 1129}   # where each event's tile is, top row of the event screen
+TILE = {'points': (800, 310), 'scratch': (1129, 310), 'elim': (471, 496)}   # where each event's tile is on the event screen (rows are 186 apart)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])
@@ -22,21 +23,42 @@ try:
         time.sleep(4); shot('1home'); print('title', st())
         pg.mouse.click(550 * K, 480 * K); shot('2type')                     # Single player (mouse)
         pg.keyboard.press('Enter'); shot('3event')                          # Single event (keyboard: it has the focus)
-        if event in TILE: pg.mouse.click(TILE[event] * K, 310 * K)          # that event's tile (mouse)
+        if event in TILE: pg.mouse.click(TILE[event][0] * K, TILE[event][1] * K)          # that event's tile (mouse)
         else: pg.keyboard.press('Enter')                                    # Madison has the focus
         shot('4setup')
         pg.keyboard.press('Enter'); time.sleep(3); print('started', st())   # Start race has the focus
         time.sleep(8); shot('5roll')
-        pg.evaluate('() => { const R = SD.R; let n = 0; while (R.time < 30 && n++ < 4000) SIM.step(R, 0.025, {}); }')   # skip to half a minute in
+        pg.evaluate('() => { const R = SD.R; let n = 0; while (R.time < %d && n++ < 4000) SIM.step(R, 0.025, {}); }' % (12 if event == 'elim' else 30))   # skip to half a minute in (an elimination: well before the first rider goes)
         pg.keyboard.down('KeyW'); time.sleep(2); pg.keyboard.up('KeyW'); print('after W', st())
         pg.keyboard.down('KeyD'); time.sleep(1.5); print('holding D', st()); pg.keyboard.up('KeyD')
         pg.keyboard.down('Space'); time.sleep(1); print('holding space', st()); pg.keyboard.up('Space')
         shot('6race')
         pg.keyboard.press('KeyP'); shot('7pause'); pg.keyboard.press('KeyP')
-        # run the engine on to two laps from the end, ride the finish, then the results should come up by themselves
-        pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && R.lapsDone < R.laps - 2 && n++ < 200000) SIM.step(R, 0.025, {}); }'); time.sleep(2); shot('8late')
-        pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && n++ < 200000) SIM.step(R, 0.025, {}); }')
-        time.sleep(6); shot('9results'); print('finished', st())
+        if event == 'elim':
+            # the words on the view, as the bridge hands them to Godot
+            words = lambda: pg.evaluate('() => { const s = JSON.parse(SD.slow()); return { spr: s.spr, line: s.line && s.line.pos, elim: s.elim, t: Math.round(s.time), fin: s.finished, back: s.road.slice(-3).map(r => r.name + ":" + (r.me ? "YOU" : r.status)) }; }')
+            # a test rider that stays in to the end: its tank is topped up every step (in this test only), it sits mid-bunch and sprints into each elimination lap when near the back
+            pg.evaluate("""() => { window.T_ride = stop => { const R = SD.R; let n = 0; while (!R.finished && !R.player.elimOut && !stop(R) && n++ < 400000) { const a = R.player.active, ord = SIM.roadOrder(R), p = ord.indexOf(R.player) + 1;
+                if (!a) { SIM.step(R, 0.025, {}); continue; }      // brought down: wait to be put back on the bike
+                a.reserve = a.maxReserve; a.blown = false;
+                SIM.step(R, 0.025, { steer: a.h > 0.3 ? -1 : a.h < 0.2 ? 1 : 0, throttleDelta: (p > Math.max(1, ord.length - 4) ? (a.throttle < 1.3 ? 1 : 0) : a.throttle > 1.02 ? -1 : a.throttle < 0.98 ? 1 : 0) * 0.0125, sprint: p > ord.length - 3 && R.toSprint < 1.5 * SIM.LAP }); } return n; }; }""")
+            print('early', words())
+            pg.evaluate('() => T_ride(R => R.teams.filter(q => !q.out).length <= 8)'); time.sleep(2); shot('8late'); print('eight left', words())
+            pg.evaluate('() => T_ride(R => R.elim.final)'); time.sleep(2); shot('8final'); print('two left, or out', words())
+            pg.evaluate('() => T_ride(R => false)')
+            time.sleep(6); shot('9results'); print('finished', st(), pg.evaluate('() => JSON.parse(SD.slow()).result.mine'))
+            # again, and this time leave the controls alone: you are last, then out, and the rest must run through to the results by itself
+            pg.keyboard.press('Enter'); time.sleep(3); print('race again', st())
+            # nobody steering: the rider drifts to the back and is the first to go
+            pg.evaluate('() => { const R = SD.R; let n = 0; while (R.toSprint > 45 && !R.player.elimOut && n++ < 40000) SIM.step(R, 0.025, {}); }'); time.sleep(1); print('drifting back', words()); shot('11last'); t0 = time.time()
+            while time.time() - t0 < 240 and not pg.evaluate('() => SD.R.finished'): time.sleep(1)
+            print('eliminated early: out', pg.evaluate('() => SD.R.player.elimOut'), 'race time', pg.evaluate('() => Math.round(SD.R.time)'), 'waited', round(time.time() - t0), 's')
+            time.sleep(6); shot('12out'); print('finished', st(), pg.evaluate('() => JSON.parse(SD.slow()).result.mine'))
+        else:
+            # run the engine on to two laps from the end, ride the finish, then the results should come up by themselves
+            pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && R.lapsDone < R.laps - 2 && n++ < 200000) SIM.step(R, 0.025, {}); }'); time.sleep(2); shot('8late')
+            pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && n++ < 200000) SIM.step(R, 0.025, {}); }')
+        if event != 'elim': time.sleep(6); shot('9results'); print('finished', st())
         pg.keyboard.press('Enter'); time.sleep(3); print('race again', st()); shot('10again')
         print('\n'.join([l for l in logs if 'error' in l.lower() or 'PAGEERROR' in l][:15])); print(len(logs), 'console lines')
         b.close()
