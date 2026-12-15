@@ -27,9 +27,9 @@
       if (lq.quality === 'missed') { CUE.items = []; }
       else {
         const prac = lq.vOut !== undefined && lq.vRest !== undefined;
-        const v = prac ? (lq.vOut - lq.vRest) * 3.6 : lq.quality === 'perfect' ? 1.2 * 3.6 : lq.quality === 'good' ? null : -3.5 * 3.6;
-        if (lq.quality === 'fumble') { CUE.items = []; add('FUMBLED SLING', v, '#f87171'); CUE.broken = true; }
-        else add(lq.quality.toUpperCase() + ' SLING', v, lq.quality === 'perfect' ? '#4ade80' : '#a3e635');
+        const v = prac ? (lq.vOut - lq.vRest) * 3.6 : R.tt ? R.tt.kick[lq.quality === 'perfect' ? 0 : lq.quality === 'good' ? 1 : 2] * 3.6 : lq.quality === 'perfect' ? 1.2 * 3.6 : lq.quality === 'good' ? null : -3.5 * 3.6, word = R.tt ? ' RELEASE' : ' SLING';   // a time trial's release has its own kicks
+        if (lq.quality === 'fumble') { CUE.items = []; add('FUMBLED' + word, v, '#f87171'); CUE.broken = true; }
+        else add(lq.quality.toUpperCase() + word, v, lq.quality === 'perfect' ? '#4ade80' : '#a3e635');
       }
     }
     const divers = a ? [a] : []; if (a && R.relayPar) { const p = SIM.partnerOf(a); if (p && p.role === 'rest') divers.push(p); }

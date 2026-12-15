@@ -16,7 +16,7 @@ const EV_INFO := [
 ]
 const MINS := ["5", "10", "20", "30", "45", "60"]
 ## the events the Godot version can run so far; the rest are listed but cannot be started yet
-const BUILT := ["madison", "points", "scratch", "elim", "teamelim", "flying"]
+const BUILT := ["madison", "points", "scratch", "elim", "teamelim", "flying", "tt500"]
 const NOT_YET := "not in the Godot version yet"
 const DIM := Color(0.55, 0.59, 0.65)
 const AMBER := Color(0.96, 0.62, 0.04)
@@ -168,7 +168,7 @@ func show_step(s: String) -> void:
 			_box.add_child(_setrow("Your rider" if one else "Rider who starts", small, "rider", [["S", "Sprinter — " + str(info.S)], ["R", "Roller — " + str(info.R)]], str(wiz.rider)))
 			_box.add_child(_setrow("Crashes", "Touching wheels can bring riders down", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
 			var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", 20)
-			var note := _label("W / S effort, A / D steer, Space sprint" + ("" if one and not tt else ", R change, X sling") + ". Pause any time for the full controls.", 14, DIM, true)
+			var note := _label("W / S effort, A / D steer, Space sprint" + (", X release" if tt else "" if one else ", R change, X sling") + ". Pause any time for the full controls.", 14, DIM, true)
 			note.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot.add_child(note)
 			var go := _btn("Start race  >", _go, true); go.custom_minimum_size = Vector2(220, 56); foot.add_child(go)
 			_box.add_child(foot)

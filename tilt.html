@@ -2718,7 +2718,7 @@ return { draw, WD, HD };
       if (!P) h += '<div class="setrow"><span>' + (oneRider(m) ? 'Your rider' : 'Rider who starts') + '<small>' + (oneRider(m) ? (SIM.EVENTS[m].tt ? 'Rides the timed laps. You start on your other rider, pacing the three wind-up laps' : 'Only one of your pair rides this event') : 'Your other rider waits in the relay lane for the first change') + '</small></span>' + seg('rider', riderOpts(), WIZ.rider) + '</div>';
       h += '<div class="setrow"><span>Crashes<small>Touching wheels can bring riders down</small></span>' + seg('crash', [['1', 'On'], ['0', 'Off']], WIZ.crash ? '1' : '0') + '</div>';
       if (P) h += '<div class="note" style="margin-top:10px">Before each one-rider event you choose which of your pair rides it. Your progress is saved on this device after every event.' + (sv ? ' <b style="color:var(--amber)">Starting this replaces your saved race (' + esc(saveLine(sv)) + ').</b>' : '') + '</div>';
-      h += '<div class="foot"><span class="note">' + (MOB ? 'Thumb pad to ride, hold SPRINT to sprint. ' : 'W / S effort, A / D steer, Space sprint, R change, X sling. ') + 'Pause any time for the full controls.</span><span><button class="primary" id="wStart">' + (P ? 'Start the first race ▸' : 'Start race ▸') + '</button></span></div>';
+      h += '<div class="foot"><span class="note">' + (MOB ? 'Thumb pad to ride, hold SPRINT to sprint. ' : 'W / S effort, A / D steer, Space sprint, ' + (SIM.EVENTS[m] && SIM.EVENTS[m].tt ? 'X release. ' : 'R change, X sling. ')) + 'Pause any time for the full controls.</span><span><button class="primary" id="wStart">' + (P ? 'Start the first race ▸' : 'Start race ▸') + '</button></span></div>';
       B.innerHTML = h;
     }
     const f = B.querySelector('#wStart') || B.querySelector('button'); if (f) f.focus({ preventScroll: true });
@@ -2825,7 +2825,7 @@ return { draw, WD, HD };
     h += '<h2>Your riders</h2><table><tr><th>Rider</th><th class="n">Tank at the start</th><th class="n">Left at the end</th></tr>';
     for (const r of me.riders) h += '<tr><td>' + r.name + ' (' + r.type + ')</td><td class="n">' + r.startReserve.toFixed(0) + '%</td><td class="n">' + (r.role === 'off' && !(r.dist > 0) ? 'did not ride' : r.reserve.toFixed(0) + '%') + '</td></tr>';   // an eliminated rider is also 'off', but has ridden
     const s = me.slings;
-    h += '</table><div class="note" style="margin-top:6px">' + (R.solo ? '' : 'Slings: ' + s.perfect + ' perfect, ' + s.good + ' good, ' + s.fumble + ' fumbled, ' + s.missed + ' missed · ') + 'race time ' + fmtT(R.time) + '</div>';
+    h += '</table><div class="note" style="margin-top:6px">' + (R.tt ? (R.tt.release ? 'Release: ' + R.tt.release.quality + ' at ' + (R.tt.release.v * 3.6).toFixed(0) + ' km/h · ' : '') : R.solo ? '' : 'Slings: ' + s.perfect + ' perfect, ' + s.good + ' good, ' + s.fumble + ' fumbled, ' + s.missed + ' missed · ') + 'race time ' + fmtT(R.time) + '</div>';
     return h;
   }
   let SIX = null, sixDone = null, lastRes = null, curEv = null;
@@ -3044,7 +3044,7 @@ return { draw, WD, HD };
     } else if (slingFlash && R.time - slingFlash.time < 1.6 && R.time >= slingFlash.time) {
       const col = { perfect: '#4ade80', good: '#22c55e', fumble: '#f59e0b', missed: '#ef4444' }[slingFlash.q] || '#e6e9ee';
       c.fillStyle = 'rgba(8,10,16,.72)'; c.beginPath(); c.roundRect(330, Y - 22, 240, 46, 10); c.fill();
-      c.fillStyle = col; c.font = '700 22px ui-monospace, monospace'; c.fillText(slingFlash.q === 'missed' ? 'MISSED' : slingFlash.q.toUpperCase() + ' SLING', 450, Y + 9);
+      c.fillStyle = col; c.font = '700 22px ui-monospace, monospace'; c.fillText(slingFlash.q === 'missed' ? 'MISSED' : slingFlash.q.toUpperCase() + (R.tt ? ' RELEASE' : ' SLING'), 450, Y + 9);
     } else if (rl.called && p && p.role === 'rest') {
       const gap = ((p.s - me.s) % LAP + LAP) % LAP, near = rl.state === 'approach';
       c.fillStyle = 'rgba(8,10,16,.6)'; c.beginPath(); c.roundRect(320, Y - 18, 260, 38, 10); c.fill();
@@ -3199,7 +3199,7 @@ return { draw, WD, HD };
     } else if (mFlash && R.time - mFlash.time < 1.6 && R.time >= mFlash.time && screen === 'race') {
       sb.hidden = false; sq.hidden = true;
       sh.style.color = { perfect: '#4ade80', good: '#22c55e', fumble: '#f59e0b', missed: '#ef4444' }[mFlash.q] || '#e6e9ee';
-      sh.textContent = mFlash.q === 'missed' ? 'MISSED' : mFlash.q.toUpperCase() + ' SLING';
+      sh.textContent = mFlash.q === 'missed' ? 'MISSED' : mFlash.q.toUpperCase() + (R.tt ? ' RELEASE' : ' SLING');
     } else if (rl.called && p && p.role === 'rest' && !R.tt && screen === 'race') {
       const gap = ((p.s - me.s) % LAP + LAP) % LAP, near = rl.state === 'approach';
       sb.hidden = false; sq.hidden = true; sh.style.color = near ? '#22c55e' : '#c8ced8';
@@ -3563,9 +3563,9 @@ return { draw, WD, HD };
       if (lq.quality === 'missed') { CUE.items = []; }
       else {
         const prac = lq.vOut !== undefined && lq.vRest !== undefined;
-        const v = prac ? (lq.vOut - lq.vRest) * 3.6 : lq.quality === 'perfect' ? 1.2 * 3.6 : lq.quality === 'good' ? null : -3.5 * 3.6;
-        if (lq.quality === 'fumble') { CUE.items = []; add('FUMBLED SLING', v, '#f87171'); CUE.broken = true; }
-        else add(lq.quality.toUpperCase() + ' SLING', v, lq.quality === 'perfect' ? '#4ade80' : '#a3e635');
+        const v = prac ? (lq.vOut - lq.vRest) * 3.6 : R.tt ? R.tt.kick[lq.quality === 'perfect' ? 0 : lq.quality === 'good' ? 1 : 2] * 3.6 : lq.quality === 'perfect' ? 1.2 * 3.6 : lq.quality === 'good' ? null : -3.5 * 3.6, word = R.tt ? ' RELEASE' : ' SLING';   // a time trial's release has its own kicks
+        if (lq.quality === 'fumble') { CUE.items = []; add('FUMBLED' + word, v, '#f87171'); CUE.broken = true; }
+        else add(lq.quality.toUpperCase() + word, v, lq.quality === 'perfect' ? '#4ade80' : '#a3e635');
       }
     }
     const divers = a ? [a] : []; if (a && R.relayPar) { const p = SIM.partnerOf(a); if (p && p.role === 'rest') divers.push(p); }

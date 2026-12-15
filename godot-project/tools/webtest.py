@@ -1,6 +1,6 @@
 """Play the browser build in headless Chrome: through the menus into a points race, the keys, the finish and the results buttons.
-   Pictures are written to /tmp/web_*.png. usage: webtest.py [points|scratch|elim|teamelim|flying|madison]   (default points)
-   flying rides the wind-up, presses X on the line with the real key, finishes; then again without ever pressing X.
+   Pictures are written to /tmp/web_*.png. usage: webtest.py [points|scratch|elim|teamelim|flying|tt500|madison]   (default points)
+   flying and tt500 ride the wind-up, presses X on the line with the real key, finishes; then again without ever pressing X.
    teamelim also tries the R and X keys on a real change, and its test rider makes changes all race.
    elim and teamelim also ride to stay in as long as it can, then starts again and leaves the controls alone to be eliminated early."""
 import sys, time, subprocess, os
@@ -8,11 +8,11 @@ from playwright.sync_api import sync_playwright
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'web')
 event = sys.argv[1] if len(sys.argv) > 1 else 'points'
 ELIM = event in ('elim', 'teamelim')
-TT = event in ('flying',)
+TT = event in ('flying', 'tt500')
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8765', '--directory', root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 K = 0.5   # the page is 800x450; the game lays itself out on 1600x900
-TILE = {'points': (800, 310), 'scratch': (1129, 310), 'elim': (471, 496), 'teamelim': (800, 496), 'flying': (1129, 496)}   # where each event's tile is on the event screen (rows are 186 apart)
+TILE = {'points': (800, 310), 'scratch': (1129, 310), 'elim': (471, 496), 'teamelim': (800, 496), 'flying': (1129, 496), 'tt500': (471, 682)}   # where each event's tile is on the event screen (rows are 186 apart)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])

@@ -450,7 +450,8 @@ func _draw() -> void:
 		_panel(Rect2(W / 2 - 150, 16, 300, 46), Color(0.85, 0.6, 0.1, 0.92), 23)
 		_txt(Vector2(W / 2 - 150, 48), "PAUSED", 26, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 300)
 		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "T    restart this event", "N    quit to the main menu", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint"]
-		if not solo: keys.append_array(["R    call a change", "X    hand sling"])
+		if is_tt: keys.append("X    release your rider as you reach the line")
+		elif not solo: keys.append_array(["R    call a change", "X    hand sling"])
 		keys.append_array(["click, then mouse    look round (right click re-centres)", "F    full screen"])
 		_panel(Rect2(W - 478, H - 60 - keys.size() * 24, 460, keys.size() * 24 + 30), Color(0.04, 0.05, 0.08, 0.92))
 		for i in keys.size(): _txt(Vector2(W - 460, H - 36 - (keys.size() - i) * 24 + 12), keys[i], 15, Color(1, 1, 1, 0.9))
