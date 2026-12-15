@@ -347,6 +347,12 @@ func _draw() -> void:
 			var bw := _font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0; var by := 82.0 if lt != "" else 56.0
 			_panel(Rect2(W / 2 - bw / 2, by, bw, 22), Color(0.13, 0.77, 0.37, 0.85), 6)
 			_txt(Vector2(W / 2 - bw / 2, by + 16), bt, 13, Color(0.07, 0.07, 0.07), HORIZONTAL_ALIGNMENT_CENTER, bw)
+			# nothing heard from the other laptop for a second: say so, so a stutter is not a mystery
+			if bool(net.get("lag", false)):
+				var lg := "LINK SLOW · waiting for the host" if str(net.get("mode", "")) == "guest" else "LINK SLOW · your rival's rider is holding its line"
+				var lw2 := _font.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0
+				_panel(Rect2(W / 2 - lw2 / 2, by + 26, lw2, 22), Color(0.96, 0.62, 0.04, 0.9), 6)
+				_txt(Vector2(W / 2 - lw2 / 2, by + 42), lg, 13, Color(0.07, 0.07, 0.07), HORIZONTAL_ALIGNMENT_CENTER, lw2)
 	# ---- who is where, right: the order on the road, with each team's rank and what it is doing
 	var road: Array = slow.get("road", [])
 	if is_tt:

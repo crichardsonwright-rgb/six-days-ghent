@@ -109,9 +109,34 @@
   const NET = { mode: 'solo', code: '', tr: null, peerAt: 0, snapAt: 0, sendAt: 0, slowAt: 0, gameId: 0, stKind: '', status: NOT_LINKED, scr: 'lobby',
     remote: { st: 0, thr: 0, sp: 0 }, seen: { sl: 0, ca: 0, pz: 0 }, pendSling: null, pendCall: false, pz: 0, pzw: '',
     out: { st: 0, thr: 0, sp: 0, sl: 0, slT: null, ca: 0, pz: 0, pzw: '' }, snapN: 0, oGame: -1, gone: false, timer: null };
-  let G = { on: false, g: -1, st: null, sl: null, f: null, at: 0, scr: 'lobby' };      // the guest's copy of the host's race
+  let G = { on: false, g: -1, st: null, sl: null, buf: [], offs: [], off: 0, shown: null, pst: null, pw: null, at: 0, scr: 'lobby' };      // the guest's copy of the host's race
   const mirror = () => NET.mode === 'guest' && G.on;
-  const peerHere = () => NET.peerAt > 0 && clock() - NET.peerAt < 3000;
+  // how long a silence is put up with: after QUIET ms the other side is 'slow' (the host lets the guest's rider hold its line), after DROP ms it has gone (the race pauses)
+  const QUIET = 1000, DROP = 8000, DELAY = 100;      // DELAY: how far behind the host the guest draws, so that it always has an update either side of that moment
+  const peerHere = () => NET.peerAt > 0 && clock() - NET.peerAt < DROP;
+  const b64 = u8 => { let x = ''; for (let i = 0; i < u8.length; i++) x += String.fromCharCode(u8[i]); return btoa(x); };
+  const unb64 = t => { const x = atob(t), u8 = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) u8[i] = x.charCodeAt(i); return u8; };
+  // A frame packed small enough to cross the internet in one piece (about 0.8 KB as text, where the plain numbers were about 3 KB and went in
+  // three pieces, any one of which lost meant the whole update lost): the header as it is, each rider in 19 bytes
+  const RBYTES = 19, lim = (x, m) => Math.max(0, Math.min(m, Math.round(x || 0)));
+  function packFrame(f) {
+    const n = f[13] | 0, dv = new DataView(new ArrayBuffer(HEAD * 4 + n * RBYTES));
+    for (let i = 0; i < HEAD; i++) dv.setFloat32(i * 4, f[i], true);
+    for (let i = 0; i < n; i++) { const k = HEAD + i * PER, o = HEAD * 4 + i * RBYTES;
+      dv.setUint16(o, lim(f[k] * 100, 65535), true); dv.setUint16(o + 2, lim(f[k + 1] * 65535, 65535), true); dv.setUint16(o + 4, lim(f[k + 2] * 1000, 65535), true);
+      dv.setUint8(o + 6, f[k + 3]); dv.setUint8(o + 7, f[k + 4]); dv.setFloat32(o + 8, f[k + 5], true);
+      dv.setUint8(o + 12, lim(f[k + 6] * 200, 255)); dv.setUint8(o + 13, lim(f[k + 7] * 2, 255)); dv.setUint8(o + 14, lim(f[k + 8] * 100, 255)); dv.setUint8(o + 15, lim(f[k + 9] * 200, 255));
+      dv.setUint8(o + 16, lim(f[k + 10] * 200, 255)); dv.setUint8(o + 17, lim(f[k + 11] * 2, 255)); dv.setUint8(o + 18, lim(f[k + 12] * 255, 255)); }
+    return b64(new Uint8Array(dv.buffer));
+  }
+  function unpackFrame(t) {
+    const u8 = unb64(t), dv = new DataView(u8.buffer), n = Math.max(0, Math.floor((u8.length - HEAD * 4) / RBYTES)), f = new Float32Array(HEAD + n * PER);
+    for (let i = 0; i < HEAD; i++) f[i] = dv.getFloat32(i * 4, true);
+    for (let i = 0; i < n; i++) { const k = HEAD + i * PER, o = HEAD * 4 + i * RBYTES;
+      f[k] = dv.getUint16(o, true) / 100; f[k + 1] = dv.getUint16(o + 2, true) / 65535; f[k + 2] = dv.getUint16(o + 4, true) / 1000; f[k + 3] = dv.getUint8(o + 6); f[k + 4] = dv.getUint8(o + 7); f[k + 5] = dv.getFloat32(o + 8, true);
+      f[k + 6] = dv.getUint8(o + 12) / 200; f[k + 7] = dv.getUint8(o + 13) / 2; f[k + 8] = dv.getUint8(o + 14) / 100; f[k + 9] = dv.getUint8(o + 15) / 200; f[k + 10] = dv.getUint8(o + 16) / 200; f[k + 11] = dv.getUint8(o + 17) / 2; f[k + 12] = dv.getUint8(o + 18) / 255; }
+    return f;
+  }
   const r3 = x => Math.round((x || 0) * 1000) / 1000;
   const H2H_HOST = 'Head to head: you ride team 7 (white), your rival rides team 6 (light blue).', H2H_GUEST = 'Head to head: you ride team 6 (light blue), the host rides team 7 (white).';
   function mpStatus(msg, kind) { NET.status = msg; NET.stKind = kind || ''; }
@@ -142,7 +167,7 @@
   const randCode = () => { const a = 'abcdefghjkmnpqrstuvwxyz'; let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
   function netReset() {
     NET.peerAt = 0; NET.snapAt = 0; NET.sendAt = 0; NET.slowAt = 0; NET.gone = false; NET.remote = { st: 0, thr: 0, sp: 0 }; NET.seen = { sl: 0, ca: 0, pz: 0 }; NET.pendSling = null; NET.pendCall = false;
-    NET.out = { st: 0, thr: 0, sp: 0, sl: 0, slT: null, ca: 0, pz: 0, pzw: '' }; NET.snapN = 0; NET.oGame = -1; G = { on: false, g: -1, st: null, sl: null, f: null, at: 0, scr: 'lobby' };
+    NET.out = { st: 0, thr: 0, sp: 0, sl: 0, slT: null, ca: 0, pz: 0, pzw: '' }; NET.statAt = 0; NET.oGame = -1; NET.sent = 0; G = { on: false, g: -1, st: null, sl: null, buf: [], offs: [], off: 0, shown: null, pst: null, pw: null, at: 0, scr: 'lobby' };
     if (!NET.timer && typeof setInterval !== 'undefined') NET.timer = setInterval(netTimer, 25);
   }
   function hostGame() {
@@ -150,6 +175,7 @@
     netReset(); NET.code = randCode(); NET.mode = 'host'; mpStatus('Opening a race…');
     NET.tr = link(NET.code, true, onNet, (st, why) => {
       if (NET.mode !== 'host') return;
+      if (st === 'closed') { if (NET.peerAt) NET.peerAt = 0.001; return; }      // the guest's end of the link has closed: gone, without waiting out the silence
       if (st === 'open') mpStatus('Hosting. On the other laptop, open this page, choose Multiplayer, type ' + NET.code.toUpperCase() + ' in the code box and click Join. Waiting for your rival…', 'amber');
       else if (st === 'error' && why === 'unavailable-id') hostGame();
       else if (st === 'error' && !peerHere()) { leaveGame(true); mpStatus(why === 'nolib' ? NO_LIB : 'Could not reach the linking service (' + why + '). Check the internet connection and try again.', 'red'); }
@@ -168,18 +194,20 @@
     });
   }
   function leaveGame(keepMsg) {
-    if (NET.tr) NET.tr.close();
+    if (NET.tr) { try { NET.tr.send(NET.mode === 'host' ? 'f' : 'in', { bye: 1 }); } catch (e) {} NET.tr.close(); }      // say so, so the other side need not wait to find out
     NET.tr = null; NET.mode = 'solo'; NET.code = ''; NET.peerAt = 0; NET.snapAt = 0; G.on = false; GV = null;
     if (keepMsg !== true) mpStatus(NOT_LINKED);
   }
   function onNet(tp, d) {
     if (!d || typeof d !== 'object') return;
     if (NET.mode === 'host' && tp === 'in') hostReceive(d);
-    else if (NET.mode === 'guest' && tp === 'st') guestReceive(d);
+    else if (NET.mode === 'guest' && (tp === 'f' || tp === 'w' || tp === 'i')) guestReceive(tp, d);
   }
   // ---------- host ----------
   function hostReceive(d) {
+    if (d.bye) { if (NET.peerAt) NET.peerAt = 0.001; return; }      // the guest has left
     const was = peerHere(); NET.peerAt = clock();
+    if (d.need) { if (!NET.needAt || clock() - NET.needAt > 500) { NET.needAt = clock(); NET.statAt = 0; NET.slowAt = 0; } }      // the guest joined part-way through: the static info and words straight away
     if (!was) NET.seen = { sl: d.sl | 0, ca: d.ca | 0, pz: d.pz | 0 };      // back after a drop (or a new guest): start counting their presses from here
     if (!was || NET.stKind === 'green') mpStatus('Linked. ' + H2H_HOST + (NET.scr === 'lobby' ? ' Click Start when ready.' : NET.scr === 'pause' ? ' Press P to carry on.' : ''), 'green');
     const rm = NET.remote; rm.st = Math.max(-1, Math.min(1, +d.st || 0)); rm.thr = Math.max(-1, Math.min(1, +d.thr || 0)); rm.sp = d.sp ? 1 : 0;
@@ -187,70 +215,105 @@
     if ((d.ca | 0) > NET.seen.ca) { NET.seen.ca = d.ca | 0; NET.pendCall = true; }
     if ((d.pz | 0) > NET.seen.pz) { NET.seen.pz = d.pz | 0; NET.pz++; NET.pzw = d.pzw === 'resume' ? 'resume' : 'pause'; }      // Godot does the pausing: it reads pz / pzw from net()
   }
+  // What goes to the guest, as three kinds of message so that the one that matters most stays small:
+  // 'f' the frame, packed, 20 times a second, stamped with the host's clock; 'w' the slow words 4 times a second; 'i' the static info every 2 seconds
+  function send(tp, d) { NET.sent = (NET.sent || 0) + JSON.stringify(d).length + 12; NET.tr.send(tp, d); }
+  function guestWords() { const o = slowObj(); delete o.table; o.time = r3(o.time); for (const r of o.road) r.kmh = Math.round(r.kmh); return o; }      // the table is not drawn; speeds are shown whole
   function hostSend(now) {
-    const d = { g: NET.gameId, hh: 1, scr: NET.scr };
-    if (NET.scr === 'lobby' || !R || R.opts.autopilot || !GV) d.scr = 'lobby';
-    else {
-      NET.snapN++; const fresh = NET.oGame !== NET.gameId;
-      if (NET.snapN % 8 === 1 || fresh) { d.st = GV.stat; NET.oGame = NET.gameId; }      // the static info only now and then: it never changes mid-race
-      d.f = asGuest(() => Array.from(frame(), r3));
-      if (fresh || d.st || now - NET.slowAt >= 200 || NET.scr !== NET.sentScr) { NET.slowAt = now; d.sl = asGuest(slowObj); }
-    }
-    NET.sentScr = NET.scr; NET.bytes = JSON.stringify(d).length; NET.tr.send('st', d);
+    const g = NET.gameId;
+    if (NET.scr === 'lobby' || !R || R.opts.autopilot || !GV) { if (now - NET.sendAt >= 400) { NET.sendAt = now; send('f', { g, scr: 'lobby' }); } NET.sentScr = 'lobby'; return; }
+    const fresh = NET.oGame !== g, turn = NET.scr !== NET.sentScr, race = NET.scr === 'race';
+    if (fresh || now - NET.statAt >= 2000) { NET.statAt = now; NET.oGame = g; send('i', { g, st: GV.stat }); }
+    if (fresh || turn || now - NET.slowAt >= (race ? 250 : 1000)) { NET.slowAt = now; send('w', { g, sl: asGuest(guestWords) }); }
+    if (fresh || turn || now - NET.sendAt >= (race ? 50 : 400)) { NET.sendAt = now; send('f', { g, scr: NET.scr, t: Math.round(now), f: asGuest(() => packFrame(frame())) }); }
+    NET.sentScr = NET.scr;
   }
   // ---------- guest ----------
-  function guestReceive(d) {
-    const first = !NET.snapAt; NET.snapAt = clock(); NET.gone = false;
+  function guestReceive(tp, d) {
+    if (d.bye) { NET.gone = true; mpStatus('The host has gone. Leave, and join again when they are back.', 'red'); return; }
+    const first = !NET.snapAt, now = clock(); NET.snapAt = now; NET.gone = false;
     if (first || NET.stKind !== 'green') mpStatus('Linked. ' + H2H_GUEST + ' The host starts the race.', 'green');
-    if (d.scr === 'lobby' || !d.f) { G.on = false; G.scr = 'lobby'; return; }
-    if (d.g !== G.g || !G.st) { if (!d.st || !d.sl) return; G.g = d.g; G.st = d.st; G.sl = null; }      // a new race: wait for the packet that carries its static info
-    G.f = Float32Array.from(d.f); G.at = NET.snapAt; if (d.sl) G.sl = d.sl; G.scr = d.scr; G.on = true;
+    if (tp === 'i') { G.pst = { g: d.g, st: d.st }; return; }
+    if (tp === 'w') { G.pw = { g: d.g, sl: d.sl }; if (d.g === G.g) G.sl = d.sl; return; }
+    if (d.scr === 'lobby' || !d.f) { G.on = false; G.scr = 'lobby'; G.buf = []; return; }
+    if (d.g !== G.g || !G.st) {      // a new race: wait until its static info and its words are here too
+      if (!(G.pst && G.pst.g === d.g && G.pw && G.pw.g === d.g)) { if (!NET.out.need) { NET.out.need = 1; guestSend(true); } return; }      // joined part-way through: ask for them now
+      NET.out.need = 0;
+      G.g = d.g; G.st = G.pst.st; G.sl = G.pw.sl; G.buf = []; G.offs = []; G.shown = null;
+    }
+    const B = G.buf[G.buf.length - 1];
+    if (!B || d.t > B.t) { G.buf.push({ t: d.t, f: unpackFrame(d.f) }); if (G.buf.length > 8) G.buf.shift(); }      // an update that arrives after a later one is dropped
+    // the host's clock against this one: the quickest of the last hundred updates is the truest measure of the gap
+    G.offs.push(now - d.t); if (G.offs.length > 100) G.offs.shift(); G.off = Math.min.apply(null, G.offs);
+    G.scr = d.scr; G.at = now; G.on = true;
   }
-  // between packets, roll every rider on at their own speed so the picture runs smoothly (the app's guestExtrapolate)
+  // one frame part-way between two (u from 0 to 1): places and speeds glide; who is racing, flags and ids come from the nearer one
+  function mixFrames(a, b, u) {
+    const f = new Float32Array(u < 0.5 ? a : b), L = SIM.LAP, n = Math.min(a[13], b[13]) | 0, near = (k, d) => Math.abs(b[k] - a[k]) < d, mid = k => a[k] + (b[k] - a[k]) * u;
+    f[0] = mid(0); for (const k of [22, 25, 26, 27, 28]) f[k] = mid(k);
+    if (a[6] > 0.5 && b[6] > 0.5 && near(7, 0.5)) f[7] = mid(7);
+    if (near(29, 20)) f[29] = mid(29);
+    if (a[16] > 0.5 && b[16] > 0.5 && near(17, 20) && near(18, 20)) for (const k of [17, 18, 19, 20]) f[k] = mid(k);
+    if (a[23] >= 0 && b[23] >= 0 && near(23, 20)) f[23] = mid(23);
+    for (let i = 0; i < n; i++) { const k = HEAD + i * PER;
+      if (a[k + 3] !== b[k + 3] || a[k + 3] > 1) continue;      // changed role, or not riding: no gliding
+      const d = SIM.mod(b[k] - a[k] + L / 2, L) - L / 2; if (Math.abs(d) > 8) continue;      // put somewhere else (back on the bike after a fall)
+      f[k] = SIM.mod(a[k] + d * u, L); f[k + 1] = mid(k + 1); f[k + 2] = mid(k + 2); if (near(k + 5, 8)) f[k + 5] = mid(k + 5);
+      for (let j = 6; j < PER; j++) f[k + j] = mid(k + j); }
+    return f;
+  }
+  // The guest's picture: drawn DELAY ms behind the host, gliding between the two updates either side of that moment, so a late or lost update
+  // does not show. Only if there is nothing newer are riders rolled on at their own speed (for a quarter of a second at most), as the app does
   function guestFrame(steer, thr, sprint) {
     const o = NET.out, st = Math.max(-1, Math.min(1, +steer || 0)), th = Math.max(-1, Math.min(1, +thr || 0)), sp = sprint ? 1 : 0, racing = G.scr === 'race';
     const ch = st !== o.st || th !== o.thr || sp !== o.sp; o.st = racing ? st : 0; o.thr = racing ? th : 0; o.sp = racing ? sp : 0; if (ch) guestSend(true);
-    const f = new Float32Array(G.f), late = (clock() - G.at) / 1000, age = racing && f[3] < 0.5 ? Math.min(0.15, late) : 0, n = f[13] | 0;
-    if (age > 0) {
-      for (let i = 0; i < n; i++) { const k = HEAD + i * PER; if (f[k + 3] === 0 || f[k + 3] === 1) { const ds = f[k + 2] * SIM.pathFactor(f[k], f[k + 1]) * age; f[k] = SIM.mod(f[k] + ds, SIM.LAP); f[k + 5] += ds; } }
-      f[0] += age; if (f[6] > 0.5) f[7] += Math.min(0.3, late);
+    const buf = G.buf, B = buf[buf.length - 1]; let f;
+    if (!racing || buf.length < 2 || B.f[3] > 0.5) f = new Float32Array(B.f);
+    else {
+      const rt = clock() - G.off - DELAY;      // the moment to draw, on the host's clock
+      if (rt >= B.t) {
+        f = new Float32Array(B.f); const age = Math.min(0.25, (rt - B.t) / 1000), n = f[13] | 0;
+        for (let i = 0; i < n; i++) { const k = HEAD + i * PER; if (f[k + 3] === 0 || f[k + 3] === 1) { const ds = f[k + 2] * SIM.pathFactor(f[k], f[k + 1]) * age; f[k] = SIM.mod(f[k] + ds, SIM.LAP); f[k + 5] += ds; } }
+        f[0] += age; if (f[6] > 0.5) f[7] += age;
+      } else if (rt <= buf[0].t) f = new Float32Array(buf[0].f);
+      else { let i = buf.length - 2; while (i > 0 && buf[i].t > rt) i--; f = mixFrames(buf[i].f, buf[i + 1].f, (rt - buf[i].t) / Math.max(1, buf[i + 1].t - buf[i].t)); }
     }
-    return f;
+    G.shown = f; return f;
   }
   function guestSend(force) {
     const now = clock();
     if (!NET.tr || (!force && now - NET.sendAt < 100)) return;
     NET.sendAt = now; const o = NET.out, racing = mirror() && G.scr === 'race';
-    NET.tr.send('in', { st: racing ? o.st : 0, thr: racing ? o.thr : 0, sp: racing ? o.sp : 0, sl: o.sl, slT: o.slT, ca: o.ca, pz: o.pz, pzw: o.pzw });
+    NET.tr.send('in', { st: racing ? o.st : 0, thr: racing ? o.thr : 0, sp: racing ? o.sp : 0, sl: o.sl, slT: o.slT, ca: o.ca, pz: o.pz, pzw: o.pzw, need: o.need ? 1 : 0 });
   }
   // the guest's X and R: the sling press carries the time its player saw on their own screen (the app's netSling, netCall)
   function guestPress(what) {
     if (G.scr !== 'race') return;
-    if (what === 'sling') { if (G.f && G.f[6] > 0.5) { NET.out.sl++; NET.out.slT = r3(G.f[7] + Math.min(0.3, (clock() - G.at) / 1000)); guestSend(true); } }
+    if (what === 'sling') { if (G.shown && G.shown[6] > 0.5) { NET.out.sl++; NET.out.slT = r3(G.shown[7]); guestSend(true); } }      // the bar as this player saw it
     else if (what === 'call') { NET.out.ca++; guestSend(true); }
   }
   // runs by itself 40 times a second, whether or not Godot is stepping the race (it does not while paused or on the results)
   function netTimer() {
     if (!NET.tr) return; const now = clock();
     if (NET.mode === 'host') {
-      if (now - NET.sendAt >= (NET.scr === 'race' ? 50 : 400)) { NET.sendAt = now; hostSend(now); }
+      hostSend(now);
       if (!peerHere() && NET.peerAt) {
-        if (NET.scr === 'race' || NET.scr === 'pause') { if (NET.stKind !== 'red') mpStatus('Your rival has dropped out. The race is paused until they are back.', 'red'); }
+        if (NET.scr === 'race' || NET.scr === 'pause') { if (NET.stKind !== 'red') mpStatus('Your rival has dropped out. The race is paused and carries on by itself when they are back.', 'red'); }
         else if (NET.stKind === 'green') mpStatus('Your rival has gone. Waiting for them to join again with code ' + NET.code.toUpperCase() + '…', 'amber');
       }
     } else if (NET.mode === 'guest') {
       guestSend(false);
-      const ok = NET.snapAt && now - NET.snapAt < 3000;
+      const ok = NET.snapAt && now - NET.snapAt < DROP;
       if (!ok && NET.snapAt && NET.stKind !== 'red') mpStatus('Lost the host laptop. Check it still has the game open, or Leave and join again.', 'red');
     }
   }
   // Godot asks this every frame, saying which screen it is on; the answer only changes when something has
   function net(scr) {
     if (NET.mode === 'host') NET.scr = scr === 'race' ? 'race' : scr === 'paused' ? 'pause' : scr === 'results' ? 'results' : 'lobby';
-    const guest = NET.mode === 'guest', lost = guest && (NET.gone || (NET.snapAt > 0 && clock() - NET.snapAt >= 3000));
+    const guest = NET.mode === 'guest', heard = guest ? NET.snapAt : NET.peerAt, lost = guest && (NET.gone || (NET.snapAt > 0 && clock() - NET.snapAt >= DROP));
     return JSON.stringify({ mode: NET.mode, code: NET.code.toUpperCase(), status: NET.status, kind: NET.stKind, local: LOCAL,
       linked: NET.mode === 'host' ? peerHere() : guest ? NET.snapAt > 0 && !lost : false, met: NET.mode === 'host' ? NET.peerAt > 0 : NET.snapAt > 0,
-      on: mirror(), g: guest ? G.g : NET.gameId, scr: guest ? (G.on ? (lost && G.scr === 'race' ? 'pause' : G.scr) : 'lobby') : NET.scr, pz: NET.pz, pzw: NET.pzw });
+      lag: NET.mode !== 'solo' && heard > 0 && clock() - heard > QUIET, on: mirror(), g: guest ? G.g : NET.gameId, scr: guest ? (G.on ? (lost && G.scr === 'race' ? 'pause' : G.scr) : 'lobby') : NET.scr, pz: NET.pz, pzw: NET.pzw });
   }
   function netStat() { return JSON.stringify(G.st || {}); }      // the guest: the static info of the host's race
   function netCmd(what, arg) {
@@ -275,7 +338,7 @@
     const inProg = !!SIX && !o.autopilot; if (inProg) saveGame(); CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     GV = null;
     if (h2h && R.rival) {
-      NET.gameId++; R.qteGrace = 0.35; R.jointSling = false; NET.pendSling = null; NET.pendCall = false; NET.sendAt = 0;
+      NET.gameId++; R.qteGrace = 0.5; R.jointSling = false; NET.pendSling = null; NET.pendCall = false; NET.sendAt = 0;
       GV = { CUE: { items: [], lastT: -1e9, prev: { q: null }, broken: false }, RES: null, rode: -1, stat: null };
       GV.stat = asGuest(() => staticInfo(false));
     }
@@ -313,7 +376,7 @@
       let input = R.opts.autopilot ? {} : { steer: steer, throttleDelta: thr * 0.5 * DT, sprint: !!sprint };
       if (first) { if (sling) input.slingPress = true; if (call) input.callToggle = true; sling = call = false; }
       if (GV) {      // head to head: each team gets its own player's controls (the app's tickInput)
-        const rm = NET.remote, ri = { steer: rm.st, throttleDelta: rm.thr * 0.5 * DT, sprint: !!rm.sp };
+        const rm = NET.remote, there = clock() - NET.peerAt < QUIET / 2, ri = there ? { steer: rm.st, throttleDelta: rm.thr * 0.5 * DT, sprint: !!rm.sp } : { steer: 0, throttleDelta: 0, sprint: false };      // nothing heard for half a second: their rider holds its line and effort, not their last key
         if (first) { if (NET.pendSling !== null) { ri.slingPress = true; if (NET.pendSling >= 0) ri.slingT = NET.pendSling; } if (NET.pendCall) ri.callToggle = true; NET.pendSling = null; NET.pendCall = false; }
         input = { byTeam: { [R.player.num]: input, [R.rival.num]: ri } };
       }

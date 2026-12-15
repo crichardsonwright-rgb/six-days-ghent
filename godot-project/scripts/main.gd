@@ -34,6 +34,7 @@ var net := {"mode": "solo"}
 var net_raw := ""
 var net_g := -1
 var net_pz := 0
+var net_auto := false      # the race was paused because the rival dropped out: it carries on by itself when they are back
 
 func _ready() -> void:
 	var track := Node3D.new(); track.set_script(load("res://scripts/track.gd")); add_child(track)
@@ -150,10 +151,13 @@ func _net_poll() -> void:
 		if int(net.pz) != net_pz:
 			net_pz = int(net.pz)
 			if str(net.pzw) == "pause" and mode == "race" and _is_h2h():
-				mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			elif str(net.pzw) == "resume" and mode == "paused" and _is_h2h() and bool(net.linked): mode = "race"
+				mode = "paused"; net_auto = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			elif str(net.pzw) == "resume" and mode == "paused" and _is_h2h() and bool(net.linked):
+				mode = "race"; net_auto = false
 		if mode == "race" and _is_h2h() and not bool(net.linked):
-			mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			mode = "paused"; net_auto = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif mode == "paused" and net_auto and _is_h2h() and bool(net.linked):
+			mode = "race"; net_auto = false
 		return
 	# the guest
 	if not bool(net.on):
@@ -323,7 +327,7 @@ func _start(opts: Dictionary) -> void:
 	if web: _new_race(opts)
 	if opts.has("prog"): last_opts = {"prog": true, "startRider": opts.get("startRider", "R")}      # a restart carries on with the programme in hand
 	menu.show_step("")
-	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
+	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0; net_auto = false
 
 ## the buttons under the results
 func _after(what: String) -> void:
@@ -365,7 +369,8 @@ func _key(k: int) -> void:
 		"paused":
 			if k == KEY_P or k == KEY_ESCAPE:
 				if _is_guest(): _net_cmd("resume", "")      # the guest asks; its screen follows the host's
-				elif not (_is_h2h() and not bool(net.get("linked", false))): mode = "race"      # no carrying on while the rival is away
+				elif not (_is_h2h() and not bool(net.get("linked", false))):      # no carrying on while the rival is away
+					mode = "race"; net_auto = false
 			elif k == KEY_N:
 				if _is_h2h():
 					if _is_guest(): _net_cmd("leave", "")
@@ -379,7 +384,7 @@ func _key(k: int) -> void:
 			if (k == KEY_P or k == KEY_ESCAPE) and f.size() > 3 and f[3] < 0.5:      # not once the race is over: the result is already being paid in
 				if _is_guest(): _net_cmd("pause", "")
 				else:
-					mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+					mode = "paused"; net_auto = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
 			elif k == KEY_V: look = Vector2.ZERO
 			elif k == KEY_X and web: JavaScriptBridge.eval("SD.press('sling')", true)
