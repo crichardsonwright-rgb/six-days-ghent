@@ -1,0 +1,190 @@
+extends Node3D
+## Six Days of Ghent, Godot front end. The race itself is run by the game's own engine (web/sim.js, untouched);
+## this draws it, takes the controls and shows the HUD. In a browser the engine runs live. On the desktop, where
+## there is no JavaScript, a recorded race is played back so the hall and riders can be looked at.
+
+const CAMS := ["saddle", "chase", "TV"]
+var web := OS.has_feature("web")
+var riders: Array[Rider] = []
+var st := {}
+var slow := {}
+var f := PackedFloat32Array()
+var hud: Control
+var cam: Camera3D
+var mode := "title"
+var cam_mode := 2
+var look := Vector2.ZERO
+var slow_t := 0.0
+var done_t := 0.0
+var cockpit_id := -1
+var orbit := 0.0
+var rp_frames: Array[PackedFloat32Array] = []
+var rp_slow: Array = []
+var rp_fps := 30.0
+var rp_t := 0.0
+var shot := {}
+
+func _ready() -> void:
+	var track := Node3D.new(); track.set_script(load("res://scripts/track.gd")); add_child(track)
+	cam = Camera3D.new(); cam.near = 0.08; cam.far = 260.0; cam.fov = 78.0; add_child(cam); cam.make_current()
+	var layer := CanvasLayer.new(); add_child(layer)
+	hud = Control.new(); hud.set_script(load("res://scripts/hud.gd")); layer.add_child(hud); hud.web = web
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("="); if kv.size() == 2: shot[kv[0]] = kv[1]
+	if web:
+		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/sim.js"), true)
+		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/bridge.js"), true)
+		_new_race({"autopilot": true, "laps": 40})
+	else:
+		_load_replay()
+	if shot.has("cam"): cam_mode = int(shot.cam); mode = "race" if shot.get("mode", "race") == "race" else "title"; rp_t = float(shot.get("t", "5"))
+
+func _new_race(opts: Dictionary) -> void:
+	var s = JavaScriptBridge.eval("SD.create(%s)" % JSON.stringify(JSON.stringify(opts)), true)
+	_setup(JSON.parse_string(str(s)))
+
+func _load_replay() -> void:
+	var fa := FileAccess.open("res://replay/replay.bin", FileAccess.READ)
+	if fa == null: return
+	var sl := fa.get_32(); var n := fa.get_32(); var fb := fa.get_32(); rp_fps = float(fa.get_32())
+	var stat := fa.get_buffer(sl).get_string_from_utf8()
+	for i in n: rp_frames.append(fa.get_buffer(fb).to_float32_array())
+	rp_slow = JSON.parse_string(FileAccess.get_file_as_string("res://replay/replay_slow.json"))
+	_setup(JSON.parse_string(stat))
+
+func _setup(s: Dictionary) -> void:
+	st = s
+	for r in riders: r.queue_free()
+	riders.clear(); cockpit_id = -1; f = PackedFloat32Array(); slow = {}
+	for t in st.teams:
+		for rd in t.riders:
+			var r := Rider.new(); r.team_color = Color.html(t.color); r.number = int(t.num); r.is_player = t.isPlayer
+			add_child(r); r.build(); r.visible = false; riders.append(r)
+	hud.st = st
+
+func _tick(dt: float, steer: float, thr: float, sprint: bool) -> void:
+	if web:
+		var r = JavaScriptBridge.eval("SD.tick(%f,%f,%f,%d,1)" % [dt, steer, thr, 1 if sprint else 0], true)
+		if r is PackedByteArray: f = r.to_float32_array()
+		slow_t -= dt
+		if slow_t <= 0.0:
+			slow_t = 0.2
+			var j = JSON.parse_string(str(JavaScriptBridge.eval("SD.slow()", true)))
+			if j is Dictionary: slow = j
+	elif rp_frames.size() > 0:
+		rp_t += dt
+		var i := int(rp_t * rp_fps) % rp_frames.size()
+		f = rp_frames[i]; slow = rp_slow[mini(i / 8, rp_slow.size() - 1)]
+
+func _process(dt: float) -> void:
+	var racing := mode == "race"
+	var steer := 0.0; var thr := 0.0; var sprint := false
+	if racing:
+		steer = (1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)
+		thr = (1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)
+		sprint = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_SHIFT)
+	if mode != "paused" and mode != "results": _tick(dt, steer, thr, sprint)
+	if f.size() < 16: return
+	var head := int(st.get("head", 16)); var per := int(st.get("per", 12))
+	for i in riders.size():
+		var k := head + i * per
+		if k + per > f.size(): break
+		riders[i].update_state(f[k], f[k + 1], f[k + 2], int(f[k + 3]), (int(f[k + 4]) & 1) == 1, dt if mode != "paused" else 0.0)
+	var pid := int(f[4]); if pid < 0: pid = int(f[5])
+	if mode == "title" or pid < 0 or pid >= riders.size(): _cam_title(dt)
+	else: _cam_follow(riders[pid], pid, dt)
+	if racing and f[3] > 0.5 and web:
+		done_t += dt
+		if done_t > 2.0: mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.f = f; hud.slow = slow; hud.mode = mode; hud.cam_name = CAMS[cam_mode]
+	if shot.has("out"):
+		shot["n"] = int(shot.get("n", 0)) + 1
+		if shot.n == 40:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(shot.out); get_tree().quit()
+
+func _set_cockpit(id: int) -> void:
+	if id == cockpit_id: return
+	if cockpit_id >= 0 and cockpit_id < riders.size(): riders[cockpit_id].set_cockpit(false)
+	cockpit_id = id
+	if id >= 0: riders[id].set_cockpit(true)
+
+func _cam_title(dt: float) -> void:
+	_set_cockpit(-1)
+	orbit += dt * 0.07
+	var target := Vector3.ZERO
+	if riders.size() > 0 and f.size() >= 16:
+		var lead := 0; var best := -1e9
+		for i in riders.size():
+			var k := 16 + i * 12
+			if int(f[k + 3]) == 1 and f[k + 5] > best: best = f[k + 5]; lead = i
+		target = riders[lead].global_position
+	var p := Vector3(cos(orbit) * 7.0, 12.0, sin(orbit) * 3.0)
+	cam.fov = 42.0
+	cam.global_position = p
+	var want := Basis.looking_at((target + Vector3.UP * 0.8 - p).normalized(), Vector3.UP)
+	cam.global_basis = cam.global_basis.slerp(want, 1.0 - exp(-dt * 4.0)).orthonormalized() if dt > 0.0 else want
+
+func _cam_follow(r: Rider, id: int, dt: float) -> void:
+	var T := r.global_transform; var fw := -T.basis.z; var up := T.basis.y
+	if cam_mode == 0:
+		_set_cockpit(id)
+		var cup := up.lerp(Vector3.UP, 0.35).normalized()
+		var right := fw.cross(cup).normalized(); cup = right.cross(fw).normalized()
+		var b := Basis(right, cup, -fw)
+		b = b * Basis(Vector3.UP, -look.x) * Basis(Vector3.RIGHT, look.y - 0.24)
+		cam.fov = 82.0
+		cam.global_transform = Transform3D(b, T * Rider.P(0.06, 1.46, 0.0))
+	elif cam_mode == 1:
+		_set_cockpit(-1)
+		var want := T.origin - fw * 5.2 + Vector3.UP * 2.3 + up * 0.6
+		cam.global_position = cam.global_position.lerp(want, 1.0 - exp(-dt * 8.0)) if cam.global_position.distance_to(want) < 12.0 else want
+		cam.fov = 62.0
+		cam.look_at(T.origin + fw * 4.0 + Vector3.UP * 0.9, Vector3.UP)
+	else:
+		_set_cockpit(-1)
+		var p := Vector3(clampf(T.origin.x * 0.25, -6, 6), 7.5, 0.0)
+		cam.global_position = p; cam.fov = 30.0
+		cam.look_at(T.origin + Vector3.UP * 0.9, Vector3.UP)
+
+func _start(laps: int) -> void:
+	if web: _new_race({"laps": laps})
+	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		look.x = clampf(look.x + e.relative.x * 0.0035, deg_to_rad(-200), deg_to_rad(200))
+		look.y = clampf(look.y - e.relative.y * 0.0030, deg_to_rad(-45), deg_to_rad(35))
+	elif e is InputEventMouseButton and e.pressed and mode == "race":
+		if e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif e.button_index == MOUSE_BUTTON_RIGHT: look = Vector2.ZERO
+	elif e is InputEventKey and e.pressed and not e.echo:
+		_key(e.physical_keycode)
+
+func _to_title() -> void:
+	mode = "title"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if web:
+		_new_race({"autopilot": true, "laps": 40})
+
+func _key(k: int) -> void:
+	if k == KEY_F:
+		var w := get_window()
+		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		return
+	match mode:
+		"title":
+			if k == KEY_1: _start(20)
+			elif k == KEY_2 or k == KEY_ENTER or k == KEY_KP_ENTER: _start(40)
+			elif k == KEY_3: _start(60)
+		"results":
+			if k == KEY_ENTER or k == KEY_KP_ENTER: _to_title()
+		"paused":
+			if k == KEY_P or k == KEY_ESCAPE: mode = "race"
+			elif k == KEY_N: _to_title()
+		"race":
+			if k == KEY_P or k == KEY_ESCAPE:
+				mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
+			elif k == KEY_V: look = Vector2.ZERO
+			elif k == KEY_X and web: JavaScriptBridge.eval("SD.press('sling')", true)
+			elif k == KEY_R and web: JavaScriptBridge.eval("SD.press('call')", true)

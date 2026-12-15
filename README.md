@@ -27,3 +27,6 @@ It also builds `manager.html`, the Six-Day Manager (a separate page, see `manage
 
 ## Six-Day Manager
 https://crichardsonwright-rgb.github.io/six-days-ghent/manager.html is a management game on top of the race engine: a team through a winter of six meetings, with sponsors, squads, a season plan and form peaks. Any race can be ridden by hand. It is not part of the installed app.
+
+## Godot version (trial)
+https://crichardsonwright-rgb.github.io/six-days-ghent/godot/ is a laptop trial of the Madison with a 3D view made in Godot 4.8. The race is run by the same engine as the game, copied unchanged out of `index.html`; Godot draws it. `godot/` is the built page, `godot-project/` the Godot project (see its README). After an engine change, run `python3 godot-project/tools/extract_engine.py index.html godot-project/web` and export again.

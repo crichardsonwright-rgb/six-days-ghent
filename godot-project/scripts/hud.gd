@@ -1,0 +1,176 @@
+extends Control
+## Everything on the play view: bars, rider list, lap counter, big-event pop-ups, the sling timing bar, title and results.
+
+var st := {}            # static race info
+var slow := {}          # table, events (a few times a second)
+var f := PackedFloat32Array()
+var mode := "title"     # title | race | paused | results
+var web := true
+var cam_name := ""
+var _font: Font
+var _flash_t := -99.0
+var _flash := ""
+var _last_qte_time := -99.0
+var now := 0.0
+
+func _ready() -> void:
+	_font = ThemeDB.fallback_font
+	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _process(dt: float) -> void:
+	now += dt
+	if slow.has("lastQte") and slow.lastQte != null and float(slow.lastQte.time) != _last_qte_time:
+		_last_qte_time = float(slow.lastQte.time)
+		if mode == "race": _flash = str(slow.lastQte.quality).to_upper() + " SLING"; _flash_t = now
+	queue_redraw()
+
+func _txt(p: Vector2, t: String, size: int, c := Color.WHITE, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+	draw_string(_font, p, t, al, w, size, c)
+
+func _panel(r: Rect2, c := Color(0.04, 0.05, 0.08, 0.72), rad := 10) -> void:
+	var sb := StyleBoxFlat.new(); sb.bg_color = c; sb.set_corner_radius_all(rad)
+	draw_style_box(sb, r)
+
+func _bar(r: Rect2, frac: float, c: Color, back := Color(1, 1, 1, 0.12)) -> void:
+	_panel(r, back, 5)
+	if frac > 0.005: _panel(Rect2(r.position, Vector2(r.size.x * clampf(frac, 0, 1), r.size.y)), c, 5)
+
+func _vbar(r: Rect2, frac: float, c: Color, label: String, mark: float) -> void:
+	_panel(r, Color(1, 1, 1, 0.13), 5)
+	var fr := clampf(frac, 0.0, 1.0)
+	if fr > 0.01: _panel(Rect2(r.position.x, r.position.y + r.size.y * (1.0 - fr), r.size.x, r.size.y * fr), c, 5)
+	if mark >= 0.0: draw_rect(Rect2(r.position.x - 4, r.position.y + r.size.y * (1.0 - mark) - 1, r.size.x + 8, 2), Color(1, 1, 1, 0.85))
+	if label != "": _txt(Vector2(r.position.x - 12, r.end.y + 18), label, 11, Color(0.65, 0.7, 0.8), HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 24)
+
+## one status chip with a small drawn icon; returns the y for the next chip up
+func _chip(y: float, icon: String, text: String, c: Color) -> float:
+	var x := 200.0; var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 58
+	_panel(Rect2(x, y, w, 34), Color(0.04, 0.05, 0.08, 0.78), 17)
+	var o := Vector2(x + 22, y + 17)
+	match icon:
+		"wind":
+			for i in 3: draw_line(o + Vector2(-10, -7 + i * 7), o + Vector2(10 - i * 5, -7 + i * 7), c, 2.5, true)
+		"draft":
+			for i in 2: draw_polyline(PackedVector2Array([o + Vector2(-9 + i * 9, -8), o + Vector2(-1 + i * 9, 0), o + Vector2(-9 + i * 9, 8)]), c, 2.5, true)
+		"lead":
+			draw_colored_polygon(PackedVector2Array([o + Vector2(0, -10), o + Vector2(10, 8), o + Vector2(0, 3), o + Vector2(-10, 8)]), c)
+		"sprint":
+			draw_colored_polygon(PackedVector2Array([o + Vector2(3, -11), o + Vector2(-7, 2), o + Vector2(-1, 2), o + Vector2(-4, 11), o + Vector2(7, -3), o + Vector2(1, -3)]), c)
+		"blown":
+			draw_line(o + Vector2(-8, -8), o + Vector2(8, 8), c, 3.5, true); draw_line(o + Vector2(8, -8), o + Vector2(-8, 8), c, 3.5, true)
+		"change":
+			draw_arc(o, 8.5, 0.6, PI + 0.3, 12, c, 2.5, true); draw_arc(o, 8.5, PI + 0.9, TAU + 0.0, 12, c, 2.5, true)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(-12, -5), o + Vector2(-4, -5), o + Vector2(-8, 2)]), c); draw_colored_polygon(PackedVector2Array([o + Vector2(12, 5), o + Vector2(4, 5), o + Vector2(8, -2)]), c)
+	_txt(Vector2(x + 42, y + 23), text, 15, c)
+	return y - 40.0
+
+func _draw() -> void:
+	var vs := get_viewport_rect().size; var W := vs.x; var H := vs.y
+	if mode == "title": _draw_title(W, H); return
+	if f.size() < 16: return
+	var per := 12; var head := 16
+	var pid := int(f[4]); var oid := int(f[5])
+	# ---- lap counter, top left
+	_panel(Rect2(18, 16, 300, 96))
+	_txt(Vector2(34, 44), str(st.get("event", "Madison")).to_upper(), 16, Color(1, 0.82, 0.3))
+	var t := f[0]
+	_txt(Vector2(34, 80), "LAP %d / %d" % [mini(int(f[1]) + 1, int(f[2])), int(f[2])], 30)
+	var ns := int(f[12]); var to := ns - int(f[1])
+	_txt(Vector2(34, 102), ("Sprint this lap" if to <= 1 else "Sprint in %d laps" % to) if ns > 0 and f[3] < 0.5 else "", 15, Color(0.8, 0.85, 0.95))
+	_txt(Vector2(220, 44), "%d:%02d" % [int(maxf(t, 0)) / 60, int(maxf(t, 0)) % 60], 16, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 84)
+	# ---- rider list, right
+	var table: Array = slow.get("table", [])
+	if table.size() > 0:
+		var x := W - 418.0; var y := 16.0; var rh := 25.0
+		_panel(Rect2(x, y, 400, 34 + rh * table.size()))
+		_txt(Vector2(x + 44, y + 22), "RIDER", 12, Color(0.65, 0.7, 0.8)); _txt(Vector2(x + 178, y + 22), "KM/H", 12, Color(0.65, 0.7, 0.8))
+		_txt(Vector2(x + 228, y + 22), "LAPS", 12, Color(0.65, 0.7, 0.8)); _txt(Vector2(x + 274, y + 22), "PTS", 12, Color(0.65, 0.7, 0.8)); _txt(Vector2(x + 314, y + 22), "DOING", 12, Color(0.65, 0.7, 0.8))
+		for i in table.size():
+			var r: Dictionary = table[i]; var yy := y + 30 + rh * i
+			if r.me: _panel(Rect2(x + 4, yy, 392, rh - 2), Color(1, 1, 1, 0.14), 5)
+			var col := Color(1, 1, 1) if not r.out else Color(1, 1, 1, 0.35)
+			_txt(Vector2(x + 10, yy + 18), str(i + 1), 13, Color(0.65, 0.7, 0.8))
+			draw_circle(Vector2(x + 34, yy + 12), 7, Color.html(r.color))
+			_txt(Vector2(x + 48, yy + 18), str(r.name), 15, col)
+			_txt(Vector2(x + 172, yy + 18), "%.0f" % float(r.kmh), 15, col, HORIZONTAL_ALIGNMENT_RIGHT, 40)
+			var lp := int(r.laps)
+			_txt(Vector2(x + 226, yy + 18), ("+%d" % lp) if lp > 0 else str(lp), 15, Color(0.45, 0.9, 0.55) if lp > 0 else (Color(1, 0.5, 0.45) if lp < 0 else col), HORIZONTAL_ALIGNMENT_RIGHT, 34)
+			_txt(Vector2(x + 268, yy + 18), str(int(r.pts)), 15, col, HORIZONTAL_ALIGNMENT_RIGHT, 34)
+			_txt(Vector2(x + 314, yy + 18), "YOU" if r.me else str(r.status), 12, Color(1, 0.82, 0.3) if r.me else Color(0.7, 0.75, 0.85))
+	# ---- my rider: upright bars down the left edge, status chips beside them; the middle of the screen stays clear
+	if pid >= 0 and pid * per + head + per <= f.size():
+		var k := head + pid * per
+		var v := f[k + 2]; var fl := int(f[k + 4]); var eff := f[k + 6]; var res := f[k + 7]; var thr := f[k + 8]; var dr := f[k + 9]; var maxr := f[k + 11]
+		var bh := 230.0; var bx := 30.0; var by := H - 118.0 - bh
+		_panel(Rect2(14, by - 34, 172, bh + 138))
+		_vbar(Rect2(bx, by, 26, bh), thr / 1.3, Color(0.35, 0.7, 1.0) if thr <= 1.0 else Color(1, 0.6, 0.2), "EFF", 1.0 / 1.3)
+		_txt(Vector2(bx - 12, by - 12), "%d%%" % int(round(thr * 100)), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 50)
+		_vbar(Rect2(bx + 42, by, 26, bh), eff, Color(0.95, 0.25, 0.2), "RED", -1.0)
+		_vbar(Rect2(bx + 84, by, 26, bh), res / 100.0, Color(0.4, 0.85, 0.5), "TANK", maxr / 100.0)
+		if oid >= 0 and oid != pid:
+			var ko := head + oid * per
+			_vbar(Rect2(bx + 126, by + bh * 0.4, 9, bh * 0.6), f[ko + 6], Color(0.95, 0.25, 0.2), "", -1.0)
+			_vbar(Rect2(bx + 139, by + bh * 0.4, 9, bh * 0.6), f[ko + 7] / 100.0, Color(0.4, 0.85, 0.5), "", -1.0)
+			_txt(Vector2(bx + 112, by + bh + 18), "MATE", 11, Color(0.65, 0.7, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 50)
+		_txt(Vector2(26, H - 34), "%.0f" % (v * 3.6), 50); _txt(Vector2(122, H - 34), "km/h", 14, Color(0.7, 0.75, 0.85))
+		# status chips
+		var cy := H - 62.0
+		if fl & 4: cy = _chip(cy, "lead", "LEADING", Color(1, 0.82, 0.3))
+		elif dr > 0.03: cy = _chip(cy, "draft", "DRAFT %d%%" % int(round(dr * 100)), Color(0.45, 0.9, 0.55))
+		else: cy = _chip(cy, "wind", "IN THE WIND", Color(1, 0.6, 0.45))
+		if fl & 1: cy = _chip(cy, "sprint", "SPRINT", Color(1, 0.85, 0.2))
+		if fl & 2: cy = _chip(cy, "blown", "BLOWN", Color(1, 0.3, 0.25))
+		if f[15] > 0.5: cy = _chip(cy, "change", "CHANGE CALLED", Color(0.5, 0.8, 1.0))
+	# ---- sling timing bar
+	if f[6] > 0.5 and f[8] > 0.0:
+		var qw := 520.0; var qx := W / 2 - qw / 2; var qy := H * 0.36
+		_panel(Rect2(qx - 16, qy - 40, qw + 32, 84), Color(0.04, 0.05, 0.08, 0.85))
+		_txt(Vector2(qx, qy - 12), "HAND SLING: press X on the gold", 18, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, qw)
+		_bar(Rect2(qx, qy, qw, 26), 0.0, Color.WHITE)
+		var g0 := (f[9] - f[10]) / f[8]; var g1 := (f[9] + f[10]) / f[8]; var p0 := (f[9] - f[11]) / f[8]; var p1 := (f[9] + f[11]) / f[8]
+		draw_rect(Rect2(qx + qw * g0, qy, qw * (g1 - g0), 26), Color(0.35, 0.8, 0.45)); draw_rect(Rect2(qx + qw * p0, qy, qw * (p1 - p0), 26), Color(1, 0.82, 0.3))
+		draw_rect(Rect2(qx + qw * clampf(f[7] / f[8], 0, 1) - 3, qy - 8, 6, 42), Color.WHITE)
+	if now - _flash_t < 1.6:
+		var fc := Color(1, 0.82, 0.3) if _flash.begins_with("PERFECT") else (Color(0.45, 0.9, 0.55) if _flash.begins_with("GOOD") else Color(1, 0.5, 0.45))
+		_txt(Vector2(0, H * 0.3), _flash, 40, fc, HORIZONTAL_ALIGNMENT_CENTER, W)
+	# ---- big events
+	var evs: Array = slow.get("events", [])
+	if evs.size() > 0 and mode == "race":
+		var e: Dictionary = evs[evs.size() - 1]
+		var age := t - float(e.t)
+		if age >= 0.0 and age < 4.5:
+			var a := clampf(4.5 - age, 0, 1)
+			var tw := _font.get_string_size(str(e.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 48
+			_panel(Rect2(W / 2 - tw / 2, 110, tw, 46), Color(0.85, 0.2, 0.15, 0.9 * a) if str(e.kind) == "crash" else Color(0.06, 0.08, 0.14, 0.88 * a), 23)
+			_txt(Vector2(W / 2 - tw / 2, 142), str(e.text), 26, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, tw)
+	if t < 0.0 and mode == "race":
+		_txt(Vector2(0, H * 0.3), str(int(ceil(-t))), 120, Color(1, 1, 1, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
+		_txt(Vector2(0, H * 0.3 + 40), "rolling lap", 20, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
+	if mode == "paused":
+		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
+		_txt(Vector2(0, H * 0.42), "PAUSED", 64, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
+		_txt(Vector2(0, H * 0.42 + 50), "P to carry on  ·  N for a new race", 20, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
+		var keys := ["W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint", "R    call a change", "X    hand sling", "click, then mouse    look round  (right click re-centres)", "C    camera: %s" % cam_name, "F    full screen"]
+		for i in keys.size(): _txt(Vector2(0, H * 0.42 + 100 + i * 28), keys[i], 18, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, W)
+	if mode == "results":
+		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.6))
+		var out := str(slow.get("over", ""))
+		_txt(Vector2(0, 150), "RACE OVER" if out != "crash" else "CRASHED OUT", 56, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, W)
+		for i in table.size():
+			var r2: Dictionary = table[i]; var yy2 := 210.0 + 34 * i; var x0 := W / 2 - 300
+			if r2.me: _panel(Rect2(x0 - 10, yy2 - 24, 620, 32), Color(1, 1, 1, 0.14), 6)
+			_txt(Vector2(x0, yy2), str(i + 1), 22, Color(0.7, 0.75, 0.85)); draw_circle(Vector2(x0 + 50, yy2 - 8), 9, Color.html(r2.color))
+			_txt(Vector2(x0 + 72, yy2), "%d  %s" % [int(r2.num), str(r2.name)], 22)
+			_txt(Vector2(x0 + 400, yy2), "%+d laps" % int(r2.laps) if int(r2.laps) != 0 else "same lap", 20, Color(0.8, 0.85, 0.95)); _txt(Vector2(x0 + 530, yy2), "%d pts" % int(r2.pts), 20)
+		_txt(Vector2(0, H - 80), "ENTER for another race", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
+
+func _draw_title(W: float, H: float) -> void:
+	draw_rect(Rect2(0, H * 0.5 - 180, W, 360), Color(0.02, 0.03, 0.05, 0.62))
+	_txt(Vector2(0, H * 0.5 - 70), "SIX DAYS OF GHENT", 96, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
+	_txt(Vector2(0, H * 0.5 - 20), "THE MADISON", 34, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, W)
+	if web:
+		_txt(Vector2(0, H * 0.5 + 60), "Press  1  for 20 laps   ·   2  for 40 laps   ·   3  for 60 laps", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
+		_txt(Vector2(0, H * 0.5 + 104), "You ride team 7 in white. W/S effort, A/D steer, SPACE or SHIFT sprint, R call a change, X hand sling, mouse to look round. P shows the keys.", 17, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
+	else:
+		_txt(Vector2(0, H * 0.5 + 60), "Desktop preview: a recorded race. ENTER for the saddle view, C to change camera.", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
+	_txt(Vector2(0, H * 0.5 + 150), "Godot build · the race engine underneath is the same one as the app", 14, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, W)
