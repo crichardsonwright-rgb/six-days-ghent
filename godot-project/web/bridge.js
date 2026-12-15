@@ -96,6 +96,169 @@
   }
   // 'Save and quit', 'Main menu', or quitting from the pause panel (which keeps the save made when the event started)
   function progQuit(save) { if (save) saveGame(); SIX = null; curEv = null; }
+  // ---- two players on two laptops: the link (the app's NET block: link, hostGame, joinGame, hostReceive, hostTick, guestSend, netPause) ----
+  // The host runs the race. Simpler than the app's mirror race: the host sends what this bridge already makes, built for the guest's team (the
+  // frame array 20 times a second, the slow words 5 times a second, the static info now and then), and the guest's Godot draws from those,
+  // rolling riders on between packets at their own speed. The guest sends its controls as the app does. Laptops find each other through PeerJS;
+  // with #local on the end of the address two tabs of one browser link up instead, which is how it is tested. The link id is not the app's,
+  // so a Godot host and an app guest cannot join each other by accident: the two versions are not made to talk to each other.
+  const NET_ID = 'sixdays-godot-', LOCAL = typeof location !== 'undefined' && location.hash === '#local';
+  const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const NOT_LINKED = 'Not linked yet. One laptop clicks Host and reads out the code; the other types it in and clicks Join.';
+  const NO_LIB = 'Two-player linking is not available here: the linking service did not load. Check this laptop is online and reload.';
+  const NET = { mode: 'solo', code: '', tr: null, peerAt: 0, snapAt: 0, sendAt: 0, slowAt: 0, gameId: 0, stKind: '', status: NOT_LINKED, scr: 'lobby',
+    remote: { st: 0, thr: 0, sp: 0 }, seen: { sl: 0, ca: 0, pz: 0 }, pendSling: null, pendCall: false, pz: 0, pzw: '',
+    out: { st: 0, thr: 0, sp: 0, sl: 0, slT: null, ca: 0, pz: 0, pzw: '' }, snapN: 0, oGame: -1, gone: false, timer: null };
+  let G = { on: false, g: -1, st: null, sl: null, f: null, at: 0, scr: 'lobby' };      // the guest's copy of the host's race
+  const mirror = () => NET.mode === 'guest' && G.on;
+  const peerHere = () => NET.peerAt > 0 && clock() - NET.peerAt < 3000;
+  const r3 = x => Math.round((x || 0) * 1000) / 1000;
+  const H2H_HOST = 'Head to head: you ride team 7 (white), your rival rides team 6 (light blue).', H2H_GUEST = 'Head to head: you ride team 6 (light blue), the host rides team 7 (white).';
+  function mpStatus(msg, kind) { NET.status = msg; NET.stKind = kind || ''; }
+  // PeerJS is fetched when the page opens, as the app's page does (not needed for the two-tab test link)
+  if (typeof document !== 'undefined' && !LOCAL && typeof root.Peer === 'undefined') { try { const sc = document.createElement('script'); sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; sc.async = true; document.head.appendChild(sc); } catch (e) {} }
+  // the link: PeerJS between two devices, or a channel between two tabs when testing (the app's own link())
+  function link(code, asHost, onMsg, onState) {
+    const id = NET_ID + code;
+    if (LOCAL) {
+      const bc = new BroadcastChannel(id), me = Math.random();
+      bc.onmessage = e => { if (e.data && e.data.from !== me) onMsg(e.data.tp, e.data.d); };
+      setTimeout(() => onState('open'), 0);
+      return { send: (tp, d) => bc.postMessage({ tp, d, from: me }), close: () => bc.close() };
+    }
+    if (typeof root.Peer === 'undefined') { setTimeout(() => onState('error', 'nolib'), 0); return null; }
+    let conn = null; const peer = asHost ? new root.Peer(id) : new root.Peer();
+    const wire = c => { conn = c; c.on('data', m => { if (m && m.tp) onMsg(m.tp, m.d); }); c.on('close', () => { if (conn === c) { conn = null; onState('closed'); } }); c.on('error', () => {}); };
+    peer.on('open', () => {
+      if (asHost) { onState('open'); return; }
+      const c = peer.connect(id, { serialization: 'json', reliable: false });   // game traffic: newest state wins, nothing queues behind a lost packet
+      c.on('open', () => { wire(c); onState('open'); });
+    });
+    if (asHost) peer.on('connection', c => { if (conn && conn.open) { c.on('open', () => c.close()); return; } c.on('open', () => wire(c)); });
+    peer.on('error', e => onState('error', e && e.type));
+    peer.on('disconnected', () => { try { if (!peer.destroyed) peer.reconnect(); } catch (er) {} });
+    return { send: (tp, d) => { if (conn && conn.open) { try { conn.send({ tp, d }); } catch (er) {} } }, close: () => { try { peer.destroy(); } catch (er) {} } };
+  }
+  const randCode = () => { const a = 'abcdefghjkmnpqrstuvwxyz'; let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+  function netReset() {
+    NET.peerAt = 0; NET.snapAt = 0; NET.sendAt = 0; NET.slowAt = 0; NET.gone = false; NET.remote = { st: 0, thr: 0, sp: 0 }; NET.seen = { sl: 0, ca: 0, pz: 0 }; NET.pendSling = null; NET.pendCall = false;
+    NET.out = { st: 0, thr: 0, sp: 0, sl: 0, slT: null, ca: 0, pz: 0, pzw: '' }; NET.snapN = 0; NET.oGame = -1; G = { on: false, g: -1, st: null, sl: null, f: null, at: 0, scr: 'lobby' };
+    if (!NET.timer && typeof setInterval !== 'undefined') NET.timer = setInterval(netTimer, 25);
+  }
+  function hostGame() {
+    if (NET.tr) NET.tr.close();
+    netReset(); NET.code = randCode(); NET.mode = 'host'; mpStatus('Opening a race…');
+    NET.tr = link(NET.code, true, onNet, (st, why) => {
+      if (NET.mode !== 'host') return;
+      if (st === 'open') mpStatus('Hosting. On the other laptop, open this page, choose Multiplayer, type ' + NET.code.toUpperCase() + ' in the code box and click Join. Waiting for your rival…', 'amber');
+      else if (st === 'error' && why === 'unavailable-id') hostGame();
+      else if (st === 'error' && !peerHere()) { leaveGame(true); mpStatus(why === 'nolib' ? NO_LIB : 'Could not reach the linking service (' + why + '). Check the internet connection and try again.', 'red'); }
+    });
+  }
+  function joinGame(c0) {
+    const code = String(c0 || '').trim().toLowerCase();
+    if (!/^[a-z]{4}$/.test(code)) { mpStatus('Type the four-letter code from the host laptop.', 'red'); return; }
+    if (NET.tr) NET.tr.close();
+    netReset(); NET.code = code; NET.mode = 'guest'; mpStatus('Joining ' + code.toUpperCase() + '…', 'amber');
+    NET.tr = link(code, false, onNet, (st, why) => {
+      if (NET.mode !== 'guest') return;
+      if (st === 'open') mpStatus('Linked. Waiting for the host…', 'amber');
+      else if (st === 'closed') { NET.gone = true; mpStatus('The host has gone. Leave, and join again when they are back.', 'red'); }
+      else if (st === 'error') { leaveGame(true); mpStatus(why === 'peer-unavailable' ? 'No race found with code ' + code.toUpperCase() + '. Check the code on the host laptop.' : why === 'nolib' ? NO_LIB : 'Could not link up (' + why + '). Try again.', 'red'); }
+    });
+  }
+  function leaveGame(keepMsg) {
+    if (NET.tr) NET.tr.close();
+    NET.tr = null; NET.mode = 'solo'; NET.code = ''; NET.peerAt = 0; NET.snapAt = 0; G.on = false; GV = null;
+    if (keepMsg !== true) mpStatus(NOT_LINKED);
+  }
+  function onNet(tp, d) {
+    if (!d || typeof d !== 'object') return;
+    if (NET.mode === 'host' && tp === 'in') hostReceive(d);
+    else if (NET.mode === 'guest' && tp === 'st') guestReceive(d);
+  }
+  // ---------- host ----------
+  function hostReceive(d) {
+    const was = peerHere(); NET.peerAt = clock();
+    if (!was) NET.seen = { sl: d.sl | 0, ca: d.ca | 0, pz: d.pz | 0 };      // back after a drop (or a new guest): start counting their presses from here
+    if (!was || NET.stKind === 'green') mpStatus('Linked. ' + H2H_HOST + (NET.scr === 'lobby' ? ' Click Start when ready.' : NET.scr === 'pause' ? ' Press P to carry on.' : ''), 'green');
+    const rm = NET.remote; rm.st = Math.max(-1, Math.min(1, +d.st || 0)); rm.thr = Math.max(-1, Math.min(1, +d.thr || 0)); rm.sp = d.sp ? 1 : 0;
+    if ((d.sl | 0) > NET.seen.sl) { NET.seen.sl = d.sl | 0; NET.pendSling = typeof d.slT === 'number' ? d.slT : -1; }
+    if ((d.ca | 0) > NET.seen.ca) { NET.seen.ca = d.ca | 0; NET.pendCall = true; }
+    if ((d.pz | 0) > NET.seen.pz) { NET.seen.pz = d.pz | 0; NET.pz++; NET.pzw = d.pzw === 'resume' ? 'resume' : 'pause'; }      // Godot does the pausing: it reads pz / pzw from net()
+  }
+  function hostSend(now) {
+    const d = { g: NET.gameId, hh: 1, scr: NET.scr };
+    if (NET.scr === 'lobby' || !R || R.opts.autopilot || !GV) d.scr = 'lobby';
+    else {
+      NET.snapN++; const fresh = NET.oGame !== NET.gameId;
+      if (NET.snapN % 8 === 1 || fresh) { d.st = GV.stat; NET.oGame = NET.gameId; }      // the static info only now and then: it never changes mid-race
+      d.f = asGuest(() => Array.from(frame(), r3));
+      if (fresh || d.st || now - NET.slowAt >= 200 || NET.scr !== NET.sentScr) { NET.slowAt = now; d.sl = asGuest(slowObj); }
+    }
+    NET.sentScr = NET.scr; NET.bytes = JSON.stringify(d).length; NET.tr.send('st', d);
+  }
+  // ---------- guest ----------
+  function guestReceive(d) {
+    const first = !NET.snapAt; NET.snapAt = clock(); NET.gone = false;
+    if (first || NET.stKind !== 'green') mpStatus('Linked. ' + H2H_GUEST + ' The host starts the race.', 'green');
+    if (d.scr === 'lobby' || !d.f) { G.on = false; G.scr = 'lobby'; return; }
+    if (d.g !== G.g || !G.st) { if (!d.st || !d.sl) return; G.g = d.g; G.st = d.st; G.sl = null; }      // a new race: wait for the packet that carries its static info
+    G.f = Float32Array.from(d.f); G.at = NET.snapAt; if (d.sl) G.sl = d.sl; G.scr = d.scr; G.on = true;
+  }
+  // between packets, roll every rider on at their own speed so the picture runs smoothly (the app's guestExtrapolate)
+  function guestFrame(steer, thr, sprint) {
+    const o = NET.out, st = Math.max(-1, Math.min(1, +steer || 0)), th = Math.max(-1, Math.min(1, +thr || 0)), sp = sprint ? 1 : 0, racing = G.scr === 'race';
+    const ch = st !== o.st || th !== o.thr || sp !== o.sp; o.st = racing ? st : 0; o.thr = racing ? th : 0; o.sp = racing ? sp : 0; if (ch) guestSend(true);
+    const f = new Float32Array(G.f), late = (clock() - G.at) / 1000, age = racing && f[3] < 0.5 ? Math.min(0.15, late) : 0, n = f[13] | 0;
+    if (age > 0) {
+      for (let i = 0; i < n; i++) { const k = HEAD + i * PER; if (f[k + 3] === 0 || f[k + 3] === 1) { const ds = f[k + 2] * SIM.pathFactor(f[k], f[k + 1]) * age; f[k] = SIM.mod(f[k] + ds, SIM.LAP); f[k + 5] += ds; } }
+      f[0] += age; if (f[6] > 0.5) f[7] += Math.min(0.3, late);
+    }
+    return f;
+  }
+  function guestSend(force) {
+    const now = clock();
+    if (!NET.tr || (!force && now - NET.sendAt < 100)) return;
+    NET.sendAt = now; const o = NET.out, racing = mirror() && G.scr === 'race';
+    NET.tr.send('in', { st: racing ? o.st : 0, thr: racing ? o.thr : 0, sp: racing ? o.sp : 0, sl: o.sl, slT: o.slT, ca: o.ca, pz: o.pz, pzw: o.pzw });
+  }
+  // the guest's X and R: the sling press carries the time its player saw on their own screen (the app's netSling, netCall)
+  function guestPress(what) {
+    if (G.scr !== 'race') return;
+    if (what === 'sling') { if (G.f && G.f[6] > 0.5) { NET.out.sl++; NET.out.slT = r3(G.f[7] + Math.min(0.3, (clock() - G.at) / 1000)); guestSend(true); } }
+    else if (what === 'call') { NET.out.ca++; guestSend(true); }
+  }
+  // runs by itself 40 times a second, whether or not Godot is stepping the race (it does not while paused or on the results)
+  function netTimer() {
+    if (!NET.tr) return; const now = clock();
+    if (NET.mode === 'host') {
+      if (now - NET.sendAt >= (NET.scr === 'race' ? 50 : 400)) { NET.sendAt = now; hostSend(now); }
+      if (!peerHere() && NET.peerAt) {
+        if (NET.scr === 'race' || NET.scr === 'pause') { if (NET.stKind !== 'red') mpStatus('Your rival has dropped out. The race is paused until they are back.', 'red'); }
+        else if (NET.stKind === 'green') mpStatus('Your rival has gone. Waiting for them to join again with code ' + NET.code.toUpperCase() + '…', 'amber');
+      }
+    } else if (NET.mode === 'guest') {
+      guestSend(false);
+      const ok = NET.snapAt && now - NET.snapAt < 3000;
+      if (!ok && NET.snapAt && NET.stKind !== 'red') mpStatus('Lost the host laptop. Check it still has the game open, or Leave and join again.', 'red');
+    }
+  }
+  // Godot asks this every frame, saying which screen it is on; the answer only changes when something has
+  function net(scr) {
+    if (NET.mode === 'host') NET.scr = scr === 'race' ? 'race' : scr === 'paused' ? 'pause' : scr === 'results' ? 'results' : 'lobby';
+    const guest = NET.mode === 'guest', lost = guest && (NET.gone || (NET.snapAt > 0 && clock() - NET.snapAt >= 3000));
+    return JSON.stringify({ mode: NET.mode, code: NET.code.toUpperCase(), status: NET.status, kind: NET.stKind, local: LOCAL,
+      linked: NET.mode === 'host' ? peerHere() : guest ? NET.snapAt > 0 && !lost : false, met: NET.mode === 'host' ? NET.peerAt > 0 : NET.snapAt > 0,
+      on: mirror(), g: guest ? G.g : NET.gameId, scr: guest ? (G.on ? (lost && G.scr === 'race' ? 'pause' : G.scr) : 'lobby') : NET.scr, pz: NET.pz, pzw: NET.pzw });
+  }
+  function netStat() { return JSON.stringify(G.st || {}); }      // the guest: the static info of the host's race
+  function netCmd(what, arg) {
+    if (what === 'host') hostGame();
+    else if (what === 'join') joinGame(arg);
+    else if (what === 'leave') leaveGame();
+    else if (what === 'pause' || what === 'resume') { if (NET.mode === 'guest') { NET.out.pz++; NET.out.pzw = what; guestSend(true); } }      // the guest asks; the host's screen decides (the app's netPause)
+  }
   function create(json) {
     const o = Object.assign({ crashes: true, startRider: 'R', seed: 1 + Math.floor(Math.random() * 9000) }, RULES, JSON.parse(json || '{}'));   // no laps here: each event has its own length
     if (o.prog) {
@@ -105,28 +268,66 @@
       if (!SIX || SIX.length !== len || SIX.night > 6) SIX = SIM.sixNew(len);
       curEv = SIM.sixCurrent(SIX); o.crashes = CRASH; Object.assign(o, SIM.sixOpts(SIX)); delete o.prog; delete o.fresh;
     } else if (!o.autopilot) { SIX = null; curEv = null; }
+    // head to head: the host's race has a second ridden team (the app's start(): rival 5 is team 6, light blue, starting on its Roller)
+    const h2h = !!o.h2h && NET.mode === 'host' && !o.autopilot && !o.prog; delete o.h2h;
+    if (h2h) { o.rival = 5; o.rivalStart = 'R'; SIX = null; curEv = null; }
     R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; sixDone = null;
     const inProg = !!SIX && !o.autopilot; if (inProg) saveGame(); CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
-    return JSON.stringify({
+    GV = null;
+    if (h2h && R.rival) {
+      NET.gameId++; R.qteGrace = 0.35; R.jointSling = false; NET.pendSling = null; NET.pendCall = false; NET.sendAt = 0;
+      GV = { CUE: { items: [], lastT: -1e9, prev: { q: null }, broken: false }, RES: null, rode: -1, stat: null };
+      GV.stat = asGuest(() => staticInfo(false));
+    }
+    return JSON.stringify(staticInfo(inProg));
+  }
+  // what never changes in a race, for whoever is looking: 'player' and 'isPlayer' are the team of the view
+  function staticInfo(inProg) {
+    return {
       lap: SIM.LAP, width: SIM.W, rBend: SIM.R_BEND, straight: SIM.STRAIGHT, lanes: SIM.LANE, head: HEAD, per: PER,
       event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, ev: R.event || 'madison', laps: R.laps, player: R.player.num,
       prog: inProg, solo: !!R.solo, tt: !!R.tt, elim: !!R.elim, auto: !!R.opts.autopilot, crashes: !!R.opts.crashes, minutes: R.opts.minutes || 0, endLaps: R.endLaps || 0,
-      teams: R.teams.map(t => ({ num: t.num, name: t.name, color: t.color, isPlayer: !!t.isPlayer, riders: t.riders.map(r => ({ id: r.id, name: r.name, type: r.type })) }))
-    });
+      h2h: !!R.rival,
+      teams: R.teams.map(t => ({ num: t.num, name: t.name, color: t.color, isPlayer: R.rival ? t === R.player : !!t.isPlayer, riders: t.riders.map(r => ({ id: r.id, name: r.name, type: r.type })) }))
+    };
   }
-  function press(what) { if (what === 'sling') sling = true; else if (what === 'call') call = true; }
+  // head to head: the same race as the guest sees it. The bridge reads R.player everywhere, so for the guest's frame, words and result the
+  // rival team stands in as R.player (the app does the same for the guest's results), with its own sling bar, call-outs, result and last rider
+  let GV = null;
+  function asGuest(fn) {
+    const p = R.player, q = R.qte, lq = R.lastQte, c = CUE, rs = RES, rd = rode;
+    R.player = R.rival; R.qte = R.rival.qte || null; R.lastQte = R.rival.lastQte || null; CUE = GV.CUE; RES = GV.RES; rode = GV.rode;
+    try { return fn(); } finally { GV.CUE = CUE; GV.RES = RES; GV.rode = rode; R.player = p; R.qte = q; R.lastQte = lq; CUE = c; RES = rs; rode = rd; }
+  }
+  function press(what) {
+    if (mirror()) { guestPress(what); return; }
+    if (what === 'sling') sling = true; else if (what === 'call') call = true;
+  }
   // advance by real seconds; returns one Float32Array: header then PER floats a rider
   function tick(real, steer, thr, sprint, speed) {
+    if (mirror()) return guestFrame(steer, thr, sprint);
     if (!R) return new Float32Array(0);
     acc += Math.min(0.1, real) * (speed || 1);
     let first = true;
     while (acc >= DT && !R.finished) {
-      const input = R.opts.autopilot ? {} : { steer: steer, throttleDelta: thr * 0.5 * DT, sprint: !!sprint };
-      if (first) { if (sling) input.slingPress = true; if (call) input.callToggle = true; sling = call = false; first = false; }
+      let input = R.opts.autopilot ? {} : { steer: steer, throttleDelta: thr * 0.5 * DT, sprint: !!sprint };
+      if (first) { if (sling) input.slingPress = true; if (call) input.callToggle = true; sling = call = false; }
+      if (GV) {      // head to head: each team gets its own player's controls (the app's tickInput)
+        const rm = NET.remote, ri = { steer: rm.st, throttleDelta: rm.thr * 0.5 * DT, sprint: !!rm.sp };
+        if (first) { if (NET.pendSling !== null) { ri.slingPress = true; if (NET.pendSling >= 0) ri.slingT = NET.pendSling; } if (NET.pendCall) ri.callToggle = true; NET.pendSling = null; NET.pendCall = false; }
+        input = { byTeam: { [R.player.num]: input, [R.rival.num]: ri } };
+      }
+      first = false;
       SIM.step(R, DT, input); acc -= DT; cueTrack(); if (R.player.active) rode = R.player.active.id;
+      if (GV) asGuest(() => { cueTrack(); if (R.player.active) rode = R.player.active.id; });
     }
     if (R.player.active) rode = R.player.active.id;
-    if (R.elim && R.player.elimOut && !R.finished && !R.opts.autopilot) { let n = 0; while (!R.finished && n++ < 3000) SIM.step(R, DT, {}); }   // you are out: run the rest through quickly (the app's own rule)
+    // you are out: run the rest through quickly (the app's own rule). Head to head: only once both of you are out, so the one still in can ride on
+    if (R.elim && R.player.elimOut && (!GV || R.rival.elimOut || R.rival.out) && !R.finished && !R.opts.autopilot) { let n = 0; while (!R.finished && n++ < 3000) SIM.step(R, DT, {}); }
+    return frame();
+  }
+  // one Float32Array for the view: header then PER floats a rider
+  function frame() {
     const n = R.riders.length, f = new Float32Array(HEAD + n * PER), P = R.player, q = R.qte;
     const pa = P.active, po = pa ? SIM.partnerOf(pa) : P.riders[0];
     f[0] = R.time; f[1] = R.lapsDone; f[2] = R.laps; f[3] = R.finished ? 1 : 0; f[4] = pa ? pa.id : -1; f[5] = po ? po.id : -1;
@@ -182,7 +383,7 @@
     if (inMove.length) { const mine = inMove.includes(R.player); txt = (mine ? 'YOU ARE CLEAR' + (inMove.length > 1 ? ' with ' + inMove.filter(t => t !== R.player).map(t => t.num).join(', ') : '') : 'MOVE: team' + (inMove.length > 1 ? 's ' : ' ') + inMove.map(t => t.num).join(', ')) + ' · +' + Math.round(R.escapeLead) + ' m · ' + (ch ? ch + ' chasing' : 'no chase'); col = '#f59e0b'; }
     else if (home.length) { txt = 'LAP CONCEDED to ' + home.map(t => t === R.player ? 'you' : t.num).join(', ') + ' · ' + Math.max(0, Math.round((R.mainTail || 0) + LAP - home[0].active.dist)) + ' m to go'; col = '#22c55e'; }
     else if (R.counter && R.time < R.counter.until) { txt = 'COUNTER WINDOW · ' + Math.ceil(R.counter.until - R.time) + ' s'; col = '#f59e0b'; }
-    const pos = R.tt ? EVNAME(R.event).toUpperCase() : (R.event !== 'madison' ? EVNAME(R.event).toUpperCase() + ' · ' : '') + 'P' + (road.indexOf(R.player) + 1) + '/' + (R.elim ? R.teams.filter(q => !q.out).length : road.length) + ' · ' + (R.timed ? 'LAP ' + (R.lapsDone + 1) + ' · ' + fmtT(R.clock - R.time) + ' left, then ' + R.endLaps + ' laps' : (R.elim ? R.teams.filter(q => !q.out).length + ' LEFT' : R.opts.minutes ? Math.max(0, R.laps - R.lapsDone) + ' LAPS TO GO' : 'LAP ' + Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps) + ' · ' + fmtT(R.time)) + (R.opts.crashes ? '' : ' · crashes off');
+    const pos = R.tt ? EVNAME(R.event).toUpperCase() : (R.event !== 'madison' ? EVNAME(R.event).toUpperCase() + ' · ' : '') + (R.elim && R.player.elimOut ? 'OUT' : 'P' + (road.indexOf(R.player) + 1) + '/' + (R.elim ? R.teams.filter(q => !q.out).length : road.length)) + ' · ' + (R.timed ? 'LAP ' + (R.lapsDone + 1) + ' · ' + fmtT(R.clock - R.time) + ' left, then ' + R.endLaps + ' laps' : (R.elim ? R.teams.filter(q => !q.out).length + ' LEFT' : R.opts.minutes ? Math.max(0, R.laps - R.lapsDone) + ' LAPS TO GO' : 'LAP ' + Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps) + ' · ' + fmtT(R.time)) + (R.opts.crashes ? '' : ' · crashes off');
     return { pos, txt, col };
   }
   // the result of the event, as the app's results screen sets it out; worked out once, when the race ends
@@ -192,7 +393,7 @@
     const me = R.player, res = inProg && sixDone !== R ? SIM.sixApply(SIX, R) : SIM.eventResult(R), mine = res.find(x => x.num === me.num), s = me.slings || {}; sixDone = R;      // the first call for a race also pays its result into the programme
     const ord = ordinal;
     RES = {
-      title: R.over === 'crash' ? 'Serious crash — your race is over' : 'Race results', event: EVNAME(ev.event) + (ev.night ? ' — ' + evWhere(ev) : ''), timeCol: res[0].time !== undefined, bare: !!R.elim,
+      title: R.over === 'crash' ? (R.rival && !R.player.out ? 'Your rival has had a serious crash — the race is over' : 'Serious crash — your race is over') : 'Race results',      // head to head: the engine ends the race for both when either ridden team has a serious crash event: EVNAME(ev.event) + (ev.night ? ' — ' + evWhere(ev) : ''), timeCol: res[0].time !== undefined, bare: !!R.elim,
       mine: 'You finished ' + ord(mine.pos) + ' of ' + res.length + (mine.laps ? ' · ' + (mine.laps > 0 ? '+' : '') + mine.laps + ' lap' + (Math.abs(mine.laps) > 1 ? 's' : '') : '') + ' · ' + mine.placing + ' points to the overall',
       rows: res.map(x => { const tm = R.teams.find(q => q.num === x.num); return { pos: x.pos, num: x.num, color: tm.color, me: tm === me,
         name: x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : ''),
@@ -222,13 +423,17 @@
   }
   // the slow-changing things, a few times a second
   function slow() {
+    if (mirror()) return JSON.stringify(G.sl || {});
     if (!R) return '{}';
+    return JSON.stringify(slowObj());
+  }
+  function slowObj() {
     const st = SIM.standings(R), n0 = Math.max(0, R.events.length - 6), ev = R.events.slice(n0).map((e, i) => ({ i: n0 + i, rev: e.rev || 0, t: e.t, kind: e.kind, text: e.text, teams: evTeams(e.text) }));
     const lq = R.lastQte ? { quality: R.lastQte.quality, time: R.lastQte.time } : null;
     // who is where: the order on the road, then the teams not riding (the app's ON THE ROAD list)
     const road = SIM.roadOrder(R), all = road.concat(R.teams.filter(t => !road.includes(t)));
     const final = !R.timed && R.nextSprintLap === R.laps;
-    return JSON.stringify({
+    return {
       time: R.time, timed: !!R.timed, clock: R.clock || 0, finished: !!R.finished, over: R.over || null, lapsDone: R.lapsDone, laps: R.laps, nextSprint: R.nextSprintLap,
       events: ev, lastQte: lq, combo: { items: CUE.items.map(i => ({ k: i.k, v: i.v, col: i.col, at: i.at })), lastT: CUE.lastT, broken: CUE.broken },
       spr: R.sprint ? 'SPRINT LAP ' + R.sprint.lap : final ? ((SIM.EVENTS[R.event] || {}).noSprints ? 'THE FINISH · first over the line wins' : 'FINAL SPRINT · double points') : nextLabel(),
@@ -238,13 +443,13 @@
       tt: R.tt ? ttInfo() : null,
       road: all.map(t => { const r = t.active; return { num: t.num, color: t.color, me: t === R.player, riding: !!r, name: (r ? r.name : t.riders[0].name), kmh: r ? r.v * 3.6 : -1, laps: t.lapGain, pts: t.points, rank: st.indexOf(t) + 1, status: statusOf(t) }; }),
       result: R.finished && !R.opts.autopilot ? result() : null,
-      table: st.map(t => ({ num: t.num, color: t.color, me: !!t.isPlayer, out: !!t.out, laps: t.lapGain, pts: t.points, name: t.active ? t.active.name : t.riders[0].name, kmh: t.active ? t.active.v * 3.6 : 0, status: (!t.isPlayer && t.ai && t.ai.role) || '' }))
-    });
+      table: st.map(t => ({ num: t.num, color: t.color, me: t === R.player, out: !!t.out, laps: t.lapGain, pts: t.points, name: t.active ? t.active.name : t.riders[0].name, kmh: t.active ? t.active.v * 3.6 : 0, status: (!t.isPlayer && t.ai && t.ai.role) || '' }))
+    };
   }
   // what the menus need to know before a race exists: the events, and the names of your pair
   function menu() {
     const ev = {}; for (const k in SIM.EVENTS) { const E = SIM.EVENTS[k]; ev[k] = { name: E.name, solo: !!E.solo, tt: !!E.tt, pick: E.pick ? E.pick.type : 'R' }; }
     return JSON.stringify({ events: ev, S: SIM.PLAYER_TEAM.S.name, R: SIM.PLAYER_TEAM.R.name });
   }
-  root.SD = { create, tick, slow, press, menu, prog, progLoad, progQuit, get R() { return R; } };
+  root.SD = { create, tick, slow, press, menu, prog, progLoad, progQuit, net, netCmd, netStat, get R() { return R; }, get NET() { return NET; }, get G() { return G; } };
 })(typeof window !== 'undefined' ? window : globalThis);

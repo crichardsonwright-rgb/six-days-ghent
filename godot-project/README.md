@@ -1,6 +1,6 @@
 # Six Days of Ghent: Godot front end
 
-A Godot 4.8 project that draws and plays the game in 3D (so far: the event menu, the Madison, the points race, the scratch race and the elimination). The race itself is run by the game's own
+A Godot 4.8 project that draws and plays the game in 3D (the event menu, all seven events, the programmes, and two-player head to head). The race itself is run by the game's own
 engine, taken unchanged from the game page (`web/sim.js`); Godot does the hall, riders, cameras, controls and HUD.
 
 - `scripts/geo.gd` track shape (same numbers as the engine), `track.gd` the hall, `rider.gd` rider and bike,
@@ -9,6 +9,8 @@ engine, taken unchanged from the game page (`web/sim.js`); Godot does the hall, 
 - `tools/extract_engine.py GAME_HTML web` refreshes `web/sim.js` and the race rules from the game page after an engine change.
 - `tools/make_replay.js SECONDS SKIP [human|ai] [event] [back]` records a race for the desktop preview (the engine is JavaScript, so it only runs live in a browser build).
 - `tools/webtest.py [points|scratch|elim|madison]` plays the browser build in headless Chrome: through the menus, the keys, the finish, the results and Race again; pictures in /tmp/web_*.png. `elim` rides to the last two, then starts again and is eliminated early.
+- Two players, head to head (the Multiplayer tile): one laptop hosts and runs the race, the other joins with the four-letter code and draws the race from what the host sends (the frame array, the slow words, the static info), each for its own team. The link is in `web/bridge.js` (PeerJS, fetched from unpkg when the page opens; with `#local` on the end of the address two tabs of one browser link up instead). Co-op and Practice are not built yet.
+- `tools/webtest_mp.py` plays head to head on two pages over the `#local` link: Host, Join, both riding, R and X from the guest, pause from either side, results, Race again, a drop-out and coming back, an elimination where the host goes out first. `tools/webtest_peer.py` does a shorter run over the real PeerJS link with a PeerJS server on the same machine (see the top of the file for what it needs).
 - Adding `?start=points` to the link starts that event at once (a test door).
 - To switch on the next event, add its key to `BUILT` in `scripts/menu.gd` once the HUD shows everything the app shows for it.
 

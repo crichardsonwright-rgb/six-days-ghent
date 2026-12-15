@@ -5,6 +5,7 @@ extends Control
 signal start(opts: Dictionary)
 signal after(what: String)      # from the results: "menu" | "pick" | "again", and in a programme "next" | "quit"
 signal load_save                # "Load saved race"
+signal net_cmd(what: String, arg: String)      # the Multiplayer screen: "host" | "join" (with the code) | "leave"
 
 const EV_INFO := [
 	["madison", "Madison", "Both riders, with relays and hand slings. Take laps and win sprints.", "you choose the length"],
@@ -19,6 +20,9 @@ const MINS := ["5", "10", "20", "30", "45", "60"]
 ## the events the Godot version can run so far; the rest are listed but cannot be started yet
 const BUILT := ["madison", "points", "scratch", "elim", "teamelim", "flying", "tt500"]
 const NOT_YET := "not in the Godot version yet"
+## head to head: the events with everyone on the track together. In a time trial each team rides alone, so there is nobody to race
+const H2H_EV := [["madison", "Madison"], ["points", "Points race"], ["scratch", "Scratch"], ["elim", "Elimination"], ["teamelim", "Team elimination"]]
+const KIND := {"red": Color(0.94, 0.27, 0.27), "green": Color(0.13, 0.77, 0.37), "amber": Color(0.96, 0.62, 0.04)}
 const DIM := Color(0.55, 0.59, 0.65)
 const AMBER := Color(0.96, 0.62, 0.04)
 
@@ -35,6 +39,10 @@ var _box: VBoxContainer
 var _bar: HBoxContainer
 var _foot: PanelContainer
 var _next: VBoxContainer
+## two players: what the link says (the bridge's SD.net(), handed on by main.gd) and the parts of the Multiplayer screen that follow it
+var net := {"mode": "solo", "status": "Not linked yet. One laptop clicks Host and reads out the code; the other types it in and clicks Join.", "kind": "", "code": "", "linked": false}
+var _mp := {}
+var _res_guest := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,10 +153,11 @@ func show_step(s: String) -> void:
 	match s:
 		"results":
 			first = _bar.get_child(_bar.get_child_count() - 1)
+			if _res_guest: first = null      # the guest's only button is Leave: Enter must not press it by habit
 		"home":
 			_head("Six Days of Ghent", "Track racing on the boards of the Kuipke: ride for team 7 against eleven other pairs.", false)
 			var a := _tile("Single player", "One event, one night, or the whole Six Days against eleven other teams.", "start here", func() -> void: show_step("type"))
-			_box.add_child(_grid(2, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two phones or laptops", Callable(), false)]))
+			_box.add_child(_grid(2, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two laptops", func() -> void: show_step("mp"))]))
 			_load_tile()
 			_box.add_child(_label("Godot build. The race engine underneath is the same one as the app.   F for full screen.", 14, DIM))
 			first = a
@@ -177,6 +186,8 @@ func show_step(s: String) -> void:
 				tiles.append(t)
 				if first == null and BUILT.has(key): first = t
 			_box.add_child(_grid(3, tiles))
+		"mp":
+			first = _mp_screen()
 		"setup":
 			var m: String = wiz.mode
 			if prog.info.has(m):
@@ -208,10 +219,85 @@ func show_step(s: String) -> void:
 			var go := _btn("Start race  >", _go, true); go.custom_minimum_size = Vector2(220, 56); foot.add_child(go)
 			_box.add_child(foot)
 			first = go
-	if first != null: first.grab_focus.call_deferred()
+	if first != null: _grab.call_deferred(first)
 	else:
 		var fo := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 		if fo != null: fo.release_focus()
+
+## The Multiplayer screen (the app's "Two players" block and the race settings under it): the mode, Host and the code, the code box and Join,
+## Leave, what the link says, and the host's race settings. Co-op and Practice are listed but cannot be chosen yet.
+func _mp_screen() -> Control:
+	var m := str(net.get("mode", "solo"))
+	_head("Multiplayer", "Two players on two laptops, both on this page. One hosts and sets the race; the other joins with the host's code.", true)
+	var mrow := _setrow("Mode", "Co-op and Practice are " + NOT_YET, "mp_mode", [["h2h", "Head to head: a team each"], ["coop", "Co-op: share a team"], ["prac", "Practice"]], "h2h")
+	for i in [1, 2]:
+		var mb: Button = mrow.get_child(1).get_child(i); mb.disabled = true; mb.focus_mode = Control.FOCUS_NONE
+	_box.add_child(mrow)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14)
+	var host := _btn("Host", func() -> void: net_cmd.emit("host", "")); host.custom_minimum_size.x = 110; host.disabled = m != "solo"; row.add_child(host)
+	var code := _label(str(net.get("code", "")) if m == "host" else "", 34); code.custom_minimum_size.x = 150; code.size_flags_vertical = Control.SIZE_SHRINK_CENTER; row.add_child(code)
+	var gap := Control.new(); gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(gap)
+	var cl := _label("Code", 18, DIM); cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; row.add_child(cl)
+	var box := LineEdit.new(); box.max_length = 4; box.placeholder_text = "abcd"; box.custom_minimum_size = Vector2(120, 50); box.add_theme_font_size_override("font_size", 24); box.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.keep_editing_on_text_submit = true; box.editable = m == "solo"; box.text = str(net.get("code", "")) if m == "guest" else ""
+	box.add_theme_stylebox_override("normal", _flat(Color(0.05, 0.06, 0.09), 10, Color(1, 1, 1, 0.25), 8)); box.add_theme_stylebox_override("focus", _flat(Color(0, 0, 0, 0), 10, AMBER, 8)); box.add_theme_stylebox_override("read_only", _flat(Color(0.10, 0.115, 0.14, 0.8), 10, Color(1, 1, 1, 0.06), 8))
+	box.text_submitted.connect(func(t: String) -> void: net_cmd.emit("join", t))
+	row.add_child(box)
+	var join := _btn("Join", func() -> void: net_cmd.emit("join", box.text)); join.custom_minimum_size.x = 110; join.disabled = m != "solo"; row.add_child(join)
+	var leave := _btn("Leave", func() -> void: net_cmd.emit("leave", "")); leave.custom_minimum_size.x = 110; leave.disabled = m == "solo"; row.add_child(leave)
+	_box.add_child(row)
+	var status := _label(str(net.get("status", "")), 17, KIND.get(str(net.get("kind", "")), Color(0.78, 0.81, 0.86)), true); status.custom_minimum_size.y = 48
+	_box.add_child(status)
+	_mp = {"mode": m, "status": status, "code": code, "start": null}
+	_box.add_child(_label("Race settings", 24))
+	if m == "guest":
+		_box.add_child(_label("The host sets the race.", 15, DIM))
+		return null      # nothing has the focus while waiting: Enter must not press Leave
+	if not H2H_EV.any(func(x: Array) -> bool: return x[0] == wiz.mode):
+		wiz.mode = "madison"; wiz.rider = "R"
+	var ev := str(wiz.mode); var one := _one_rider(ev)
+	var erow := _setrow("Event", "The time trials are ridden one team at a time, so they are not head to head", "mode", H2H_EV, ev)
+	for eb in erow.get_child(1).get_children(): eb.pressed.connect(_mp_event)
+	_box.add_child(erow)
+	if ev == "madison":
+		_box.add_child(_setrow("Length", "So many minutes on the clock, then 50 laps to the finish", "mins", MINS.map(func(x: String) -> Array: return [x, x + " min"]), str(wiz.mins)))
+	_box.add_child(_setrow("Your rider" if one else "Rider who starts", ("Only one of your pair rides this event" if one else "Your other rider waits in the relay lane for the first change") + ". Your rival starts on their Roller", "rider", [["S", "Sprinter — " + str(info.S)], ["R", "Roller — " + str(info.R)]], str(wiz.rider)))
+	_box.add_child(_setrow("Crashes", "Touching wheels can bring riders down", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
+	var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", 20)
+	var note := _label("W / S effort, A / D steer, Space sprint" + ("" if one else ", R change, X sling") + ". Either of you can pause with P; only the host can start.", 14, DIM, true)
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot.add_child(note)
+	var go := _btn("Start race  >", _go_mp, true); go.custom_minimum_size = Vector2(220, 56); go.disabled = not (m == "host" and bool(net.get("linked", false))); foot.add_child(go)
+	_box.add_child(foot)
+	_mp.start = go
+	if m == "solo": return host
+	return null if go.disabled else go
+
+## another event picked on the Multiplayer screen: its usual rider, and the Length row only for a Madison
+func _mp_event() -> void:
+	wiz.rider = str(info.events.get(str(wiz.mode), {}).get("pick", "R"))
+	show_step.call_deferred("mp")
+
+## the link has something new to say: the status line, the code, and whether the race can be started
+func set_net(n: Dictionary) -> void:
+	var was := str(net.get("mode", "solo")); net = n
+	if step != "mp": return
+	if str(n.get("mode", "solo")) != was or not _mp.has("status") or not is_instance_valid(_mp.status):
+		show_step("mp"); return
+	_mp.status.text = str(n.get("status", "")); _mp.status.add_theme_color_override("font_color", KIND.get(str(n.get("kind", "")), Color(0.78, 0.81, 0.86)))
+	_mp.code.text = str(n.get("code", "")) if was == "host" else ""
+	if _mp.start != null:
+		var can: bool = was == "host" and bool(n.get("linked", false))
+		if _mp.start.disabled == can:
+			_mp.start.disabled = not can
+			if can: _grab.call_deferred(_mp.start)
+
+func _go_mp() -> void:
+	var m: String = wiz.mode
+	start.emit({"event": m, "minutes": int(wiz.mins) if m == "madison" else 0, "night": 1, "startRider": wiz.rider, "crashes": bool(wiz.crash), "h2h": true})
+
+## give a control the focus a moment later, if it is still there (a screen can be rebuilt twice in one frame when the link changes)
+func _grab(c: Variant) -> void:
+	if is_instance_valid(c) and c is Control and c.is_inside_tree(): c.grab_focus()
 
 ## "Load saved race", with the line saying what was saved: on the opening screen and on the two screens that lead to a programme
 func _load_tile() -> void:
@@ -227,8 +313,18 @@ func set_result(res: Dictionary) -> void:
 	for c in _bar.get_children():
 		_bar.remove_child(c); c.queue_free()
 	var six = res.get("six")
+	_res_guest = str(res.get("mp", "")) == "guest"
 	if not (six is Dictionary):
 		_foot.add_theme_stylebox_override("panel", StyleBoxEmpty.new()); _foot.custom_minimum_size.x = 0; _next.visible = false
+		# two players: only the host starts the next race (the app hides Start on the guest's screen)
+		if str(res.get("mp", "")) == "host":
+			_bar.add_child(_btn("Multiplayer menu", func() -> void: after.emit("mp")))
+			_bar.add_child(_btn("Race again  >", func() -> void: after.emit("again"), true))
+			return
+		if str(res.get("mp", "")) == "guest":
+			var wl := _label("The host starts the next race.", 18, AMBER); wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _bar.add_child(wl)
+			var lv := _btn("Leave", func() -> void: after.emit("leave")); lv.focus_mode = Control.FOCUS_NONE; _bar.add_child(lv)
+			return
 		_bar.add_child(_btn("Main menu", func() -> void: after.emit("menu")))
 		_bar.add_child(_btn("Choose another event", func() -> void: after.emit("pick")))
 		_bar.add_child(_btn("Race again  >", func() -> void: after.emit("again"), true))
@@ -274,5 +370,8 @@ func _go() -> void:
 func back() -> void:
 	match step:
 		"type": show_step("home")
+		"mp":
+			if str(net.get("mode", "solo")) != "solo": net_cmd.emit("leave", "")
+			show_step("home")
 		"event", "prog": show_step("type")
 		"setup": show_step(str(wiz.get("from", "event")))

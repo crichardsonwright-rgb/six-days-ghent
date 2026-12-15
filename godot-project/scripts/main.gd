@@ -29,6 +29,11 @@ var zone: MeshInstance3D
 var zone_floor: MeshInstance3D
 var chev: Array[MeshInstance3D] = []
 var fov_kick := 0.0
+## two players: what the link says (SD.net(), asked every frame), and what of it has been acted on
+var net := {"mode": "solo"}
+var net_raw := ""
+var net_g := -1
+var net_pz := 0
 
 func _ready() -> void:
 	var track := Node3D.new(); track.set_script(load("res://scripts/track.gd")); add_child(track)
@@ -41,6 +46,7 @@ func _ready() -> void:
 	menu.start.connect(_start)
 	menu.after.connect(_after)
 	menu.load_save.connect(_load)
+	menu.net_cmd.connect(_net_cmd)
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("="); if kv.size() == 2: shot[kv[0]] = kv[1]
 	if web:
@@ -114,7 +120,65 @@ func _tick(dt: float, steer: float, thr: float, sprint: bool) -> void:
 		var i := int(rp_t * rp_fps) % rp_frames.size()
 		f = rp_frames[i]; slow = rp_slow[mini(i / 8, rp_slow.size() - 1)]
 
+## ---- two players ----
+func _is_guest() -> bool: return str(net.get("mode", "solo")) == "guest"
+func _is_h2h() -> bool: return bool(st.get("h2h", false))
+
+func _net_cmd(what: String, arg: String) -> void:
+	if not web: return
+	JavaScriptBridge.eval("SD.netCmd(%s,%s)" % [JSON.stringify(what), JSON.stringify(arg)], true)
+
+## back to the Multiplayer screen, over the title race
+func _to_mp() -> void:
+	_to_title(); menu.show_step("mp")
+
+## Ask the bridge how the link stands and follow it. The host: a pause or resume asked for by the guest, and a pause if the guest drops.
+## The guest: its screen follows the host's (race, pause, results, back to the Multiplayer screen), drawn from what the host sends.
+func _net_poll() -> void:
+	var raw := str(JavaScriptBridge.eval("SD.net(%s)" % JSON.stringify(mode), true))
+	if raw == net_raw: return
+	net_raw = raw
+	var j = JSON.parse_string(raw)
+	if not (j is Dictionary): return
+	var was := str(net.get("mode", "solo")); net = j
+	menu.set_net(net); hud.net = net
+	var m := str(net.mode)
+	if m == "solo":
+		if was != "solo" and mode != "title" and _is_h2h(): _to_mp()      # the link has gone altogether
+		return
+	if m == "host":
+		if int(net.pz) != net_pz:
+			net_pz = int(net.pz)
+			if str(net.pzw) == "pause" and mode == "race" and _is_h2h():
+				mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			elif str(net.pzw) == "resume" and mode == "paused" and _is_h2h() and bool(net.linked): mode = "race"
+		if mode == "race" and _is_h2h() and not bool(net.linked):
+			mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	# the guest
+	if not bool(net.on):
+		if mode != "title": _to_mp()
+		return
+	var scr := str(net.scr)
+	if int(net.g) != net_g or mode == "title":
+		net_g = int(net.g)
+		var s = JSON.parse_string(str(JavaScriptBridge.eval("SD.netStat()", true)))
+		if not (s is Dictionary) or not s.has("teams"): return
+		_setup(s); last_opts = {}; menu.show_step("")
+		mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
+	if scr == "race" and mode == "paused": mode = "race"
+	elif scr == "pause" and mode == "race":
+		mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if scr == "results" and mode != "results":
+		mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var sj = JSON.parse_string(str(JavaScriptBridge.eval("SD.slow()", true)))
+		if sj is Dictionary: slow = sj
+		var rs = slow.get("result")
+		var res: Dictionary = rs if rs is Dictionary else {}
+		res["mp"] = "guest"; menu.set_result(res); menu.show_step("results")
+
 func _process(dt: float) -> void:
+	if web: _net_poll()
 	var racing := mode == "race"
 	var steer := 0.0; var thr := 0.0; var sprint := false
 	if racing:
@@ -133,12 +197,14 @@ func _process(dt: float) -> void:
 	if mode == "title" or pid < 0 or pid >= riders.size(): _cam_title(dt)
 	else: _cam_follow(riders[pid], pid, dt)
 	_update_cues(pid, dt)
-	if racing and f[3] > 0.5 and web:
+	if racing and f[3] > 0.5 and web and not _is_guest():      # the guest's results come up when the host's do
 		done_t += dt
 		if done_t > 2.0:
 			mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; slow_t = 0.0; _tick(0.0, 0.0, 0.0, false)
 			var rs = slow.get("result")
-			menu.set_result(rs if rs is Dictionary else {}); menu.show_step("results")
+			var res: Dictionary = rs if rs is Dictionary else {}
+			if _is_h2h(): res["mp"] = "host"
+			menu.set_result(res); menu.show_step("results")
 	hud.f = f; hud.slow = slow; hud.mode = mode; hud.cam_name = CAMS[cam_mode]
 	if shot.has("out"):
 		shot["n"] = int(shot.get("n", 0)) + 1
@@ -252,6 +318,7 @@ func _cam_follow(r: Rider, id: int, dt: float) -> void:
 		cam.look_at(T.origin + Vector3.UP * 0.9, Vector3.UP)
 
 func _start(opts: Dictionary) -> void:
+	if opts.has("h2h") and not (str(net.get("mode", "solo")) == "host" and bool(net.get("linked", false))): return      # only a host with a rival linked can start
 	last_opts = opts
 	if web: _new_race(opts)
 	if opts.has("prog"): last_opts = {"prog": true, "startRider": opts.get("startRider", "R")}      # a restart carries on with the programme in hand
@@ -263,6 +330,9 @@ func _after(what: String) -> void:
 	if what == "again" and not last_opts.is_empty(): _start(last_opts); return
 	if what == "next":
 		_start({"prog": true, "startRider": menu.next_rider}); return
+	if what == "mp" or what == "leave":      # two players: the host back to its settings (still linked); the guest unlinks
+		if what == "leave": _net_cmd("leave", "")
+		_to_mp(); return
 	if what == "quit" and web: JavaScriptBridge.eval("SD.progQuit(true)", true)      # "Save and quit", or "Main menu" once the programme is over
 	_to_title()
 	if what == "pick": menu.show_step("event")
@@ -291,18 +361,25 @@ func _key(k: int) -> void:
 		return
 	match mode:
 		"title":
-			if k == KEY_ESCAPE or k == KEY_BACKSPACE: menu.back()
+			if k == KEY_ESCAPE or (k == KEY_BACKSPACE and menu.step != "mp"): menu.back()      # not Backspace on the Multiplayer screen: it has a box to type in
 		"paused":
-			if k == KEY_P or k == KEY_ESCAPE: mode = "race"
+			if k == KEY_P or k == KEY_ESCAPE:
+				if _is_guest(): _net_cmd("resume", "")      # the guest asks; its screen follows the host's
+				elif not (_is_h2h() and not bool(net.get("linked", false))): mode = "race"      # no carrying on while the rival is away
 			elif k == KEY_N:
+				if _is_h2h():
+					if _is_guest(): _net_cmd("leave", "")
+					_to_mp(); return
 				if web and bool(st.get("prog", false)): JavaScriptBridge.eval("SD.progQuit(false)", true)      # the save made when this event started stands
 				_to_title()
-			elif k == KEY_T and not last_opts.is_empty(): _start(last_opts)
+			elif k == KEY_T and not last_opts.is_empty() and not _is_guest(): _start(last_opts)
 			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
 			elif k == KEY_V: look = Vector2.ZERO
 		"race":
 			if (k == KEY_P or k == KEY_ESCAPE) and f.size() > 3 and f[3] < 0.5:      # not once the race is over: the result is already being paid in
-				mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				if _is_guest(): _net_cmd("pause", "")
+				else:
+					mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
 			elif k == KEY_V: look = Vector2.ZERO
 			elif k == KEY_X and web: JavaScriptBridge.eval("SD.press('sling')", true)

@@ -13,6 +13,7 @@ var _flash := ""
 var _last_qte_time := -99.0
 var now := 0.0
 signal pause_toggle
+var net := {}           # two players: what the link says (main.gd hands it on)
 var _btn: Button
 # headlines wait their turn, as in the app: each is held about 3 seconds, less when several are queued
 var _toasts: Array = []
@@ -340,6 +341,12 @@ func _draw() -> void:
 		_panel(Rect2(W / 2 - lw / 2, 16, lw, 60 if lt != "" else 34), Color(0.04, 0.05, 0.08, 0.72), 12)
 		_txt(Vector2(W / 2 - lw / 2, 39), str(ln.pos), 17, Color(0.78, 0.81, 0.85), HORIZONTAL_ALIGNMENT_CENTER, lw)
 		if lt != "": _txt(Vector2(W / 2 - lw / 2, 64), lt, 17, Color.html(str(ln.col)), HORIZONTAL_ALIGNMENT_CENTER, lw)
+		# two players: which team is yours (the app's banner under the top line)
+		if bool(st.get("h2h", false)):
+			var bt := "HEAD TO HEAD · you ride team %d" % int(st.get("player", 7))
+			var bw := _font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0; var by := 82.0 if lt != "" else 56.0
+			_panel(Rect2(W / 2 - bw / 2, by, bw, 22), Color(0.13, 0.77, 0.37, 0.85), 6)
+			_txt(Vector2(W / 2 - bw / 2, by + 16), bt, 13, Color(0.07, 0.07, 0.07), HORIZONTAL_ALIGNMENT_CENTER, bw)
 	# ---- who is where, right: the order on the road, with each team's rank and what it is doing
 	var road: Array = slow.get("road", [])
 	if is_tt:
@@ -453,6 +460,15 @@ func _draw() -> void:
 			_panel(Rect2(W / 2 - 290, 70, 580, 34), Color(0.04, 0.05, 0.08, 0.85), 12)
 			_txt(Vector2(W / 2 - 290, 93), "Quitting now keeps your progress up to the start of this event.", 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 580)
 		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "T    restart this event", "N    quit to the main menu", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint"]
+		if bool(st.get("h2h", false)):
+			# two players: either can pause and carry on, only the host can restart; and why it is paused, if the link has gone
+			var guest := str(net.get("mode", "")) == "guest"
+			keys[3] = "N    leave the race (unlinks the two laptops)" if guest else "T    restart this event"
+			keys[4] = "" if guest else "N    quit to the Multiplayer screen"
+			if guest: keys.remove_at(4)
+			var why := str(net.get("status", "")) if str(net.get("kind", "")) == "red" else "Paused for both of you. Either of you can carry on with P."
+			_panel(Rect2(W / 2 - 330, 70, 660, 34), Color(0.04, 0.05, 0.08, 0.85), 12)
+			_txt(Vector2(W / 2 - 330, 93), why, 15, Color(0.97, 0.44, 0.44) if str(net.get("kind", "")) == "red" else Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 660)
 		if is_tt: keys.append("X    release your rider as you reach the line")
 		elif not solo: keys.append_array(["R    call a change", "X    hand sling"])
 		keys.append_array(["click, then mouse    look round (right click re-centres)", "F    full screen"])
