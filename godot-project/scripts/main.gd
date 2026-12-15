@@ -40,6 +40,7 @@ func _ready() -> void:
 	menu = Control.new(); menu.set_script(load("res://scripts/menu.gd")); layer.add_child(menu)
 	menu.start.connect(_start)
 	menu.after.connect(_after)
+	menu.load_save.connect(_load)
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("="); if kv.size() == 2: shot[kv[0]] = kv[1]
 	if web:
@@ -47,6 +48,7 @@ func _ready() -> void:
 		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/bridge.js"), true)
 		var mi = JSON.parse_string(str(JavaScriptBridge.eval("SD.menu()", true)))
 		if mi is Dictionary: menu.info = mi
+		_prog_info()
 		_new_race({"autopilot": true, "laps": 40})
 		# a test door: ...?start=points starts that event at once, without the menus
 		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('start') || ''", true))
@@ -55,7 +57,24 @@ func _ready() -> void:
 		_load_replay()
 	if shot.has("cam"): cam_mode = int(shot.cam); mode = str(shot.get("mode", "race")); rp_t = float(shot.get("t", "5"))
 	if mode == "title": menu.show_step(str(shot.get("menu", "home")))
-	elif mode == "results": menu.show_step("results")
+	elif mode == "results":
+		if rp_slow.size() > 0 and rp_slow[rp_slow.size() - 1].get("result") is Dictionary: menu.set_result(rp_slow[rp_slow.size() - 1].result)
+		menu.show_step("results")
+
+## the programmes, and whether one is saved: asked for whenever the menus come up
+func _prog_info() -> void:
+	if not web: return
+	var pi = JSON.parse_string(str(JavaScriptBridge.eval("SD.prog()", true)))
+	if pi is Dictionary: menu.prog = pi
+
+## "Load saved race": the app's "Saved race" screen, the standings and what comes next, over the title race
+func _load() -> void:
+	if not web: return
+	var r = JSON.parse_string(str(JavaScriptBridge.eval("SD.progLoad()", true)))
+	if not (r is Dictionary):
+		_to_title(); return
+	last_opts = {"prog": true, "startRider": "R"}
+	mode = "results"; cam_mode = 2; slow = {"result": r}; menu.set_result(r); menu.show_step("results")
 
 func _new_race(opts: Dictionary) -> void:
 	var s = JavaScriptBridge.eval("SD.create(%s)" % JSON.stringify(JSON.stringify(opts)), true)
@@ -117,7 +136,9 @@ func _process(dt: float) -> void:
 	if racing and f[3] > 0.5 and web:
 		done_t += dt
 		if done_t > 2.0:
-			mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; slow_t = 0.0; _tick(0.0, 0.0, 0.0, false); menu.show_step("results")
+			mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; slow_t = 0.0; _tick(0.0, 0.0, 0.0, false)
+			var rs = slow.get("result")
+			menu.set_result(rs if rs is Dictionary else {}); menu.show_step("results")
 	hud.f = f; hud.slow = slow; hud.mode = mode; hud.cam_name = CAMS[cam_mode]
 	if shot.has("out"):
 		shot["n"] = int(shot.get("n", 0)) + 1
@@ -233,12 +254,16 @@ func _cam_follow(r: Rider, id: int, dt: float) -> void:
 func _start(opts: Dictionary) -> void:
 	last_opts = opts
 	if web: _new_race(opts)
+	if opts.has("prog"): last_opts = {"prog": true, "startRider": opts.get("startRider", "R")}      # a restart carries on with the programme in hand
 	menu.show_step("")
 	mode = "race"; cam_mode = 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
 
 ## the buttons under the results
 func _after(what: String) -> void:
 	if what == "again" and not last_opts.is_empty(): _start(last_opts); return
+	if what == "next":
+		_start({"prog": true, "startRider": menu.next_rider}); return
+	if what == "quit" and web: JavaScriptBridge.eval("SD.progQuit(true)", true)      # "Save and quit", or "Main menu" once the programme is over
 	_to_title()
 	if what == "pick": menu.show_step("event")
 
@@ -256,6 +281,7 @@ func _to_title() -> void:
 	mode = "title"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if web:
 		_new_race({"autopilot": true, "laps": 40})
+	_prog_info()
 	menu.show_step("home")
 
 func _key(k: int) -> void:
@@ -268,12 +294,14 @@ func _key(k: int) -> void:
 			if k == KEY_ESCAPE or k == KEY_BACKSPACE: menu.back()
 		"paused":
 			if k == KEY_P or k == KEY_ESCAPE: mode = "race"
-			elif k == KEY_N: _to_title()
+			elif k == KEY_N:
+				if web and bool(st.get("prog", false)): JavaScriptBridge.eval("SD.progQuit(false)", true)      # the save made when this event started stands
+				_to_title()
 			elif k == KEY_T and not last_opts.is_empty(): _start(last_opts)
 			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
 			elif k == KEY_V: look = Vector2.ZERO
 		"race":
-			if k == KEY_P or k == KEY_ESCAPE:
+			if (k == KEY_P or k == KEY_ESCAPE) and f.size() > 3 and f[3] < 0.5:      # not once the race is over: the result is already being paid in
 				mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
 			elif k == KEY_V: look = Vector2.ZERO

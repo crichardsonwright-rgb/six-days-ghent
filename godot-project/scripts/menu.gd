@@ -3,7 +3,8 @@ extends Control
 ## The wording is the app's own (index.html: EV_INFO, showWiz, showRes).
 
 signal start(opts: Dictionary)
-signal after(what: String)      # from the results: "menu" | "pick" | "again"
+signal after(what: String)      # from the results: "menu" | "pick" | "again", and in a programme "next" | "quit"
+signal load_save                # "Load saved race"
 
 const EV_INFO := [
 	["madison", "Madison", "Both riders, with relays and hand slings. Take laps and win sprints.", "you choose the length"],
@@ -24,11 +25,16 @@ const AMBER := Color(0.96, 0.62, 0.04)
 var info := {"events": {"madison": {"solo": false, "tt": false, "pick": "R"}, "points": {"solo": true, "tt": false, "pick": "R"}, "scratch": {"solo": true, "tt": false, "pick": "S"},
 	"elim": {"solo": true, "tt": false, "pick": "S"}, "teamelim": {"solo": false, "tt": false, "pick": "R"}, "flying": {"solo": false, "tt": true, "pick": "S"}, "tt500": {"solo": false, "tt": true, "pick": "S"}},
 	"S": "Van Aerde", "R": "Lindqvist"}
+## the multi-event programmes (the app's PROG_INFO, handed over by the bridge) and the line describing the saved one, if there is one
+var prog := {"info": {"night-short": ["One Night at the Six — short", "The final night in about an hour: eight events, opening with a 3-minute Madison and closing with an 8-minute one.", "about 1 hour · save between races"]}, "save": null}
+var next_rider := "R"           # the rider picked for the next race of a programme
 var step := ""
-var wiz := {"mode": "madison", "mins": "5", "rider": "R", "crash": true}
+var wiz := {"mode": "madison", "mins": "5", "rider": "R", "crash": true, "from": "event"}
 var _card: PanelContainer
 var _box: VBoxContainer
 var _bar: HBoxContainer
+var _foot: PanelContainer
+var _next: VBoxContainer
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,11 +45,14 @@ func _ready() -> void:
 	_card.add_theme_stylebox_override("panel", sb); centre.add_child(_card)
 	_box = VBoxContainer.new(); _box.add_theme_constant_override("separation", 14); _card.add_child(_box)
 	# the buttons under the results
-	_bar = HBoxContainer.new(); _bar.add_theme_constant_override("separation", 14); _bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	add_child(_bar); _bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); _bar.offset_top = -92; _bar.offset_bottom = -40
-	_bar.add_child(_btn("Main menu", func() -> void: after.emit("menu")))
-	_bar.add_child(_btn("Choose another event", func() -> void: after.emit("pick")))
-	_bar.add_child(_btn("Race again  >", func() -> void: after.emit("again"), true))
+	# under the results: in a programme, what comes next (the next race, the night's events, who rides it), then the buttons
+	_foot = PanelContainer.new(); add_child(_foot)
+	_foot.anchor_left = 0.5; _foot.anchor_right = 0.5; _foot.anchor_top = 1.0; _foot.anchor_bottom = 1.0
+	_foot.grow_horizontal = Control.GROW_DIRECTION_BOTH; _foot.grow_vertical = Control.GROW_DIRECTION_BEGIN; _foot.offset_bottom = -26
+	var fv := VBoxContainer.new(); fv.add_theme_constant_override("separation", 10); _foot.add_child(fv)
+	_next = VBoxContainer.new(); _next.add_theme_constant_override("separation", 8); fv.add_child(_next)
+	_bar = HBoxContainer.new(); _bar.add_theme_constant_override("separation", 14); _bar.alignment = BoxContainer.ALIGNMENT_CENTER; fv.add_child(_bar)
+	set_result({})
 	show_step("")
 
 func _flat(c: Color, rad := 12, border := Color(0, 0, 0, 0), pad := 16) -> StyleBoxFlat:
@@ -130,23 +139,35 @@ func show_step(s: String) -> void:
 	step = s
 	for c in _box.get_children():
 		_box.remove_child(c); c.queue_free()
-	_card.visible = s != "" and s != "results"; _bar.visible = s == "results"
+	_card.visible = s != "" and s != "results"; _foot.visible = s == "results"
 	_card.reset_size()
 	var first: Control = null
 	match s:
 		"results":
-			first = _bar.get_child(2)
+			first = _bar.get_child(_bar.get_child_count() - 1)
 		"home":
 			_head("Six Days of Ghent", "Track racing on the boards of the Kuipke: ride for team 7 against eleven other pairs.", false)
 			var a := _tile("Single player", "One event, one night, or the whole Six Days against eleven other teams.", "start here", func() -> void: show_step("type"))
 			_box.add_child(_grid(2, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two phones or laptops", Callable(), false)]))
+			_load_tile()
 			_box.add_child(_label("Godot build. The race engine underneath is the same one as the app.   F for full screen.", 14, DIM))
 			first = a
 		"type":
 			_head("Single player", "What would you like to ride?", true)
 			var a2 := _tile("Single event", "One race. Pick any of the seven events and ride it straight away.", "1 to 70 minutes", func() -> void: show_step("event"))
-			_box.add_child(_grid(2, [a2, _tile("Multi-event", "A full night of racing or the whole Six Days, with a running classification.", "save and come back between races", Callable(), false)]))
+			_box.add_child(_grid(2, [a2, _tile("Multi-event", "A full night of racing or the whole Six Days, with a running classification.", "save and come back between races", func() -> void: show_step("prog"))]))
+			_load_tile()
 			first = a2
+		"prog":
+			_head("Multi-event", "Each night runs eight events, opening and closing with a Madison. Every event pays into the overall classification.", true)
+			var pt: Array = []
+			for k in prog.info:
+				var pk: String = k; var P: Array = prog.info[k]
+				var t3 := _tile(str(P[0]), str(P[1]), str(P[2]), func() -> void: _pick(pk))
+				t3.custom_minimum_size.y = 150; pt.append(t3)
+				if first == null: first = t3
+			_box.add_child(_grid(2, pt))
+			_load_tile()
 		"event":
 			_head("Single event", "Choose a race.", true)
 			var tiles: Array = []
@@ -158,6 +179,20 @@ func show_step(s: String) -> void:
 			_box.add_child(_grid(3, tiles))
 		"setup":
 			var m: String = wiz.mode
+			if prog.info.has(m):
+				# a programme: only crashes to set here; the rider is chosen before each event
+				var P2: Array = prog.info[m]
+				_head(str(P2[0]), str(P2[1]), true)
+				_box.add_child(_setrow("Crashes", "Touching wheels can bring riders down", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
+				_box.add_child(_label("Before each one-rider event you choose which of your pair rides it. Your progress is saved on this device after every event.", 15, DIM, true))
+				if prog.save != null: _box.add_child(_label("Starting this replaces your saved race (%s)." % str(prog.save), 15, AMBER, true))
+				var foot2 := HBoxContainer.new(); foot2.add_theme_constant_override("separation", 20)
+				var note2 := _label("W / S effort, A / D steer, Space sprint, R change, X sling. Pause any time for the full controls.", 14, DIM, true)
+				note2.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note2.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot2.add_child(note2)
+				var go2 := _btn("Start the first race  >", _go, true); go2.custom_minimum_size = Vector2(280, 56); foot2.add_child(go2)
+				_box.add_child(foot2)
+				go2.grab_focus.call_deferred()
+				return
 			var E: Array = EV_INFO.filter(func(x: Array) -> bool: return x[0] == m)[0]
 			_head(E[1], E[2], true)
 			if m == "madison":
@@ -178,15 +213,66 @@ func show_step(s: String) -> void:
 		var fo := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 		if fo != null: fo.release_focus()
 
+## "Load saved race", with the line saying what was saved: on the opening screen and on the two screens that lead to a programme
+func _load_tile() -> void:
+	if prog.save == null: return
+	var t := _tile("Load saved race", str(prog.save), "", func() -> void: load_save.emit())
+	t.custom_minimum_size.y = 92; _box.add_child(t)
+
+## what stands under the results. A single event: the three buttons. A programme: the next race, the events of the night with the ones
+## ridden ticked, who rides it (with what is left in each tank), whether the save worked, then "Save and quit" and "Next race".
+func set_result(res: Dictionary) -> void:
+	for c in _next.get_children():
+		_next.remove_child(c); c.queue_free()
+	for c in _bar.get_children():
+		_bar.remove_child(c); c.queue_free()
+	var six = res.get("six")
+	if not (six is Dictionary):
+		_foot.add_theme_stylebox_override("panel", StyleBoxEmpty.new()); _foot.custom_minimum_size.x = 0; _next.visible = false
+		_bar.add_child(_btn("Main menu", func() -> void: after.emit("menu")))
+		_bar.add_child(_btn("Choose another event", func() -> void: after.emit("pick")))
+		_bar.add_child(_btn("Race again  >", func() -> void: after.emit("again"), true))
+		return
+	var sb := _flat(Color(0.07, 0.085, 0.115, 0.95), 18, Color(1, 1, 1, 0.08), 18); sb.set_border_width_all(1)
+	_foot.add_theme_stylebox_override("panel", sb); _foot.custom_minimum_size.x = 1180; _next.visible = true
+	var nx = six.get("next")
+	if nx is Dictionary:
+		_next.add_child(_label(str(nx.head), 24))
+		var strip := HBoxContainer.new(); strip.add_theme_constant_override("separation", 6)
+		for e in nx.strip:
+			var kind := str(e.s)
+			# the app ticks the events ridden; the browser build's font has no tick, so they are green only
+			var chip := _label(str(e.t).trim_prefix("✓ "), 14, Color.WHITE if kind == "next" else (Color(0.53, 0.94, 0.67) if kind == "done" else DIM))
+			var cs := _flat(Color(0.15, 0.39, 0.92) if kind == "next" else Color(0, 0, 0, 0), 12, Color(0.12, 0.3, 0.2) if kind == "done" else Color(1, 1, 1, 0.14), 6)
+			cs.set_border_width_all(1); cs.content_margin_left = 10; cs.content_margin_right = 10
+			var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", cs); pc.add_child(chip); strip.add_child(pc)
+		_next.add_child(strip)
+		next_rider = str(nx.want); wiz.rider = next_rider
+		var go := _btn(str(nx.btn) + "  >", func() -> void: next_rider = str(wiz.rider); after.emit("next"), true)
+		var row := _setrow(str(nx.rl), str(nx.rs), "rider", nx.opts, next_rider)
+		for rb in row.get_child(1).get_children(): rb.pressed.connect(func() -> void: go.grab_focus())      # Enter then starts the race, not the rider button again
+		_next.add_child(row)
+		_next.add_child(_label(str(six.note), 14, DIM, true))
+		_bar.add_child(_btn("Save and quit", func() -> void: after.emit("quit")))
+		_bar.add_child(go)
+	else:
+		_next.add_child(_label(str(six.over), 24))
+		_bar.add_child(_btn("Main menu", func() -> void: after.emit("quit"), true))
+
 func _pick(key: String) -> void:
+	wiz.from = step
+	if prog.info.has(key):
+		wiz.mode = key; wiz.rider = "R"; show_step("setup"); return
 	wiz.mode = key; wiz.rider = str(info.events.get(key, {}).get("pick", "R")); show_step("setup")
 
 func _go() -> void:
 	var m: String = wiz.mode
+	if prog.info.has(m):
+		start.emit({"prog": m, "fresh": true, "startRider": "R", "crashes": bool(wiz.crash)}); return
 	start.emit({"event": m, "minutes": int(wiz.mins) if m == "madison" else 0, "night": 1, "startRider": wiz.rider, "crashes": bool(wiz.crash)})
 
 func back() -> void:
 	match step:
 		"type": show_step("home")
-		"event": show_step("type")
-		"setup": show_step("event")
+		"event", "prog": show_step("type")
+		"setup": show_step(str(wiz.get("from", "event")))

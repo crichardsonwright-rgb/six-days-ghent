@@ -36,13 +36,81 @@
     if (/\bYou\b|\bYour\b/.test(text)) out.add(R.player.num);
     return [...out];
   }
+  // ---- multi-event programmes: one night or the six days (the app's own rules and words: PROG_INFO, saveGame, readSave, saveLine, showRes) ----
+  // The save has its own key, so a programme saved in the app and one saved here do not overwrite each other.
+  const SAVE_KEY = 'sixdays-godot-save-1';
+  const PROG_INFO = {
+    'night-short': ['One Night at the Six — short', 'The final night in about an hour: eight events, opening with a 3-minute Madison and closing with an 8-minute one.', 'about 1 hour · save between races'],
+    night: ['One Night at the Six — long', 'The final night at full length: eight events, opening with a 20-minute Madison and closing with the 60-minute one.', 'about 2¼ hours · save between races'],
+    'six-short': ['Six Days — short nights', 'All six nights, eight events a night, with short Madisons.', 'about 1 hour a night · save between races'],
+    'six-full': ['Six Days — full length', 'All six nights with full-length Madisons, the longest on the final night.', 'about 2 hours a night · save between races']
+  };
+  let SIX = null, sixDone = null, curEv = null, CRASH = true;
+  const oneNight = S => !!S && String(S.length).indexOf('night') === 0;
+  const progMode = S => oneNight(S) ? S.length : S.length === 'full' ? 'six-full' : 'six-short';
+  const evWhere = e => (SIX && oneNight(SIX) ? '' : 'night ' + e.night + ', ') + 'event ' + e.n + ' of ' + e.of;
+  const oneRider = m => { const E = SIM.EVENTS[m]; return !!E && (!!E.solo || !!E.tt); };
+  const ordinal = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+  function saveGame() {
+    if (!SIX) return false;
+    try {
+      if (!SIM.sixCurrent(SIX)) { localStorage.removeItem(SAVE_KEY); return false; }
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, when: Date.now(), mode: progMode(SIX), crashes: CRASH, six: SIX })); return true;
+    } catch (e) { return false; }
+  }
+  function readSave() { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return d && d.v === 1 && d.six && d.six.table && PROG_INFO[d.mode] && SIM.sixCurrent(d.six) ? d : null; } catch (e) { return null; } }
+  function saveLine(d) {
+    const S0 = SIX; SIX = d.six; const e = SIM.sixCurrent(d.six), w = evWhere(e); SIX = S0;
+    const t = new Date(d.when), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()];
+    return PROG_INFO[d.mode][0] + ' · next: ' + EVNAME(e.event) + ' (' + w + ') · saved ' + t.getDate() + ' ' + mon + ', ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  }
+  // the classification, and what comes next: the lower half of the app's results screen (resultsHtml, standingsHtml, showRes)
+  function sixBlock(hub) {
+    const me = R.player, nx = SIM.sixCurrent(SIX), saved = nx ? saveGame() : false;
+    if (!nx) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+    const f = [0, 1].map(k => Math.round(SIX.nightFat[me.num][k] + SIX.tourFat[me.num][k])), tankOf = k => Math.max(15, 100 - f[k]);
+    const x = { hub: !!hub, name: PROG_INFO[progMode(SIX)][0], mode: progMode(SIX),
+      stTitle: oneNight(SIX) ? 'Standings on the night' : 'Six-day classification',
+      stRows: SIM.sixRanking(SIX).map((q, i) => { const tm = R.teams.find(z => z.num === q.num); return { pos: i + 1, num: q.num, color: tm.color, name: tm.name, me: tm === me, laps: (q.laps > 0 ? '+' : '') + q.laps, pts: String(q.pts) }; }),
+      stNote: 'Laps come from the Madison, points race and scratch; every 100 points adds a bonus lap.',
+      tanks: 'Your tanks for the next event: ' + me.riders.map((r, k) => r.name + ' ' + tankOf(k) + '%').join(', ') + (nx && nx.n === 1 && nx.night > 1 ? ' (after a night\'s sleep)' : ''),
+      hubHead: PROG_INFO[progMode(SIX)][0] + ' — ' + (SIX.history.length ? SIX.history.length + ' event' + (SIX.history.length > 1 ? 's' : '') + ' ridden' : 'not started'),
+      next: null, over: null, note: '' };
+    if (nx) {
+      const E = SIM.EVENTS[nx.event], one = oneRider(nx.event), list = SIM.sixProgramme(nx.night, SIX.length);
+      x.next = { head: 'Next race: ' + EVNAME(nx.event) + (nx.minutes ? ' (' + nx.minutes + ' minutes + 50 laps)' : '') + ' — ' + evWhere(nx),
+        strip: list.map((e, i) => ({ t: (i < nx.n - 1 ? '✓ ' : '') + EVNAME(e.event) + (e.minutes ? ' ' + e.minutes + ' min' : ''), s: i < nx.n - 1 ? 'done' : i === nx.n - 1 ? 'next' : '' })),
+        rl: one ? 'Your rider for this event' : 'Rider who starts', rs: E.tt ? 'Rides the timed laps. You start on your other rider, pacing the three wind-up laps' : one ? 'Only one of your pair rides it' : 'Your other rider waits in the relay lane for the first change',
+        opts: [['S', 'Sprinter — ' + SIM.PLAYER_TEAM.S.name + ' · tank ' + tankOf(0) + '%'], ['R', 'Roller — ' + SIM.PLAYER_TEAM.R.name + ' · tank ' + tankOf(1) + '%']], want: E.pick ? E.pick.type : 'R', btn: 'Next race: ' + EVNAME(nx.event) };
+      x.note = saved ? 'Progress saved on this device. You can stop here and load it later from the opening screen.' : 'This device would not store the save, so stopping now loses your progress.';
+    } else x.over = (oneNight(SIX) ? 'The night is over' : 'The Six Days are over') + ': you finished ' + ordinal(SIM.sixRanking(SIX).findIndex(q => q.num === me.num) + 1) + ' overall.';
+    return x;
+  }
+  // the menus: the four programmes, and the saved one if there is one
+  function prog() { const d = readSave(); return JSON.stringify({ info: PROG_INFO, save: d ? saveLine(d) : null }); }
+  // load the saved programme: the app's 'Saved race' screen (standings and what comes next), shown over the title race
+  function progLoad() {
+    const d = readSave(); if (!d) return '';
+    SIX = d.six; CRASH = !!d.crashes; sixDone = null; curEv = null;
+    return JSON.stringify({ title: 'Saved race', event: '', mine: '', timeCol: false, bare: true, rows: [], riders: [], note: '', six: sixBlock(true) });
+  }
+  // 'Save and quit', 'Main menu', or quitting from the pause panel (which keeps the save made when the event started)
+  function progQuit(save) { if (save) saveGame(); SIX = null; curEv = null; }
   function create(json) {
     const o = Object.assign({ crashes: true, startRider: 'R', seed: 1 + Math.floor(Math.random() * 9000) }, RULES, JSON.parse(json || '{}'));   // no laps here: each event has its own length
-    R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
+    if (o.prog) {
+      // a programme: the app's start(). 'fresh' is the first race of a new one, which replaces any save; otherwise carry on with the one in hand
+      if (o.fresh) { SIX = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) {} CRASH = !!o.crashes; }
+      const mode = SIX ? progMode(SIX) : String(o.prog), len = mode.indexOf('night') === 0 ? mode : mode === 'six-full' ? 'full' : 'short';
+      if (!SIX || SIX.length !== len || SIX.night > 6) SIX = SIM.sixNew(len);
+      curEv = SIM.sixCurrent(SIX); o.crashes = CRASH; Object.assign(o, SIM.sixOpts(SIX)); delete o.prog; delete o.fresh;
+    } else if (!o.autopilot) { SIX = null; curEv = null; }
+    R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; sixDone = null;
+    const inProg = !!SIX && !o.autopilot; if (inProg) saveGame(); CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     return JSON.stringify({
       lap: SIM.LAP, width: SIM.W, rBend: SIM.R_BEND, straight: SIM.STRAIGHT, lanes: SIM.LANE, head: HEAD, per: PER,
       event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, ev: R.event || 'madison', laps: R.laps, player: R.player.num,
-      solo: !!R.solo, tt: !!R.tt, elim: !!R.elim, auto: !!R.opts.autopilot, crashes: !!R.opts.crashes, minutes: R.opts.minutes || 0, endLaps: R.endLaps || 0,
+      prog: inProg, solo: !!R.solo, tt: !!R.tt, elim: !!R.elim, auto: !!R.opts.autopilot, crashes: !!R.opts.crashes, minutes: R.opts.minutes || 0, endLaps: R.endLaps || 0,
       teams: R.teams.map(t => ({ num: t.num, name: t.name, color: t.color, isPlayer: !!t.isPlayer, riders: t.riders.map(r => ({ id: r.id, name: r.name, type: r.type })) }))
     });
   }
@@ -120,17 +188,19 @@
   // the result of the event, as the app's results screen sets it out; worked out once, when the race ends
   function result() {
     if (RES) return RES;
-    const me = R.player, res = SIM.eventResult(R), mine = res.find(x => x.num === me.num), s = me.slings || {};
-    const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+    const inProg = !!SIX && !R.opts.autopilot, ev = inProg && curEv ? curEv : { event: R.event || 'madison' };
+    const me = R.player, res = inProg && sixDone !== R ? SIM.sixApply(SIX, R) : SIM.eventResult(R), mine = res.find(x => x.num === me.num), s = me.slings || {}; sixDone = R;      // the first call for a race also pays its result into the programme
+    const ord = ordinal;
     RES = {
-      title: R.over === 'crash' ? 'Serious crash — your race is over' : 'Race results', event: EVNAME(R.event || 'madison'), timeCol: res[0].time !== undefined, bare: !!R.elim,
+      title: R.over === 'crash' ? 'Serious crash — your race is over' : 'Race results', event: EVNAME(ev.event) + (ev.night ? ' — ' + evWhere(ev) : ''), timeCol: res[0].time !== undefined, bare: !!R.elim,
       mine: 'You finished ' + ord(mine.pos) + ' of ' + res.length + (mine.laps ? ' · ' + (mine.laps > 0 ? '+' : '') + mine.laps + ' lap' + (Math.abs(mine.laps) > 1 ? 's' : '') : '') + ' · ' + mine.placing + ' points to the overall',
       rows: res.map(x => { const tm = R.teams.find(q => q.num === x.num); return { pos: x.pos, num: x.num, color: tm.color, me: tm === me,
         name: x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : ''),
         a: x.time !== undefined ? (x.time >= 99 ? 'no time' : x.time.toFixed(3) + ' s') : (x.laps > 0 ? '+' : '') + x.laps, b: x.time !== undefined ? '' : String(x.pts),
         c: (x.placing ? '+' + x.placing : '–') + (x.lapsToOverall ? ' · ' + (x.lapsToOverall > 0 ? '+' : '') + x.lapsToOverall + ' lap' : '') }; }),
       riders: me.riders.map(r => ({ name: r.name + ' (' + r.type + ')', start: r.startReserve.toFixed(0) + '%', end: r.role === 'off' && !(r.dist > 0) ? 'did not ride' : r.reserve.toFixed(0) + '%' })),
-      note: (R.tt ? (R.tt.release ? 'Release: ' + R.tt.release.quality + ' at ' + (R.tt.release.v * 3.6).toFixed(0) + ' km/h · ' : '') : R.solo ? '' : 'Slings: ' + (s.perfect || 0) + ' perfect, ' + (s.good || 0) + ' good, ' + (s.fumble || 0) + ' fumbled, ' + (s.missed || 0) + ' missed · ') + 'race time ' + fmtT(R.time)
+      note: (R.tt ? (R.tt.release ? 'Release: ' + R.tt.release.quality + ' at ' + (R.tt.release.v * 3.6).toFixed(0) + ' km/h · ' : '') : R.solo ? '' : 'Slings: ' + (s.perfect || 0) + ' perfect, ' + (s.good || 0) + ' good, ' + (s.fumble || 0) + ' fumbled, ' + (s.missed || 0) + ' missed · ') + 'race time ' + fmtT(R.time),
+      six: inProg ? sixBlock(false) : null
     };
     return RES;
   }
@@ -176,5 +246,5 @@
     const ev = {}; for (const k in SIM.EVENTS) { const E = SIM.EVENTS[k]; ev[k] = { name: E.name, solo: !!E.solo, tt: !!E.tt, pick: E.pick ? E.pick.type : 'R' }; }
     return JSON.stringify({ events: ev, S: SIM.PLAYER_TEAM.S.name, R: SIM.PLAYER_TEAM.R.name });
   }
-  root.SD = { create, tick, slow, press, menu, get R() { return R; } };
+  root.SD = { create, tick, slow, press, menu, prog, progLoad, progQuit, get R() { return R; } };
 })(typeof window !== 'undefined' ? window : globalThis);

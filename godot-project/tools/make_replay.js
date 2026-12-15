@@ -7,7 +7,9 @@ const secs = +process.argv[2] || 60, skip = +process.argv[3] || 60, fps = 30;
 const human = process.argv[4] === 'human';
 const event = process.argv[5] || '';
 const back = process.argv[6] === 'back';   // e.g. points: record that event as the app starts it (no laps given, so it runs its own length)
-const stat = SD.create(JSON.stringify(event ? { autopilot: !human, seed: 11, event, night: 1, startRider: 'R' } : { autopilot: !human, seed: 11, laps: 40 }));
+const store = {}; globalThis.localStorage = { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };   // so a programme can 'save'
+// event 'prog:night-short' records the first race of that programme, so the results carry the classification and what comes next
+const stat = SD.create(JSON.stringify(event.indexOf('prog:') === 0 ? { prog: event.slice(5), fresh: true, seed: 11, startRider: 'R' } : event ? { autopilot: !human, seed: 11, event, night: 1, startRider: 'R' } : { autopilot: !human, seed: 11, laps: 40 }));
 let n = 0, lastF = null;
 // a time trial ridden as a person would: pace the wind-up to what the partner can follow, drop to the black line, press X on the line, then everything (the last argument 'back' here means: never press X)
 const ttDrive = dt => { const R = SD.R, T = R.tt, tm = R.player, a = tm.active; let steer = 0, thr = 0, spr = 0;

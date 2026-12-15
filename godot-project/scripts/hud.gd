@@ -449,12 +449,71 @@ func _draw() -> void:
 	if mode == "paused":
 		_panel(Rect2(W / 2 - 150, 16, 300, 46), Color(0.85, 0.6, 0.1, 0.92), 23)
 		_txt(Vector2(W / 2 - 150, 48), "PAUSED", 26, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 300)
+		if bool(st.get("prog", false)):
+			_panel(Rect2(W / 2 - 290, 70, 580, 34), Color(0.04, 0.05, 0.08, 0.85), 12)
+			_txt(Vector2(W / 2 - 290, 93), "Quitting now keeps your progress up to the start of this event.", 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 580)
 		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "T    restart this event", "N    quit to the main menu", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint"]
 		if is_tt: keys.append("X    release your rider as you reach the line")
 		elif not solo: keys.append_array(["R    call a change", "X    hand sling"])
 		keys.append_array(["click, then mouse    look round (right click re-centres)", "F    full screen"])
 		_panel(Rect2(W - 478, H - 60 - keys.size() * 24, 460, keys.size() * 24 + 30), Color(0.04, 0.05, 0.08, 0.92))
 		for i in keys.size(): _txt(Vector2(W - 460, H - 36 - (keys.size() - i) * 24 + 12), keys[i], 15, Color(1, 1, 1, 0.9))
+
+## a programme's results: the race on the left, the classification on the right, set close so that what comes next (menu.gd) fits under them.
+## The app has the same things one under the other on a page that scrolls. A loaded save has no race: just the classification.
+func _draw_results_six(W: float, H: float, res: Dictionary) -> void:
+	var six: Dictionary = res.six; var hub := bool(six.hub)
+	var grey := Color(0.55, 0.59, 0.65); var amber := Color(1, 0.82, 0.3); var soft := Color(0.86, 0.88, 0.92)
+	var cw := 1480.0; var xl := W / 2 - cw / 2 + 30; var colw := 690.0; var xr := xl + colw + 40; var y := 14.0; var rh := 24.0
+	var st: Array = six.stRows; var rows: Array = res.rows
+	_panel(Rect2(xl - 30, y, cw, 76 if hub else 566), Color(0.07, 0.085, 0.115, 0.95), 18)
+	_txt(Vector2(xl, y + 40), str(res.title), 30)
+	if hub:
+		_txt(Vector2(xl + 220, y + 38), str(six.hubHead), 20, amber)
+		_panel(Rect2(xl - 30, y + 86, cw, 400), Color(0.07, 0.085, 0.115, 0.95), 18)
+	else:
+		_txt(Vector2(xl, y + 68), str(res.event), 19, amber)
+		_txt(Vector2(xl, y + 94), str(res.mine), 17)
+		var ty := y + 122; var tc: bool = res.timeCol; var bare := bool(res.get("bare", false))
+		_txt(Vector2(xl, ty), "#", 12, grey); _txt(Vector2(xl + 36, ty), "TEAM", 12, grey)
+		if not bare: _txt(Vector2(xl + 340, ty), "TIME" if tc else "LAPS IN RACE", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+		if not tc and not bare: _txt(Vector2(xl + 460, ty), "RACE POINTS", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 100)
+		_txt(Vector2(xl + 560, ty), "TO OVERALL", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+		for i in rows.size():
+			var r: Dictionary = rows[i]; var yy := ty + 8 + rh * i; var by := yy + 18
+			if r.me: _panel(Rect2(xl - 10, yy, colw, rh - 2), Color(0.23, 0.51, 0.96, 0.3), 5)
+			_txt(Vector2(xl, by), str(int(r.pos)), 16, grey); draw_circle(Vector2(xl + 44, by - 6), 6.5, Color.html(r.color))
+			_txt(Vector2(xl + 58, by), "%d  %s" % [int(r.num), str(r.name)], 16)
+			if not bare:
+				_txt(Vector2(xl + 340, by), str(r.a), 16, soft, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+				_txt(Vector2(xl + 460, by), str(r.b), 16, soft, HORIZONTAL_ALIGNMENT_RIGHT, 100)
+			_txt(Vector2(xl + 560, by), str(r.c), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+		var ry := ty + 8 + rh * rows.size() + 30
+		_txt(Vector2(xl, ry), "Your riders", 19, amber)
+		_txt(Vector2(xl + 150, ry), "TANK AT THE START", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 300); _txt(Vector2(xl + 480, ry), "LEFT AT THE END", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 200)
+		var rr: Array = res.riders
+		for i in rr.size():
+			var q: Dictionary = rr[i]; var qy := ry + 26 + 23 * i
+			_txt(Vector2(xl, qy), str(q.name), 16); _txt(Vector2(xl + 150, qy), str(q.start), 16, soft, HORIZONTAL_ALIGNMENT_RIGHT, 300); _txt(Vector2(xl + 480, qy), str(q.end), 16, soft, HORIZONTAL_ALIGNMENT_RIGHT, 200)
+		_txt(Vector2(xl, ry + 26 + 23 * rr.size() + 2), str(res.note), 13, grey)
+	# the classification
+	var sx := xl if hub else xr; var sy := y + 122 if hub else y + 68
+	_txt(Vector2(sx, sy), str(six.stTitle), 19, amber)
+	var hy := (y + 122 if not hub else sy + 30)
+	_txt(Vector2(sx, hy), "#", 12, grey); _txt(Vector2(sx + 36, hy), "TEAM", 12, grey)
+	_txt(Vector2(sx + 440, hy), "LAPS", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 80); _txt(Vector2(sx + 560, hy), "POINTS", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 100)
+	for i in st.size():
+		var r2: Dictionary = st[i]; var yy2 := hy + 8 + rh * i; var by2 := yy2 + 18
+		if r2.me: _panel(Rect2(sx - 10, yy2, colw, rh - 2), Color(0.23, 0.51, 0.96, 0.3), 5)
+		_txt(Vector2(sx, by2), str(int(r2.pos)), 16, grey); draw_circle(Vector2(sx + 44, by2 - 6), 6.5, Color.html(r2.color))
+		_txt(Vector2(sx + 58, by2), "%d  %s" % [int(r2.num), str(r2.name)], 16)
+		_txt(Vector2(sx + 440, by2), str(r2.laps), 16, soft, HORIZONTAL_ALIGNMENT_RIGHT, 80)
+		_txt(Vector2(sx + 560, by2), str(r2.pts), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 100)
+	var ny := hy + 8 + rh * st.size() + 22
+	if hub:
+		_txt(Vector2(xr, sy + 60), str(six.stNote), 13, grey); _txt(Vector2(xr, sy + 88), str(six.tanks), 15, soft)
+	else:
+		_txt(Vector2(sx, ny), str(six.stNote), 13, grey); _txt(Vector2(sx, ny + 26), str(six.tanks), 15, soft)
 
 ## one centred line that is made smaller until it fits the width
 func _fit(pos: Vector2, text: String, size: int, col: Color, width: float) -> void:
@@ -467,6 +526,8 @@ func _draw_results(W: float, H: float) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.62))
 	var res = slow.get("result")
 	if not (res is Dictionary): return
+	if res.get("six") is Dictionary:
+		_draw_results_six(W, H, res); return
 	var rows: Array = res.rows; var rh := 30.0 if rows.size() <= 12 else 26.0
 	var cw := 860.0; var x0 := W / 2 - cw / 2; var ch := 172.0 + rh * rows.size() + 86.0 + 26.0 * (res.riders as Array).size() + 44.0; var y := maxf(18.0, (H - 100.0 - ch) / 2)
 	_panel(Rect2(x0 - 30, y, cw + 60, ch), Color(0.07, 0.085, 0.115, 0.95), 18)
