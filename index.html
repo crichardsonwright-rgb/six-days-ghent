@@ -2787,8 +2787,8 @@ return { draw, WD, HD };
     const ord = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
     let h = '<h2>' + EVNAME(ev.event) + (ev.night ? ' — ' + evWhere(ev) : '') + '</h2>';
     h += '<div style="font-size:16px;font-weight:700;margin-bottom:6px">You finished ' + ord(mine.pos) + ' of ' + res.length + (mine.laps ? ' · ' + (mine.laps > 0 ? '+' : '') + mine.laps + ' lap' + (Math.abs(mine.laps) > 1 ? 's' : '') : '') + ' · ' + mine.placing + ' points to the overall</div>';
-    h += '<div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">' + (res[0].time !== undefined ? 'Time' : 'Laps in race') + '</th><th class="n">' + (res[0].time !== undefined ? '' : 'Race points') + '</th><th class="n">To overall</th></tr>';
-    for (const x of res) { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + ((tm === R.player) ? 'me' : '') + '"><td>' + x.pos + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : '') + '</td><td class="n">' + (x.time !== undefined ? (x.time >= 99 ? 'no time' : x.time.toFixed(3) + ' s') : (x.laps > 0 ? '+' : '') + x.laps) + '</td><td class="n">' + (x.time !== undefined ? '' : x.pts) + '</td><td class="n">' + (x.placing ? '+' + x.placing : '–') + (x.lapsToOverall ? ' · ' + (x.lapsToOverall > 0 ? '+' : '') + x.lapsToOverall + ' lap' : '') + '</td></tr>'; }
+    h += '<div class="scroll"><table><tr><th>#</th><th>Team</th>' + (R.elim ? '' : '<th class="n">' + (res[0].time !== undefined ? 'Time' : 'Laps in race') + '</th><th class="n">' + (res[0].time !== undefined ? '' : 'Race points') + '</th>') + '<th class="n">To overall</th></tr>';
+    for (const x of res) { const tm = R.teams.find(q => q.num === x.num); h += '<tr class="' + ((tm === R.player) ? 'me' : '') + '"><td>' + x.pos + '</td><td><span class="dot" style="background:' + tm.color + '"></span>' + x.num + ' ' + x.name + (tm.out && !R.tt && !R.elim ? ' (out)' : '') + '</td>' + (R.elim ? '' : '<td class="n">' + (x.time !== undefined ? (x.time >= 99 ? 'no time' : x.time.toFixed(3) + ' s') : (x.laps > 0 ? '+' : '') + x.laps) + '</td><td class="n">' + (x.time !== undefined ? '' : x.pts) + '</td>') + '<td class="n">' + (x.placing ? '+' + x.placing : '–') + (x.lapsToOverall ? ' · ' + (x.lapsToOverall > 0 ? '+' : '') + x.lapsToOverall + ' lap' : '') + '</td></tr>'; }
     h += '</table></div>';
     if (SIX) {
       h += '<h2>' + (oneNight(SIX) ? 'Standings on the night' : 'Six-day classification') + '</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="n">Laps</th><th class="n">Points</th></tr>';
@@ -2800,7 +2800,7 @@ return { draw, WD, HD };
       h += '<div class="note">Your tanks for the next event: ' + me.riders.map((r, k) => r.name + ' ' + Math.max(15, 100 - f[k]) + '%').join(', ') + (nx && nx.n === 1 && nx.night > 1 ? ' (after a night\'s sleep)' : '') + '</div>';
     }
     h += '<h2>Your riders</h2><table><tr><th>Rider</th><th class="n">Tank at the start</th><th class="n">Left at the end</th></tr>';
-    for (const r of me.riders) h += '<tr><td>' + r.name + ' (' + r.type + ')</td><td class="n">' + r.startReserve.toFixed(0) + '%</td><td class="n">' + (r.role === 'off' ? 'did not ride' : r.reserve.toFixed(0) + '%') + '</td></tr>';
+    for (const r of me.riders) h += '<tr><td>' + r.name + ' (' + r.type + ')</td><td class="n">' + r.startReserve.toFixed(0) + '%</td><td class="n">' + (r.role === 'off' && !(r.dist > 0) ? 'did not ride' : r.reserve.toFixed(0) + '%') + '</td></tr>';   // an eliminated rider is also 'off', but has ridden
     const s = me.slings;
     h += '</table><div class="note" style="margin-top:6px">' + (R.solo ? '' : 'Slings: ' + s.perfect + ' perfect, ' + s.good + ' good, ' + s.fumble + ' fumbled, ' + s.missed + ' missed · ') + 'race time ' + fmtT(R.time) + '</div>';
     return h;
@@ -2995,7 +2995,7 @@ return { draw, WD, HD };
       if (inMove.length) { const mine = inMove.includes(R.player); txt = (mine ? 'YOU ARE CLEAR' + (inMove.length > 1 ? ' with ' + inMove.filter(t => !(t === R.player)).map(t => t.num).join(', ') : '') : 'MOVE: team' + (inMove.length > 1 ? 's ' : ' ') + inMove.map(t => t.num).join(', ')) + ' · +' + Math.round(R.escapeLead) + ' m · ' + (ch ? ch + ' chasing' : 'no chase'); col = '#f59e0b'; }
       else if (home.length) { txt = 'LAP CONCEDED to ' + home.map(t => (t === R.player) ? 'you' : t.num).join(', ') + ' · ' + Math.max(0, Math.round((R.mainTail || 0) + LAP - home[0].active.dist)) + ' m to go'; col = '#22c55e'; }
       else if (R.counter && R.time < R.counter.until) { txt = 'COUNTER WINDOW · ' + Math.ceil(R.counter.until - R.time) + ' s'; col = '#f59e0b'; }
-      const pos = R.tt ? EVNAME(R.event).toUpperCase() : (R.event !== 'madison' ? EVNAME(R.event).toUpperCase() + ' · ' : '') + 'P' + (road.indexOf(R.player) + 1) + '/' + road.length + ' · ' + (R.timed ? 'LAP ' + (R.lapsDone + 1) + ' · ' + fmtT(R.clock - R.time) + ' left, then ' + R.endLaps + ' laps' : (R.elim ? R.teams.filter(q => !q.out).length + ' LEFT' : R.opts.minutes ? Math.max(0, R.laps - R.lapsDone) + ' LAPS TO GO' : 'LAP ' + Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps) + ' · ' + fmtT(R.time)) + (speed > 1 ? ' · ' + speed + '×' : '') + (R.opts.crashes ? '' : ' · crashes off');
+      const pos = R.tt ? EVNAME(R.event).toUpperCase() : (R.event !== 'madison' ? EVNAME(R.event).toUpperCase() + ' · ' : '') + 'P' + (road.indexOf(R.player) + 1) + '/' + (R.elim ? R.teams.filter(q => !q.out).length : road.length) + ' · ' + (R.timed ? 'LAP ' + (R.lapsDone + 1) + ' · ' + fmtT(R.clock - R.time) + ' left, then ' + R.endLaps + ' laps' : (R.elim ? R.teams.filter(q => !q.out).length + ' LEFT' : R.opts.minutes ? Math.max(0, R.laps - R.lapsDone) + ' LAPS TO GO' : 'LAP ' + Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps) + ' · ' + fmtT(R.time)) + (speed > 1 ? ' · ' + speed + '×' : '') + (R.opts.crashes ? '' : ' · crashes off');
       c.font = '700 12px ' + mono; const w = Math.max(c.measureText(txt).width, c.measureText(pos).width) + 24;
       box(450 - w / 2 + 20, 10, w, txt ? 42 : 24); c.textAlign = 'center';
       c.fillStyle = '#c8ced8'; c.fillText(pos, 470, 26); if (txt) { c.fillStyle = col; c.fillText(txt, 470, 44); }
@@ -3044,7 +3044,7 @@ return { draw, WD, HD };
       c.fillStyle = '#aab2bf'; c.font = '600 11px ui-monospace, monospace'; c.fillText(live ? 'SPRINT LAP ' + R.sprint.lap : (final ? finalLabel() : nextLabel()), 135, 27);
       c.fillStyle = live ? '#22c55e' : laps <= 1 ? (blink ? '#ef4444' : '#fca5a5') : laps <= 2 ? '#f59e0b' : '#e6e9ee'; c.font = '700 30px ui-monospace, monospace';
       c.fillText(live ? 'SPRINT!' : laps > 1 ? laps.toFixed(1) + ' LAPS' : Math.round(R.toSprint) + ' m', 135, 60);
-      if (me && screen !== 'menu' && R.elim && !R.elim.final) { const ord = SIM.roadOrder(R), p = ord.indexOf(R.player) + 1, last = p === ord.length; c.font = '700 15px ui-monospace, monospace'; c.fillStyle = last ? (blink ? '#ef4444' : '#fca5a5') : p >= ord.length - 1 ? '#f59e0b' : '#22c55e'; c.fillText(last ? 'YOU ARE LAST — MOVE UP' : 'you are ' + p + ' of ' + ord.length, 135, 92); }
+      if (me && screen !== 'menu' && R.elim && !R.elim.final) { const ord = SIM.roadOrder(R), p = ord.indexOf(R.player) + 1, left = R.teams.filter(q => !q.out).length, last = p === left; c.font = '700 15px ui-monospace, monospace'; c.fillStyle = last ? (blink ? '#ef4444' : '#fca5a5') : p >= left - 1 ? '#f59e0b' : '#22c55e'; c.fillText(last ? 'YOU ARE LAST — MOVE UP' : 'you are ' + p + ' of ' + left, 135, 92); }
       else if (me && screen !== 'menu') {
         const inD = me.draftRed >= 0.08, sl = me.slingT > 0;
         c.font = '700 15px ui-monospace, monospace'; c.fillStyle = sl || cueReady(me) ? '#60a5fa' : inD ? '#22c55e' : '#f59e0b';
@@ -3146,7 +3146,7 @@ return { draw, WD, HD };
     if (inMove.length) { const mine = inMove.includes(R.player); txt = (mine ? 'YOU ARE CLEAR' + (inMove.length > 1 ? ' with ' + inMove.filter(t => !(t === R.player)).map(t => t.num).join(', ') : '') : 'MOVE: ' + inMove.map(t => t.num).join(', ')) + ' · +' + Math.round(R.escapeLead) + ' m · ' + (ch ? ch + ' chasing' : 'no chase'); col = '#f59e0b'; }
     else if (home.length) { txt = 'LAP CONCEDED to ' + home.map(t => (t === R.player) ? 'you' : t.num).join(', ') + ' · ' + Math.max(0, Math.round((R.mainTail || 0) + LAP - home[0].active.dist)) + ' m to go'; col = '#22c55e'; }
     else if (R.counter && R.time < R.counter.until) { txt = 'COUNTER WINDOW · ' + Math.ceil(R.counter.until - R.time) + ' s'; col = '#f59e0b'; }
-    const pos = R.tt ? EVNAME(R.event).toUpperCase() : (R.event !== 'madison' ? EVNAME(R.event).toUpperCase() + ' · ' : '') + 'P' + (road.indexOf(R.player) + 1) + '/' + road.length + ' · ' + (R.timed ? 'LAP ' + (R.lapsDone + 1) + ' · ' + fmtT(R.clock - R.time) + ' left, then ' + R.endLaps + ' laps' : (R.elim ? R.teams.filter(q => !q.out).length + ' LEFT' : R.opts.minutes ? Math.max(0, R.laps - R.lapsDone) + ' LAPS TO GO' : 'LAP ' + Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps) + ' · ' + fmtT(R.time)) + (speed > 1 ? ' · ' + speed + '×' : '');
+    const pos = R.tt ? EVNAME(R.event).toUpperCase() : (R.event !== 'madison' ? EVNAME(R.event).toUpperCase() + ' · ' : '') + 'P' + (road.indexOf(R.player) + 1) + '/' + (R.elim ? R.teams.filter(q => !q.out).length : road.length) + ' · ' + (R.timed ? 'LAP ' + (R.lapsDone + 1) + ' · ' + fmtT(R.clock - R.time) + ' left, then ' + R.endLaps + ' laps' : (R.elim ? R.teams.filter(q => !q.out).length + ' LEFT' : R.opts.minutes ? Math.max(0, R.laps - R.lapsDone) + ' LAPS TO GO' : 'LAP ' + Math.min(R.lapsDone + 1, R.laps) + '/' + R.laps) + ' · ' + fmtT(R.time)) + (speed > 1 ? ' · ' + speed + '×' : '');
     return { pos, txt, col };
   }
   function mobRender() {
@@ -3216,7 +3216,7 @@ return { draw, WD, HD };
       L = live ? 'SPRINT LAP ' + R.sprint.lap : final ? finalLabel(true) : nextLabel();
       B = live ? 'SPRINT!' : laps > 1 ? laps.toFixed(1) + ' LAPS' : Math.round(R.toSprint) + ' m';
       bc = live ? '#22c55e' : laps <= 1 ? (blink ? '#ef4444' : '#fca5a5') : laps <= 2 ? '#f59e0b' : '#e6e9ee';
-      if (me && R.elim && !R.elim.final) { const ord = SIM.roadOrder(R), ps = ord.indexOf(R.player) + 1, lst = ps === ord.length; D = lst ? 'YOU ARE LAST — MOVE UP' : 'you are ' + ps + ' of ' + ord.length; dc = lst ? '#ef4444' : ps >= ord.length - 1 ? '#f59e0b' : '#22c55e'; }
+      if (me && R.elim && !R.elim.final) { const ord = SIM.roadOrder(R), ps = ord.indexOf(R.player) + 1, left = R.teams.filter(q => !q.out).length, lst = ps === left; D = lst ? 'YOU ARE LAST — MOVE UP' : 'you are ' + ps + ' of ' + left; dc = lst ? '#ef4444' : ps >= left - 1 ? '#f59e0b' : '#22c55e'; }
       else if (me) { const inD = me.draftRed >= 0.08, sl = me.slingT > 0; D = sl ? '» SLINGSHOT »' : inD ? '◀ IN THE DRAFT −' + Math.round(me.draftRed * 100) + '%' : me.leading ? 'LEADING THE GROUP' : 'IN THE WIND'; dc = sl ? '#60a5fa' : inD ? '#22c55e' : '#f59e0b'; }
     }
     $('mSprL').textContent = L; $('mSprB').textContent = B; $('mSprB').style.color = bc; $('mSprD').textContent = D; $('mSprD').style.color = dc;

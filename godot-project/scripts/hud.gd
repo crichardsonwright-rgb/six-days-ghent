@@ -441,8 +441,9 @@ func _draw_results(W: float, H: float) -> void:
 	_txt(Vector2(x0, y + 124), str(res.mine), 20)
 	var ty := y + 160; var tc: bool = res.timeCol
 	_txt(Vector2(x0, ty), "#", 13, grey); _txt(Vector2(x0 + 44, ty), "TEAM", 13, grey)
-	_txt(Vector2(x0 + 470, ty), "TIME" if tc else "LAPS IN RACE", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
-	if not tc: _txt(Vector2(x0 + 600, ty), "RACE POINTS", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 110)
+	var bare := bool(res.get("bare", false))      # an elimination scores no laps or points: those two columns are left out
+	if not bare: _txt(Vector2(x0 + 470, ty), "TIME" if tc else "LAPS IN RACE", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+	if not tc and not bare: _txt(Vector2(x0 + 600, ty), "RACE POINTS", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 110)
 	_txt(Vector2(x0 + 720, ty), "TO OVERALL", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 140)
 	for i in rows.size():
 		var r: Dictionary = rows[i]; var yy := ty + 12 + rh * i
@@ -450,8 +451,9 @@ func _draw_results(W: float, H: float) -> void:
 		var by := yy + rh * 0.5 + 7
 		_txt(Vector2(x0, by), str(int(r.pos)), 19, grey); draw_circle(Vector2(x0 + 54, by - 7), 8, Color.html(r.color))
 		_txt(Vector2(x0 + 72, by), "%d  %s" % [int(r.num), str(r.name)], 19)
-		_txt(Vector2(x0 + 470, by), str(r.a), 19, Color(0.86, 0.88, 0.92), HORIZONTAL_ALIGNMENT_RIGHT, 120)
-		_txt(Vector2(x0 + 600, by), str(r.b), 19, Color(0.86, 0.88, 0.92), HORIZONTAL_ALIGNMENT_RIGHT, 110)
+		if not bare:
+			_txt(Vector2(x0 + 470, by), str(r.a), 19, Color(0.86, 0.88, 0.92), HORIZONTAL_ALIGNMENT_RIGHT, 120)
+			_txt(Vector2(x0 + 600, by), str(r.b), 19, Color(0.86, 0.88, 0.92), HORIZONTAL_ALIGNMENT_RIGHT, 110)
 		_txt(Vector2(x0 + 720, by), str(r.c), 19, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 140)
 	var ry := ty + 12 + rh * rows.size() + 34
 	_txt(Vector2(x0, ry), "Your riders", 22, Color(1, 0.82, 0.3))
