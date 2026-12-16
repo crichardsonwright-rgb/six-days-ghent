@@ -2,7 +2,7 @@
 // test door (SD.step, SD.tutGo). No browser needed, a second or two a lesson.
 //   node tools/tut_check.js              every scripted lesson, three seeds each, one line a run
 //   node tools/tut_check.js 7 '{"verbose":true}'    one lesson (its index in LESSONS), printing what the HUD would say every two seconds
-// Options: seed, rider ('R' or 'S'), eff (the effort held in the chase and lap lessons), late, lazy, verbose.
+// Options: seed, rider ('R' or 'S'), eff (the effort held in the chase and lap lessons), late, lazy, wait (seconds dawdling beside the stalled group), verbose.
 const W = require('path').join(__dirname, '..', 'web') + '/';
 global.SIM=require(W+'sim.js'); require(W+'bridge.js'); const SD=globalThis.SD;
 const up = (a, to) => a.throttle < to - 0.01 ? 0.0125 : a.throttle > to + 0.01 ? -0.0125 : 0;
@@ -45,7 +45,9 @@ const BOT = {
     const wantFull = k === 1;
     if (w.front && (!wantFull || w.paid)) return { steer: 1, throttleDelta: up(a, 0.6) };
     if (w.front) return { steer: a.h > 0.105 ? -1 : 0, throttleDelta: up(a, 1.0) };
-    if (wantFull) return { steer: a.h > 0.105 ? -1 : 0, throttleDelta: up(a, 1.2), sprint: false };   // ride to the front
+    if (wantFull && w.t1 === undefined) w.t1 = R.time;
+    if (wantFull && w.wait && R.time < w.t1 + w.wait) return { steer: a.h < 0.3 ? 1 : 0, throttleDelta: up(a, 0.85) };   // a rider who takes a while to see what is wanted
+    if (wantFull) { const clear = a.dist > w.top + 2.4; return { steer: clear ? (a.h > 0.105 ? -1 : 0) : a.h < 0.3 ? 1 : 0, throttleDelta: up(a, 1.2) }; }   // over the top of them, then down in front
     if (a.h > 0.16) return last !== null && a.dist < last - 2.2 ? { steer: -1, throttleDelta: up(a, 1.15) } : { steer: a.h < 0.3 ? 1 : 0, throttleDelta: up(a, 0.6) };
     return { steer: a.h > 0.105 ? -1 : 0, throttleDelta: up(a, 1.0) };
   }
@@ -62,7 +64,7 @@ function run(i, o = {}) {
     w.d = a.dist - fr; w.ahead = pb.filter(d => d > a.dist).length; w.att = !!R.teams.find(t => t.pup && t.pup.grp === 'away'); w.said = !/sit in the line|WAIT/.test(s.prog + (s.box ? s.box.big : ''));
     const mvl = R.teams.filter(t => t.pup && t.pup.grp === 'move' && t.pup.mode === 'line').map(t => t.active.dist);
     const mva = R.teams.filter(t => t.pup && t.pup.grp === 'move').map(t => t.active.dist);
-    w.last = mvl.length ? Math.min(...mvl) : null; w.front = mva.length && Math.abs(a.h - LANE) < 0.1 && a.dist > Math.max(...mva) + 0.3;
+    w.last = mvl.length ? Math.min(...mvl) : null; w.top = mva.length ? Math.max(...mva) : -1e9; w.front = mva.length && Math.abs(a.h - LANE) < 0.1 && a.dist > Math.max(...mva) + 0.3;
     if (s.k >= 1 && w.home === undefined && i === 8) w.home = R.time;
     // lesson 9: read the stage from the prog text
     w.st = /turn done|let them|close up/.test(s.prog) ? 'off' : 'x'; w.paid = /turn done|6 of 6/.test(s.prog);

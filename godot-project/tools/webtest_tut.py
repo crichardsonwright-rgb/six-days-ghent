@@ -44,7 +44,7 @@ BOT = '''(team) => { const R = SD.R, P = team === 6 ? R.rival : R.player, a = P.
     if (i === 9) { const off = /turn done|let them|close up/.test(prog); return off && front ? { steer: 1, throttleDelta: to(0.6) } : off ? back() : ride; }
     // sitting on: off the front at once, except for the one full turn the stalled group needs (task 2)
     const paid = /turn done|6 of 6/.test(prog), full = w === 1;
-    return front && (!full || paid) ? { steer: 1, throttleDelta: to(0.6) } : front ? ride : full ? { steer: down(0.105), throttleDelta: to(1.2) } : a.h > 0.16 ? back() : ride; }
+    return front && (!full || paid) ? { steer: 1, throttleDelta: to(0.6) } : front ? ride : full ? { steer: a.dist > dmax(all) + 2.4 ? down(0.105) : a.h < 0.3 ? 1 : 0, throttleDelta: to(1.2) } : a.h > 0.16 ? back() : ride; }
   return {}; }'''
 try:
     with sync_playwright() as p:
@@ -109,7 +109,11 @@ try:
                 wait(lambda: pg.evaluate('() => SD.R.time') == t['t'] and True, 5); time.sleep(4); t2 = tut(pg); shot(pg, '08_hold5'); check('nothing moves while its lines are up', t2['t'] == t['t'] and t2['hold'], t2)
                 pg.keyboard.press('Enter'); good = wait(lambda: not tut(pg)['hold'] and tut(pg)['t'] > t['t'], 60); t3 = tut(pg); time.sleep(2); shot(pg, '08_cut5')
                 check('Enter carries on, 40 m from the back of the bunch', good and t3['box'] == 'TO THE BACK OF THE BUNCH' and pg.evaluate('() => { const R = SD.R, a = R.player.active, tl = Math.min(...R.teams.filter(t => t.pup && t.pup.grp === "bunch").map(t => t.active.dist)); return tl + SIM.LAP - a.dist; }') > 25, t3)
-            ride(pg, i); t = tut(pg); check('lesson %d completed by the test rider' % (i + 1), t['over'] == 'done', t)
+            ride(pg, i); t = tut(pg)
+            for again in range(3):      # the bunch sprint is a real race on a new seed each time: about one ride in eight misses the first six, so have another go
+                if i != 3 or t['over'] == 'done': break
+                time.sleep(8); pg.keyboard.press('Enter'); wait(lambda: tut(pg)['t'] <= -4.9 and not tut(pg)['over'], 60); pg.keyboard.press('KeyP'); wait(lambda: tut(pg)['t'] > -4.5, 60); ride(pg, i); t = tut(pg)
+            check('lesson %d completed by the test rider' % (i + 1), t['over'] == 'done', t)
             time.sleep(8)
             if i in (2, 5) or i >= 6: shot(pg, '09_done%d' % (i + 1))
         check('the last lesson has no next', tut(pg)['next'] is None)

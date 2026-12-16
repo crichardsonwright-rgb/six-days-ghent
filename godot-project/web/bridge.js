@@ -409,7 +409,7 @@
         if (lead >= u.clear || u.t > u.wait + 16) { u.mode = 'line'; u.i = 1.05; }
       }
       else if (u.mode === 'drop') { u.h = LANE0 + 0.2; cruise(u, r, v - 1.4, dt); }
-      else if (u.mode === 'loose') { u.h = u.lane; cruise(u, r, v - 1.6, dt); }
+      else if (u.mode === 'loose') { u.h = u.lane; cruise(u, r, v - 1.6 - (u.slow || 0), dt); }
       else {
         u.h = LANE0;
         const grp = pups(u.grp).filter(x => x.pup.mode === 'line'), k = grp.indexOf(t);
@@ -474,7 +474,7 @@
       x.on += dt; x.front += dt; if (a.throttle >= 0.95) x.work += dt;
       if (x.work >= 6 && !x.paid) { x.paid = true; x.full++; SC.coh = Math.min(1, SC.coh + 0.5); }
     } else if (x.on > 0) {
-      if (x.on > 0.4 && !x.paid) { x.missed++; SC.coh -= 0.3; }
+      if (x.on > (SC.x.stall ? 2 : 0.4) && !x.paid) { x.missed++; SC.coh -= 0.3; }
       x.on = 0; x.work = 0; x.paid = false;
     }
     return front;
@@ -636,7 +636,7 @@
       keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 260,
       setup: sc => { sc.v.bunch = 15.7; sc.v.move = 16.3; sc.turn = 7; sc.tight.move = true; sc.order = 1; },
       open: sc => groupOpen(sc),
-      scene: (sc, dt) => { rotate('move', dt); sc.txt = 'YOU ARE CLEAR with ' + sc.x.grp.map(t => t.num).join(' and ') + ' · +' + Math.max(0, Math.round(tailOf('move') - frontOf('bunch'))) + ' m'; },
+      scene: (sc, dt) => { rotate('move', dt); sc.v.bunch = tailOf('move') - frontOf('bunch') < 30 ? 13.6 : 15.7; sc.txt = 'YOU ARE CLEAR with ' + sc.x.grp.map(t => t.num).join(' and ') + ' · +' + Math.max(0, Math.round(tailOf('move') - frontOf('bunch'))) + ' m'; },
       box: S => ({ label: 'ROTATIONS DONE', big: Math.min(3, S.x.rot || 0) + ' of 3', col: '#e6e9ee' }),
       start: S => { S.x.rot = 0; S.x.st = 'wait'; S.x.on = 0; S.x.coh = 1; S.x.front = 0; },
       fail: (S, P, a) => !a ? '' : S.x.coh <= 0 ? 'You did not do your share, so the others stopped working and the move is over. Each time you reach the front, do the full turn.' : tailOf('move') - a.dist > 30 ? 'You lost the wheels and the group has gone. Drop back down onto the last wheel before the gap opens.' : '',
@@ -645,14 +645,18 @@
     { id: 'sit', sect: 'tactics', short: 'Sitting on', title: 'Sitting on and bluffing', mins: 'about 2 minutes', line: 'Let the others do the work, but keep the group moving.',
       text: ['Sometimes what you want is to use no energy at all. Making the other riders do the work is a viable tactic.',
         'When your turn comes up, pull off straight away: do not take a full turn, and go to the back.',
-        'But be careful not to ruin the cohesion of the group. If the others start to spread up the track and the pace drops, they have stopped working. Then you have to go to the front and do a proper turn to get it moving, before you can start to bluff again.'],
+        'But be careful not to ruin the cohesion of the group. If the others sit up and the pace drops, they have stopped working. Then you have to come round them, drop in at the front and do a proper turn to get it moving, before you can start to bluff again.'],
       keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 300,
       setup: sc => { sc.v.bunch = 15.7; sc.v.move = 16.3; sc.turn = 6; sc.tight.move = true; sc.order = 2; sc.coh = 1; },
       open: sc => groupOpen(sc),
       scene: (sc, dt) => {
         const stall = sc.coh <= 0.45, g = pups('move'), top = frontOf('move'), led = HUM().some(P => P.active && inLane(P.active) && P.active.dist > top + 0.3 && P.active.dist < top + 25);
         if (stall !== !!sc.x.stall) { sc.x.stall = stall; say(stall ? 'chase' : 'lap', stall ? 'The group has stopped working: they are looking at each other' : 'The group is working again'); }
-        g.forEach((t, i) => { const u = t.pup; if (stall && !led) { if (u.mode !== 'loose') { u.mode = 'loose'; u.lane = LANE0 + 0.08 + 0.1 * i; } } else if (u.mode === 'loose') { u.mode = 'line'; u.pull = 0; } });
+        // stalled: the two sit up where they are, on the black line, the second a little slower so a gap opens. They never move across a player, and they
+        // ease further while a player is beside or just ahead of them and not yet down on the line, so there is always room to drop in at the front
+        const near = HUM().some(P => P.active && !inLane(P.active) && P.active.dist > top - 3 && P.active.dist < top + 8);
+        g.forEach((t, i) => { const u = t.pup; if (stall && !led) { if (u.mode !== 'loose') { u.mode = 'loose'; u.lane = LANE0; } u.slow = 0.4 * i + (near ? 1.2 : 0); } else if (u.mode === 'loose') { u.mode = 'line'; u.pull = 0; } });
+        sc.v.bunch = tailOf('move') - frontOf('bunch') < 30 ? 13.6 : 15.7;      // the bunch is scenery here: it never catches the group
         rotate('move', dt);
         sc.txt = (stall ? 'THE GROUP HAS STALLED' : 'YOU ARE CLEAR with ' + sc.x.grp.map(t => t.num).join(' and ')) + ' · +' + Math.max(0, Math.round(tailOf('move') - frontOf('bunch'))) + ' m';
       },
@@ -661,7 +665,7 @@
       fail: (S, P, a) => !a ? '' : SC.coh <= 0 ? 'You bluffed once too often: nobody would work and the move is over. When the group stalls, do a full turn before you sit on again.' : tailOf('move') - a.dist > 30 ? 'You lost the wheels and the group has gone. Drop back down onto the last wheel before the gap opens.' : '',
       tasks: [
         { t: 'Bluff: each time you reach the front, swing up (D) straight away and drop to the back. Miss two turns', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = 'turns missed ' + Math.min(2, S.x.missed) + ' of 2' + (f ? ' · you are on the front: swing off now' : ''); return S.x.missed >= 2; }, then: S => { S.x.full = 0; } },
-        { t: 'The others have stopped working. Ride to the front and do a full turn: 6 seconds at about 100%', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = f ? 'on the front ' + Math.min(6, Math.floor(S.x.work)) + ' of 6 s' + (a.throttle < 0.95 ? ' · lift to 100%' : '') : 'ride under them to the front'; return S.x.full >= 1; }, then: S => { S.x.m0 = S.x.missed; } },
+        { t: 'The others have stopped working. Come round them, drop down in front (A) and do a full turn: 6 seconds at about 100%', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = f ? 'on the front ' + Math.min(6, Math.floor(S.x.work)) + ' of 6 s' + (a.throttle < 0.95 ? ' · lift to 100%' : '') : (a.dist > frontOf('move') + 2.2 ? 'you are clear: drop down to the black line (A)' : 'ride past them, then drop down in front'); return S.x.full >= 1; }, then: S => { S.x.m0 = S.x.missed; } },
         { t: 'It is rolling again. Swing off, and when your turn comes round miss it once more, then sit on the last wheel', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = S.x.missed > S.x.m0 ? 'get onto the last wheel' : f && S.x.paid ? 'turn done: swing up (D) and drop back' : f ? 'swing off now' : 'sit on'; return S.x.missed > S.x.m0 && !f && a.draftRed > 0.08; } } ],
       fb: (S, P) => ['You spent ' + Math.round(S.x.front || 0) + ' seconds on the front; the other two did ' + Math.round(SC.x.pupFront || 0) + ' between them. Your tank is at ' + Math.round(P.active ? P.active.reserve : 0) + '%.',
         'Do just enough to keep the group moving and you arrive at the finish with more left than anyone. Do too little and there is no group to sit on.'] }
