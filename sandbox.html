@@ -496,8 +496,9 @@ const SIM = (() => {
   // The two-part sprint (opts.jump, off unless asked for; tested 16 Dec, see the project note "Sprinter and roller sprints").
   // A rider with real acceleration has a JUMP: a short store apart from the red bar. While it lasts the sprint has more power and a higher top
   // speed and the red bar is not touched. When it is empty the sprint carries on as before, paid for from the red bar over the rider's sprint
-  // clock (sprT: short for a sprinter, long for a roller). Once the store has been emptied and that sprint has stopped, there is no sprinting
-  // of any kind until the store is full again (jumpRec seconds). A sprint ridden until blown is followed by a fade that is hard for a rider
+  // clock (sprT: short for a sprinter, long for a roller). Once the store has been emptied there is no JUMP until it is full again (jumpRec
+  // seconds); the ordinary sprint is always there (16 Dec, evening: the strict lock, no sprinting of any kind while the store refills, read
+  // to a newcomer as a broken sprint; it survives as the test option opts.jumpStrict). A sprint ridden until blown is followed by a fade that is hard for a rider
   // with little sprint endurance and nothing new for one with a lot.
   let SPR2 = false;
   function derive(st) {
@@ -2125,9 +2126,10 @@ const SIM = (() => {
     if (red < 0.02) dragMul *= p.ttDrag;
     let thr = clamp(r.throttle, 0, 1.3);
     if (r.blown) thr = Math.min(thr, R.tt ? Math.max(1.0, 1.3 - 0.04 * (R.time - (r.blownAt || R.time))) : (p.jumpT !== undefined && R.opts.jump && r.blownSpr && r.effort > 0.7 ? p.fadeCap : R.blownCap || 0.92));   // in a time trial the legs fade, they do not fall off a cliff
-    // two-part sprint: once the jump store has been emptied the sprint in hand may carry on, but when it stops there is none until the store is full
+    // two-part sprint: once the jump store has been emptied there is no jump until it is full again; the ordinary sprint is always there.
+    // (opts.jumpStrict, a test option: the sprint in hand may carry on, but when it stops there is no sprint at all until the store is full)
     if (r.jumpLock) { if (!r.sprint || r.blown) r.lockLive = false; } else r.lockLive = true;
-    const sprinting = r.sprint && !r.blown && !(r.jumpLock && !r.lockLive);
+    const sprinting = r.sprint && !r.blown && !(R.opts.jumpStrict && r.jumpLock && !r.lockLive);
     let Preq;
     if (sprinting) {
       const jumping = !!p.jumpT && (r.jump === undefined ? 1 : r.jump) > 0 && !r.jumpLock;

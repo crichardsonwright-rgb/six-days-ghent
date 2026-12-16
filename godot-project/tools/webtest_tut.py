@@ -99,7 +99,10 @@ try:
                 t = tut(pg); time.sleep(8); shot(pg, '06_failed5'); check('lesson 5 ridden badly is "not this time", with the reason', t['over'] == 'fail' and 'finished' in t['note'], t)
                 pg.keyboard.press('Enter'); wait(lambda: tut(pg)['t'] <= -4.9 and not tut(pg)['over'], 60); check('Try again has the focus after a failed lesson', tut(pg)['i'] == 4 and not tut(pg)['over'])
             else:
-                pg.keyboard.press('Enter'); wait(lambda: tut(pg) and tut(pg)['i'] == i and tut(pg)['t'] <= -4.9, 60)      # Next lesson has the focus
+                for go in range(6):      # Next lesson has the focus. On a slow machine the result can come up after the first Enter, so press again while the old lesson's result is still there
+                    pg.keyboard.press('Enter')
+                    if wait(lambda: tut(pg) and tut(pg)['i'] == i and tut(pg)['t'] <= -4.9, 12): break
+                    if not (tut(pg) and tut(pg)['i'] == i - 1 and tut(pg)['over']): break
             t = tut(pg); check('lesson %d opens held' % (i + 1), t and t['i'] == i and t['t'] <= -4.9 and not t['over'], t)
             if i == 7: check('the eighth lesson is the first of the five on tactics', t['sect'] == 'tactics' and t['no'] == 1 and t['of'] == 5, t)
             if i in (1, 3, 5) or i >= 7: shot(pg, '07_brief%d' % (i + 1))

@@ -346,8 +346,8 @@
   const nms = ts => { const a = ts.map(nm); return a.length < 2 ? a[0] || '' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
   const say = (kind, text) => { R.events.push({ t: R.time, kind, text }); };
   const pc = x => Math.round(clamp(x, 0, 9) * 100) + '%';
-  // the two-part sprint: a sprint that has been let go cannot be picked up again for a minute. A lesson that asks for a sprint says what to do instead
-  const spent = a => a.jumpLock && !(a.sprint && a.lockLive) ? ' · your sprint is spent for now: hold W up to 130% instead' : '';
+  // the two-part sprint no longer shuts the sprint (16 Dec): Space always sprints, so the lessons have nothing to add here
+  const spent = a => '';
   const inLane = a => Math.abs(a.h - LANE0) * SIM.W < 0.6;
   const strongest = n => pups('bunch').slice().sort((a, b) => (b.active.type === 'R') - (a.active.type === 'R') || b.active.par.pThr - a.active.par.pThr).slice(0, n);
   function pupInit(L) {
