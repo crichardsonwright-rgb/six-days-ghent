@@ -310,19 +310,27 @@ func _draw() -> void:
 			_fit(Vector2(22, 134), str(tt.hint), 13, Color.html(str(tt.hcol)), 228)
 	else:
 		_panel(Rect2(18, 16, 236, 58))
+		var tu = st.get("tut")
 		var lap_txt := "LAP %d/%d" % [mini(int(f[1]) + 1, int(f[2])), int(f[2])]
 		if timed: lap_txt = "LAP %d" % (int(f[1]) + 1)
 		elif bool(st.get("elim", false)): lap_txt = "LAP %d" % (int(f[1]) + 1)       # an elimination has no set length
 		elif int(st.get("minutes", 0)) > 0: lap_txt = "%d TO GO" % maxi(0, int(f[2]) - int(f[1]))
+		if tu is Dictionary: lap_txt = "PRACTICE"      # a lesson: the race's own lap count means nothing here
 		_txt(Vector2(30, 42), lap_txt, 24)
 		_txt(Vector2(150, 40), (_fmt(float(slow.get("clock", 0.0)) - t) + " left") if timed else _fmt(t), 15, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 92)
-		_txt(Vector2(30, 64), str(st.get("event", "Madison")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
+		_txt(Vector2(30, 64), _tut_tag(tu) if tu is Dictionary else str(st.get("event", "Madison")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
 		# the next sprint: what it is, and how far away. Amber inside two laps, flashing red inside one, green while it is on
 		# eliminations: one more line in the box, for where you are on the road; everything under it moves down to make room
 		_panel(Rect2(18, 80, 236, 70 + ex))
 		if t < 0.0:
 			_txt(Vector2(18, 99), "ROLLING START · 80% to the line", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
 			_txt(Vector2(18, 138), str(int(ceil(-t))), 34, Color(0.96, 0.62, 0.04), HORIZONTAL_ALIGNMENT_CENTER, 236)
+		elif tu is Dictionary and bool(tu.get("quiet", false)):
+			# a scripted lesson has no sprint coming: the box shows the one figure the lesson is about (a gap, a count, a window)
+			var tw3 = slow.get("tut"); var bx = tw3.get("box") if tw3 is Dictionary else null
+			if bx is Dictionary:
+				_txt(Vector2(18, 99), str(bx.get("label", "")), 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
+				_txt(Vector2(18, 138), str(bx.get("big", "")), 34, Color.html(str(bx.get("col", "#e6e9ee"))), HORIZONTAL_ALIGNMENT_CENTER, 236)
 		else:
 			var laps_to := f[29] / Geo.LAP if f.size() >= 32 else 0.0
 			var live := f.size() >= 32 and f[30] > 0.5
@@ -496,7 +504,10 @@ func _draw() -> void:
 			_panel(Rect2(W / 2 - 290, 70, 580, 34), Color(0.04, 0.05, 0.08, 0.85), 12)
 			_txt(Vector2(W / 2 - 290, 93), "Quitting now keeps your progress up to the start of this event.", 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 580)
 		if st.get("tut") is Dictionary:
-			_draw_brief(W, H, st.tut, t); return
+			var tw4 = slow.get("tut")
+			if tw4 is Dictionary and tw4.get("hold") is Dictionary: _draw_hold(W, H, tw4.hold)
+			else: _draw_brief(W, H, st.tut, t)
+			return
 		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "T    restart this event", "N    quit to the main menu", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint"]
 		if bool(st.get("jump", false)): keys.append("the gold cap on RED is your jump: it empties first, then no sprint for a minute")
 		if bool(st.get("h2h", false)):
@@ -639,7 +650,7 @@ func _draw_tut(W: float, y0: float, tw: Dictionary) -> void:
 	var waiting: bool = over != null and str(tw.get("rival", "")) == "riding"
 	if waiting: h += 24.0
 	_panel(Rect2(x, y0, wd, h + 8.0), Color(0.04, 0.05, 0.08, 0.82))
-	_txt(Vector2(x + 14, y0 + 24), "LESSON %d OF %d  ·  %s" % [int(tw.get("i", 0)) + 1, int(tw.get("n", 6)), str(tw.get("title", "")).to_upper()], 12, Color(1, 0.82, 0.3))
+	_txt(Vector2(x + 14, y0 + 24), "%s  ·  %s" % [_tut_tag(tw), str(tw.get("title", "")).to_upper()], 12, Color(1, 0.82, 0.3))
 	var y := y0 + 38.0
 	for i in tasks.size():
 		var done := i < k; var cur := i == k and over == null
@@ -657,6 +668,34 @@ func _draw_tut(W: float, y0: float, tw: Dictionary) -> void:
 		if note != "": y += _para(Vector2(x + 14, y), note, 14, Color(0.9, 0.91, 0.93), wd - 28.0) + 6.0
 		if waiting: _txt(Vector2(x + 14, y + 16), "waiting for your rival to finish  ·  P then N to leave", 13, Color(0.65, 0.7, 0.8))
 
+## "LESSON 2 OF 6" or "TACTICS 2 OF 5": which lesson of its set
+func _tut_tag(tu: Dictionary) -> String:
+	return "%s %d OF %d" % ["TACTICS" if str(tu.get("sect", "basics")) == "tactics" else "LESSON", int(tu.get("no", int(tu.get("i", 0)) + 1)), int(tu.get("n", 6))]
+
+## a pause the lesson makes itself part-way through: what just happened, what it means, and what comes next
+func _draw_hold(W: float, H: float, hd: Dictionary) -> void:
+	var wd := 860.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
+	var text: Array = hd.get("text", []); var tasks: Array = hd.get("tasks", []); var foot := str(hd.get("foot", ""))
+	var h := 92.0
+	for p in text: h += _wrap_h(str(p), 18, inner) + 12.0
+	if tasks.size() > 0:
+		h += 40.0
+		for i in tasks.size(): h += _wrap_h("%d.  %s" % [i + 1, str(tasks[i])], 16, inner) + 6.0
+	if foot != "": h += _wrap_h(foot, 15, inner) + 10.0
+	h += 62.0
+	var y0 := maxf(112.0, (H - h) / 2.0)
+	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
+	_txt(Vector2(x + 34, y0 + 62), str(hd.get("title", "")), 34, Color(0.29, 0.87, 0.5))
+	var y := y0 + 92.0
+	for p in text: y += _para(Vector2(x + 34, y), str(p), 18, Color(0.86, 0.88, 0.92), inner) + 12.0
+	if tasks.size() > 0:
+		_txt(Vector2(x + 34, y + 26), "What to do next", 20, Color(1, 0.82, 0.3)); y += 40.0
+		for i in tasks.size(): y += _para(Vector2(x + 34, y), "%d.  %s" % [i + 1, str(tasks[i])], 16, Color.WHITE, inner) + 6.0
+	if foot != "": y += _para(Vector2(x + 34, y + 4), foot, 15, Color(0.58, 0.77, 0.99), inner) + 10.0
+	_panel(Rect2(x + 34, y + 14, 300, 30), Color(0.15, 0.39, 0.92), 8)
+	_txt(Vector2(x + 34, y + 35), "ENTER or P to carry on", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	_txt(Vector2(x + 350, y + 35), "T start again  ·  N leave", 14, Color(0.6, 0.64, 0.7))
+
 ## the lesson's few lines to read, shown before it starts and whenever it is paused
 func _draw_brief(W: float, H: float, tu: Dictionary, t: float) -> void:
 	var wd := 860.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
@@ -668,7 +707,7 @@ func _draw_brief(W: float, H: float, tu: Dictionary, t: float) -> void:
 	h += 78.0
 	var y0 := maxf(112.0, (H - h) / 2.0)
 	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
-	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  LESSON %d OF %d" % [int(tu.get("i", 0)) + 1, int(tu.get("n", 6))], 13, Color(1, 0.82, 0.3))
+	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  %s" % _tut_tag(tu), 13, Color(1, 0.82, 0.3))
 	_txt(Vector2(x + 34, y0 + 80), str(tu.get("title", "")), 34)
 	var y := y0 + 104.0
 	for p in text: y += _para(Vector2(x + 34, y), str(p), 18, Color(0.86, 0.88, 0.92), inner) + 12.0
@@ -685,13 +724,13 @@ func _draw_tut_result(W: float, H: float, tw: Dictionary) -> void:
 	var wd := 820.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
 	var good := str(tw.get("over", "")) == "done"; var note := str(tw.get("note", "")); var fb: Array = tw.get("fb", [])
 	var nx = tw.get("next")
-	var last := "Next:  lesson %d  ·  %s" % [int(tw.get("i", 0)) + 2, str(nx)] if nx != null else "That was the last lesson. You are ready to race."
+	var last := "Next:  %s" % str(nx) if nx != null else "That was the last lesson. You are ready to race."
 	var h := 132.0 + (_wrap_h(note, 18, inner) + 14.0 if note != "" else 0.0)
 	for l in fb: h += _wrap_h(str(l), 17, inner) + 10.0
 	h += 52.0
 	var y0 := maxf(60.0, (H - h) / 2.0 - 40.0)
 	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
-	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  LESSON %d OF %d  ·  %s" % [int(tw.get("i", 0)) + 1, int(tw.get("n", 6)), str(tw.get("title", "")).to_upper()], 13, Color(1, 0.82, 0.3))
+	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  %s  ·  %s" % [_tut_tag(tw), str(tw.get("title", "")).to_upper()], 13, Color(1, 0.82, 0.3))
 	_txt(Vector2(x + 34, y0 + 92), "Lesson complete" if good else "Not this time", 40, Color(0.29, 0.87, 0.5) if good else Color(0.98, 0.75, 0.14))
 	var y := y0 + 118.0
 	if note != "": y += _para(Vector2(x + 34, y), note, 18, Color.WHITE, inner) + 14.0

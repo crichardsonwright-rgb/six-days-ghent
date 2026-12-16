@@ -160,7 +160,7 @@ func show_step(s: String) -> void:
 		"home":
 			_head("Six Days of Ghent", "Track racing on the boards of the Kuipke: ride for team 7 against eleven other pairs.", false)
 			var a := _tile("Single player", "One event, one night, or the whole Six Days against eleven other teams.", "start here", func() -> void: show_step("type"))
-			var tu := _tile("Tutorial", "New to the boards? Six short lessons: a few lines to read, then a small scene to ride.", "about 8 minutes in all", func() -> void: _tut_from = "home"; show_step("tutorial"))
+			var tu := _tile("Tutorial", "New to the boards? Six short lessons on the basics and five on tactics: a few lines to read, then a small scene to ride.", "about 15 minutes in all", func() -> void: _tut_from = "home"; show_step("tutorial"))
 			_box.add_child(_grid(3, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two laptops", func() -> void: show_step("mp")), tu]))
 			_load_tile()
 			_box.add_child(_label("Godot build. The race engine underneath is the same one as the app.   F for full screen.", 14, DIM))
@@ -195,13 +195,31 @@ func show_step(s: String) -> void:
 		"tutorial":
 			var linked := str(net.get("mode", "solo")) == "host" and bool(net.get("linked", false))
 			_head("Tutorial", "Each lesson has a few lines to read, then a small scene to ride with tasks to tick off. Take them in order, or pick one." + (" You are linked: your rival rides each lesson with you, with their own tasks." if linked else ""), true)
-			var lt: Array = []
+			var lt: Array = []; var n_tac := 0
 			for L in info.get("lessons", []):
+				if str(L.get("sect", "basics")) != "basics":
+					n_tac += 1; continue
 				var li := int(L.i)
-				var t4 := _tile("%d  ·  %s" % [li + 1, str(L.title)], str(L.line), str(L.mins), func() -> void: _go_tut(li))
+				var t4 := _tile("%d  ·  %s" % [int(L.get("no", li + 1)), str(L.title)], str(L.line), str(L.mins), func() -> void: _go_tut(li))
 				t4.custom_minimum_size.y = 150; lt.append(t4)
 				if first == null: first = t4
 			_box.add_child(_grid(3, lt))
+			if n_tac > 0:
+				var tt := _tile("Tactics", "Once you can ride: %d more lessons on how races are won. Chasing, marking, counter-attacking, working in a group, and sitting on." % n_tac, "about 7 minutes in all", func() -> void: show_step("tactics"))
+				tt.custom_minimum_size.y = 112; _box.add_child(tt)
+		"tactics":
+			# the second set of lessons: the opening words, then one tile a tactic
+			var intro := ""
+			for p in info.get("tactics", []): intro += ("" if intro == "" else " ") + str(p)
+			_head("Tactics", intro, true)
+			var tl: Array = []
+			for L in info.get("lessons", []):
+				if str(L.get("sect", "basics")) != "tactics": continue
+				var li2 := int(L.i)
+				var t5 := _tile("%d  ·  %s" % [int(L.get("no", 1)), str(L.title)], str(L.line), str(L.mins), func() -> void: _go_tut(li2))
+				t5.custom_minimum_size.y = 150; tl.append(t5)
+				if first == null: first = t5
+			_box.add_child(_grid(3, tl))
 		"setup":
 			var m: String = wiz.mode
 			if prog.info.has(m):
@@ -306,6 +324,12 @@ func set_net(n: Dictionary) -> void:
 			_mp.start.disabled = not can
 			if _mp.has("tut") and is_instance_valid(_mp.tut): _mp.tut.disabled = not can
 			if can: _grab.call_deferred(_mp.start)
+
+## the list a lesson belongs to: the basics, or the tactics
+func tut_step(i: int) -> String:
+	for L in info.get("lessons", []):
+		if int(L.i) == i and str(L.get("sect", "basics")) == "tactics": return "tactics"
+	return "tutorial"
 
 ## start a lesson; in a linked game the host's rival rides it too
 func _go_tut(i: int) -> void:
@@ -412,5 +436,6 @@ func back() -> void:
 			if str(net.get("mode", "solo")) != "solo": net_cmd.emit("leave", "")
 			show_step("home")
 		"tutorial": show_step("mp" if _tut_from == "mp" and str(net.get("mode", "solo")) == "host" else "home")
+		"tactics": show_step("tutorial")
 		"event", "prog": show_step("type")
 		"setup": show_step(str(wiz.get("from", "event")))

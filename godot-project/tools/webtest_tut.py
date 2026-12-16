@@ -1,5 +1,6 @@
-"""The tutorial in the browser build (headless Chrome). One player: from the opening screen through all six lessons: the text to read, the
-   first lesson ridden with the real keys, the rest by a test rider, a lesson failed and tried again, Next lesson, the last lesson.
+"""The tutorial in the browser build (headless Chrome). One player: from the opening screen through all eleven lessons (six on the basics,
+   five on tactics): the text to read, the first lesson ridden with the real keys, the rest by a test rider, a lesson failed and tried again,
+   the pause in the middle of the lap lesson, Next lesson, the last lesson, and the Tactics list.
    Then two players on the #local test link: the host starts a lesson for both, each ticks off its own tasks, results on both.
    Pictures go to /tmp/tut_*.png.   usage: python3 -B webtest_tut.py"""
 import sys, time, subprocess, os
@@ -9,20 +10,41 @@ srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8770', '--director
 time.sleep(1)
 K = 0.5
 TUT_TILE = (1129, 480); MP_TILE = (800, 480); HOST = (368, 302); CODE = (977, 302); MP_TUT = (950, 785)
-LESSON = [(471, 420), (800, 420), (1129, 420), (471, 584), (800, 584), (1129, 584)]
+LESSON = [(471, 366), (800, 366), (1129, 366), (471, 530), (800, 530), (1129, 530)]; TACTICS = (800, 675); TACTIC = [(471, 442), (800, 442), (1129, 442), (471, 606), (800, 606)]
 ok = True
 def check(what, cond, extra=''):
     global ok
     ok = ok and bool(cond); print(('ok   ' if cond else 'FAIL ') + what, extra)
 # what a person following each lesson's tasks would do, as engine input, given the task in hand (k), their rider (a) and the race (R)
-BOT = '''(team) => { const R = SD.R, P = team === 6 ? R.rival : R.player, S = team === 6 ? null : null, a = P.active; if (!a) return {};
-  const w = window.__k[team] | 0, i = window.__lesson, q = P.qte; let fr = -1e9; for (const t of R.teams) if (t !== P && t.active) fr = Math.max(fr, t.active.dist); const lead = a.dist - fr;
-  const up = d => d > 0 ? 0.0125 : d < 0 ? -0.0125 : 0;
+BOT = '''(team) => { const R = SD.R, P = team === 6 ? R.rival : R.player, a = P.active; if (!a) return {};
+  const live = team === 7 ? JSON.parse(SD.slow()).tut : null, w = live ? live.k : window.__k[team] | 0, prog = live ? live.prog || '' : '', i = window.__lesson, q = P.qte;
+  let fr = -1e9; for (const t of R.teams) if (t !== P && t.active && !(t.pup && t.pup.grp !== 'bunch')) fr = Math.max(fr, t.active.dist); const lead = a.dist - fr;
+  const up = d => d > 0 ? 0.0125 : d < 0 ? -0.0125 : 0, to = v => up(a.throttle < v - 0.01 ? 1 : a.throttle > v + 0.01 ? -1 : 0), down = lim => a.h > lim ? -1 : 0;
+  const grp = (g, m) => R.teams.filter(t => t.pup && t.pup.grp === g && t.active && (!m || t.pup.mode === m)).map(t => t.active), dmin = l => l.reduce((x, r) => Math.min(x, r.dist), 1e9), dmax = l => l.reduce((x, r) => Math.max(x, r.dist), -1e9);
   if (i === 1) return w === 0 ? { steer: a.h > 0.2 ? -1 : 0, throttleDelta: up(a.throttle < 1 ? 1 : 0) } : w === 1 ? { steer: a.h < 0.45 ? 1 : 0, throttleDelta: 0.0125, sprint: true } : { steer: a.h > 0.15 ? -1 : 0, throttleDelta: up(a.throttle > 0.7 ? -1 : 0) };
   if (i === 2) return { steer: a.h > 0.3 ? -1 : 0, throttleDelta: up(a.throttle < 0.95 ? 1 : 0), callToggle: !P.relay.called && !q && P.relay.state === 'idle' && Math.round(R.time * 40) % 40 === 0, slingPress: !!q && q.t >= q.ideal - 0.02 };
   if (i === 3) return { steer: a.h > 0.25 ? -1 : 0, throttleDelta: up(a.throttle < 1 ? 1 : 0), sprint: R.toSprint < 250 };
-  if (i === 4) return w === 0 ? { steer: a.h < 0.3 && lead < 2 ? 1 : lead > 4 && a.h > 0.12 ? -1 : 0, throttleDelta: 0.0125, sprint: true } : { steer: a.h > 0.12 ? -1 : 0, throttleDelta: up(a.throttle < 1.05 ? 1 : a.throttle > 1.08 ? -1 : 0) };
+  // taking a lap: wind up the slingshot, pull out and sprint 25 m clear; after the cut, 105% to 12 m, then sprint
+  if (i === 4) return w === 0 ? { steer: down(0.12), throttleDelta: to(1.0) } : w === 1 ? { steer: a.h < 0.3 ? 1 : 0, throttleDelta: 0.0125, sprint: true } : w === 2 ? { steer: a.h < 0.3 && lead < 3 ? 1 : lead > 5 ? down(0.12) : 0, sprint: true } : w === 3 ? { steer: down(0.12), throttleDelta: to(1.05) } : { steer: down(0.12), sprint: true };
   if (i === 5) return w === 0 ? { steer: R.bunchOrder && R.bunchOrder[0] === P ? (a.h > 0.12 ? -1 : 0) : (a.h < 0.3 && lead < 2 ? 1 : lead > 3 && a.h > 0.12 ? -1 : 0), throttleDelta: up(R.bunchOrder && R.bunchOrder[0] === P ? (a.throttle < 1 ? 1 : a.throttle > 1.03 ? -1 : 0) : (a.throttle < 1.2 ? 1 : 0)) } : w === 1 ? { steer: 1, throttleDelta: -0.0125 } : { steer: SIM.roadOrder(R).indexOf(P) >= 3 ? -1 : (a.h < 0.45 ? 1 : 0), throttleDelta: up(a.throttle > 0.8 ? -1 : 0) };
+  // chasing: once the attacker is past, round the line to the front at 125%, then 112% to the wheel
+  if (i === 6) { const att = grp('away')[0], said = att && att.dist > a.dist + 1.5, ahead = grp('bunch').filter(r => r.dist > a.dist).length;
+    return w === 0 ? (said ? { steer: ahead > 0 ? (a.h < 0.26 ? 1 : 0) : 0, throttleDelta: to(1.25) } : { throttleDelta: to(1.0) }) : { steer: down(0.12), throttleDelta: to(1.12) }; }
+  // marking: as the last of the three comes past, out and onto its wheel, then sit there
+  if (i === 7) { const mv = grp('move'); if (!mv.length) return { throttleDelta: to(1.0) };
+    const tail = mv.reduce((m, r) => r.dist < m.dist ? r : m), g = tail.dist - a.dist, st = a.h < tail.h - 0.01 ? 1 : a.h > tail.h + 0.01 ? -1 : 0;
+    return w === 0 ? (g > -1 ? { steer: st, sprint: g > 2.2, throttleDelta: to(1.2) } : { throttleDelta: to(1.0) }) : { steer: st, throttleDelta: to(g > 4 ? 1.25 : 1.0), sprint: g > 6 }; }
+  // countering: wait, then out and sprint
+  if (i === 8) return w === 0 ? { throttleDelta: to(1.0) } : { steer: a.h < 0.3 && lead < 3 ? 1 : lead > 5 ? down(0.12) : 0, sprint: true };
+  if (i === 9 || i === 10) {
+    const all = grp('move'), inl = grp('move', 'line'), last = inl.length ? dmin(inl) : null, front = all.length && Math.abs(a.h - 0.1) < 0.1 && a.dist > dmax(all) + 0.3;
+    const back = () => last !== null && a.dist < last - 2.2 ? { steer: down(0.105), throttleDelta: to(1.15) } : { steer: a.h < 0.3 ? 1 : 0, throttleDelta: to(0.6) };
+    const ride = { steer: down(0.105), throttleDelta: to(1.0) };
+    // working together: the full turn, swing up, ease, drop onto the last wheel
+    if (i === 9) { const off = /turn done|let them|close up/.test(prog); return off && front ? { steer: 1, throttleDelta: to(0.6) } : off ? back() : ride; }
+    // sitting on: off the front at once, except for the one full turn the stalled group needs (task 2)
+    const paid = /turn done|6 of 6/.test(prog), full = w === 1;
+    return front && (!full || paid) ? { steer: 1, throttleDelta: to(0.6) } : front ? ride : full ? { steer: down(0.105), throttleDelta: to(1.2) } : a.h > 0.16 ? back() : ride; }
   return {}; }'''
 try:
     with sync_playwright() as p:
@@ -35,7 +57,7 @@ try:
             pg.goto(url); pg.wait_for_function('typeof SD !== "undefined" && SD.R', timeout=180000); pg.evaluate('(bot) => { window.__bot = eval(bot); window.__k = {}; }', BOT); return pg
         shot = lambda pg, n: (time.sleep(1.2), pg.screenshot(path='/tmp/tut_%s.png' % n))
         click = lambda pg, xy: (pg.mouse.click(xy[0] * K, xy[1] * K), time.sleep(1.2))
-        tut = lambda pg: pg.evaluate('() => { const s = JSON.parse(SD.slow()); return s.tut && { i: s.tut.i, k: s.tut.k, n: s.tut.tasks.length, over: s.tut.over, prog: s.tut.prog, note: s.tut.note, fb: s.tut.fb, rival: s.tut.rival, next: s.tut.next, t: +SD.R.time.toFixed(1) }; }')
+        tut = lambda pg: pg.evaluate('() => { const s = JSON.parse(SD.slow()); return s.tut && { i: s.tut.i, no: s.tut.no, of: s.tut.n, sect: s.tut.sect, k: s.tut.k, n: s.tut.tasks.length, over: s.tut.over, prog: s.tut.prog, note: s.tut.note, fb: s.tut.fb, rival: s.tut.rival, next: s.tut.next, hold: s.tut.hold && s.tut.hold.title, box: s.tut.box && s.tut.box.label, line: s.line && s.line.pos, t: +SD.R.time.toFixed(1) }; }')
         def wait(cond, secs=120):
             t0 = time.time()
             while time.time() - t0 < secs and not cond(): time.sleep(0.5)
@@ -45,7 +67,7 @@ try:
                 ks = {'7': tut(pg)['k']}
                 if guest: ks['6'] = tut(guest)['k']
                 if pg.evaluate('''([lesson, teams, ks]) => { window.__lesson = lesson; window.__k = ks; const R = SD.R; let n = 0;
-                    while (n++ < 240 && !R.finished) { const by = {}; for (const t of teams) by[t] = window.__bot(t); SD.step({ byTeam: by, ...(by[7] || {}) }); }
+                    while (n++ < 80 && !R.finished) { const by = {}; for (const t of teams) by[t] = window.__bot(t); SD.step({ byTeam: by, ...(by[7] || {}) }); }
                     const s = JSON.parse(SD.slow()).tut; return !!s.over && s.rival !== "riding"; }''', [lesson, list(teams), ks]): return True
                 if stop and stop(): return True
                 time.sleep(0.12)
@@ -62,7 +84,7 @@ try:
             if k == 3: shot(pg, '04_tasks1')
             check('lesson 1, task %d done with %s' % (k, key), good, tut(pg))
         wait(lambda: pg.evaluate('() => document.title !== "x"') and tut(pg)['over'] == 'done', 30); time.sleep(8); shot(pg, '05_done1')
-        for i in range(1, 6):
+        for i in range(1, 11):
             g0 = pg.evaluate('() => SD.R.opts.seed')
             if i == 3:
                 # the bunch sprint, badly first: nothing pressed, so not in the first six
@@ -75,16 +97,27 @@ try:
             else:
                 pg.keyboard.press('Enter'); wait(lambda: tut(pg) and tut(pg)['i'] == i and tut(pg)['t'] <= -4.9, 60)      # Next lesson has the focus
             t = tut(pg); check('lesson %d opens held' % (i + 1), t and t['i'] == i and t['t'] <= -4.9 and not t['over'], t)
-            if i in (2, 4): shot(pg, '07_brief%d' % (i + 1))
+            if i == 6: check('the seventh lesson is the first of the five on tactics', t['sect'] == 'tactics' and t['no'] == 1 and t['of'] == 5, t)
+            if i in (2, 4) or i >= 6: shot(pg, '07_brief%d' % (i + 1))
             pg.keyboard.press('KeyP'); wait(lambda: tut(pg)['t'] > -4.5, 60)
-            mid = (lambda: tut(pg)['k'] >= 1) if i in (2, 4, 5) else None
+            mid = (lambda: tut(pg)['k'] >= 1) if i in (2, 4, 5) or i >= 6 else None
             if mid: ride(pg, i, stop=mid); shot(pg, '08_riding%d' % (i + 1))
+            if i >= 6: t = tut(pg); check('lesson %d: the scene has its own box and top line' % (i + 1), bool(t['box']) and 'TACTICS' in (t['line'] or ''), t)
+            if i == 4:
+                # taking a lap stops itself once the gap is 25 m: the race stands still with its lines to read until Enter, then cuts to the last 40 m
+                ride(pg, i, stop=lambda: tut(pg)['hold']); t = tut(pg); check('lesson 5 stops itself with the gap made', t['hold'] and t['k'] == 3 and not t['over'], t)
+                wait(lambda: pg.evaluate('() => SD.R.time') == t['t'] and True, 5); time.sleep(4); t2 = tut(pg); shot(pg, '08_hold5'); check('nothing moves while its lines are up', t2['t'] == t['t'] and t2['hold'], t2)
+                pg.keyboard.press('Enter'); good = wait(lambda: not tut(pg)['hold'] and tut(pg)['t'] > t['t'], 60); t3 = tut(pg); time.sleep(2); shot(pg, '08_cut5')
+                check('Enter carries on, 40 m from the back of the bunch', good and t3['box'] == 'TO THE BACK OF THE BUNCH' and pg.evaluate('() => { const R = SD.R, a = R.player.active, tl = Math.min(...R.teams.filter(t => t.pup && t.pup.grp === "bunch").map(t => t.active.dist)); return tl + SIM.LAP - a.dist; }') > 25, t3)
             ride(pg, i); t = tut(pg); check('lesson %d completed by the test rider' % (i + 1), t['over'] == 'done', t)
             time.sleep(8)
-            if i in (2, 5): shot(pg, '09_done%d' % (i + 1))
+            if i in (2, 5) or i >= 6: shot(pg, '09_done%d' % (i + 1))
         check('the last lesson has no next', tut(pg)['next'] is None)
-        pg.keyboard.press('Enter'); wait(lambda: tut(pg)['t'] <= -4.9 and not tut(pg)['over'], 60); check('after the last lesson Enter is Try again', tut(pg)['i'] == 5)
-        pg.keyboard.press('KeyN'); time.sleep(3); shot(pg, '10_back'); check('N from a lesson goes back to the list', pg.evaluate('() => !!SD.R.opts.autopilot'))
+        pg.keyboard.press('Enter'); wait(lambda: tut(pg)['t'] <= -4.9 and not tut(pg)['over'], 60); check('after the last lesson Enter is Try again', tut(pg)['i'] == 10)
+        pg.keyboard.press('KeyN'); time.sleep(3); shot(pg, '10_back'); check('N from a tactics lesson goes back to a list', pg.evaluate('() => !!SD.R.opts.autopilot'))
+        click(pg, TACTIC[2]); time.sleep(2); t = tut(pg); check('that list is the tactics one: its third tile is Counter-attacking', t and t['i'] == 8 and t['t'] <= -4.9, t)
+        pg.keyboard.press('KeyN'); time.sleep(3); pg.keyboard.press('Escape'); time.sleep(2); shot(pg, '11_lessons'); click(pg, TACTICS); shot(pg, '12_tactics')
+        click(pg, TACTIC[0]); time.sleep(2); t = tut(pg); check('Tactics on the lesson list opens the five, and the first is Chasing down rivals', t and t['i'] == 6, t)
         pg.close()
         # ---------- two players ----------
         H = page('h', 'http://localhost:8770/index.html#local'); G = page('g', 'http://localhost:8770/index.html#local'); time.sleep(5)
@@ -100,6 +133,12 @@ try:
         check('the guest finishes first: its own list is done, the host\'s is not, and no results yet', tg['over'] == 'done' and th['over'] is None and net(H)['scr'] == 'race', (th, tg))
         ride(H, 5, teams=(7, 6), guest=G); wait(lambda: net(H)['scr'] == 'results' and net(G)['gscr'] == 'results', 90); time.sleep(3); th, tg = tut(H), tut(G); shot(H, '23_h_result'); shot(G, '23_g_result')
         check('both done: the lesson\'s result on both', th['over'] == 'done' and tg['over'] == 'done' and net(G)['gscr'] == 'results', (th, tg))
+        # a scripted lesson for two: Next lesson on the host is the first tactics lesson, the same scene for both, each with their own tasks
+        H.keyboard.press('Enter'); wait(lambda: tut(H) and tut(H)['i'] == 6 and tut(G) and tut(G)['i'] == 6 and tut(H)['t'] <= -4.9, 60); time.sleep(2)
+        check('Next lesson starts the first tactics lesson for both', tut(H)['i'] == 6 and tut(G)['i'] == 6 and H.evaluate('() => SD.R.teams.filter(t => t.pup).length') == 10, (tut(H), tut(G)))
+        H.keyboard.press('Enter'); wait(lambda: net(H)['scr'] == 'race', 40); wait(lambda: tut(H)['t'] >= 0.2, 90)
+        ride(H, 6, teams=(7, 6), guest=G); wait(lambda: net(H)['scr'] == 'results' and net(G)['gscr'] == 'results', 90); time.sleep(3); th, tg = tut(H), tut(G); shot(H, '24_h_tactics'); shot(G, '24_g_tactics')
+        check('both chase the attacker down: the result on both', th['over'] == 'done' and tg['over'] == 'done', (th, tg))
         bad = [l for l in logs if ('error' in l.lower() or 'PAGEERROR' in l) and 'Failed to load resource' not in l]      # the one-player page asks for the linking library, which this machine cannot reach
         print('\n'.join(bad[:15])); print(len(logs), 'console lines,', len(bad), 'errors'); print('ALL OK' if ok and not bad else 'SOMETHING FAILED')
         b.close()

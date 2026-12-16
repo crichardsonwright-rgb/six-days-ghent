@@ -18,6 +18,7 @@ var cam_mode := 2
 var look := Vector2.ZERO
 var slow_t := 0.0
 var done_t := 0.0
+var tut_hold := false          # a lesson has stopped itself part-way with lines to read
 var cockpit_id := -1
 var orbit := 0.0
 var rp_frames: Array[PackedFloat32Array] = []
@@ -206,6 +207,9 @@ func _process(dt: float) -> void:
 	if racing and web and _is_tut() and not _is_guest():
 		# a lesson is over when its tasks are done (or cannot be); in a linked game, when both players' are
 		var tw = slow.get("tut")
+		if tw is Dictionary and tw.get("hold") is Dictionary:
+			# a pause in the middle of a lesson, with a few lines to read: the bridge has stopped the race, and Enter or P carries on
+			mode = "paused"; tut_hold = true; racing = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if tw is Dictionary and tw.get("over") != null and str(tw.get("rival", "")) != "riding":
 			done_t += dt
 			if done_t > 2.5:
@@ -345,8 +349,14 @@ func _start(opts: Dictionary) -> void:
 	if opts.has("prog"): last_opts = {"prog": true, "startRider": opts.get("startRider", "R")}      # a restart carries on with the programme in hand
 	menu.show_step("")
 	mode = "race"; cam_mode = 2 if bool(st.get("watch", false)) else 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0; net_auto = false
+	tut_hold = false
 	if _is_tut():      # a lesson starts held, with its few lines to read; Enter or P sets it going (in a linked game, for both)
 		_tick(0.0, 0.0, 0.0, false); mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+## back to the list the lesson in hand came from
+func _tut_list() -> void:
+	var i := int(last_opts.get("tut", 0))
+	_to_title(); menu.show_step(menu.tut_step(i))
 
 ## the buttons under the results
 func _after(what: String) -> void:
@@ -354,7 +364,7 @@ func _after(what: String) -> void:
 	if what == "next":
 		_start({"prog": true, "startRider": menu.next_rider}); return
 	if what == "lessons":      # back to the list of lessons (a linked host stays linked; its rival goes back to the Multiplayer screen)
-		_to_title(); menu.show_step("tutorial"); return
+		_tut_list(); return
 	if what == "tutnext" and last_opts.has("tut"):
 		var o3 := last_opts.duplicate(); o3["tut"] = int(o3.tut) + 1
 		_start(o3); return
@@ -394,10 +404,14 @@ func _key(k: int) -> void:
 			if k == KEY_P or k == KEY_ESCAPE or (_is_tut() and (k == KEY_ENTER or k == KEY_KP_ENTER)):
 				if _is_guest(): _net_cmd("resume", "")      # the guest asks; its screen follows the host's
 				elif not (_is_h2h() and not bool(net.get("linked", false))):      # no carrying on while the rival is away
+					if tut_hold:      # the lesson's own pause: tell the bridge to carry on (what comes next, a cut to a later moment say, happens there)
+						tut_hold = false; JavaScriptBridge.eval("SD.tutGo()", true); slow_t = 0.0
+						var tw2 = slow.get("tut")
+						if tw2 is Dictionary: tw2["hold"] = null
 					mode = "race"; net_auto = false
 			elif k == KEY_N:
 				if _is_tut() and not _is_guest():
-					_to_title(); menu.show_step("tutorial"); return
+					_tut_list(); return
 				if _is_h2h():
 					if _is_guest(): _net_cmd("leave", "")
 					_to_mp(); return
