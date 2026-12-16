@@ -165,7 +165,7 @@
   #mSlingBar { position:absolute; left:50%; bottom:calc(10px + 132px * var(--k)); transform:translateX(-50%) scale(var(--k)); transform-origin:50% 100%; width:380px; padding:8px 14px 10px; text-align:center; pointer-events:none; }
   #mSlingBar .q { position:relative; height:24px; background:#05070b; border-radius:4px; margin-top:6px; } #mSlingBar .q i { position:absolute; top:0; bottom:0; } #mSlingBar .q em { position:absolute; top:-6px; width:5px; height:36px; background:#fff; border-radius:2px; margin-left:-2px; }
   #mList { position:absolute; left:0; top:0; bottom:0; width:calc(310px * var(--k)); background:rgba(8,10,16,.93); border-right:1px solid #2a3240; pointer-events:auto; overflow-y:auto; padding:10px 10px 10px calc(10px + env(safe-area-inset-left)); font-size:calc(11px * var(--k)); }
-  #mList table td { padding:3px 4px; font-size:inherit; } #mList .x { float:right; width:44px; height:32px; border-radius:6px; border:1px solid #3a4352; background:#1a2030; }
+  #mList table td, #mList table th { padding:3px 3px; font-size:inherit; } #mList table th { font-size:.8em; text-transform:uppercase; } #mList .x { float:right; width:44px; height:32px; border-radius:6px; border:1px solid #3a4352; background:#1a2030; }
   #turn { position:fixed; inset:0; z-index:30; background:#0b0e14; color:#e6e9ee; align-items:center; justify-content:center; text-align:center; font:600 17px/1.5 system-ui, sans-serif; padding:30px; }
   body.mob.portrait #turn { display:flex; }
   body.mob .card { padding:14px 16px; }
@@ -328,7 +328,7 @@
     <div id="mTacP"></div>
     <button id="mDrop">DROP IN</button>
   </div>
-  <div id="mList" hidden><button class="x" id="mListX" aria-label="Close rider list">◀</button><div style="font-size:.8em;color:#8b95a5;margin:6px 0 8px">ON THE ROAD · KM/H · LAPS · PTS · STATUS</div><table id="mListT"></table></div>
+  <div id="mList" hidden><button class="x" id="mListX" aria-label="Close rider list">◀</button><div style="font-size:.8em;color:#8b95a5;margin:6px 0 8px">ORDER ON THE ROAD · front first</div><table id="mListT"></table></div>
 </div>
 <div id="turn">Turn your phone sideways to race.<br><span style="font-weight:400;font-size:14px;color:#8b95a5">The game is laid out for a phone held in landscape.</span></div>
 <div id="prac" hidden>
@@ -2990,16 +2990,19 @@ return { draw, WD, HD };
     if (!R || R.time < 0 || R.practice) return;
     const c = octx, mono = 'ui-monospace, monospace', road = SIM.roadOrder(R), rest = R.teams.filter(t => !road.includes(t)), all = road.concat(rest);
     const x = 10, y = 112, rowH = 20, w = 318, st = SIM.standings(R);
-    c.fillStyle = 'rgba(8,10,16,.58)'; c.beginPath(); c.roundRect(x, y, w, all.length * rowH + 24, 8); c.fill();
-    c.font = '600 9px ' + mono; c.fillStyle = '#8b95a5'; c.textAlign = 'left'; c.fillText('ON THE ROAD', x + 8, y + 13);
-    c.textAlign = 'right'; c.fillText('KM/H', x + 122, y + 13); c.fillText('LAPS', x + 156, y + 13); c.fillText('PTS', x + 186, y + 13); c.textAlign = 'left'; c.fillText('RANK · STATUS', x + 196, y + 13);
+    c.fillStyle = 'rgba(8,10,16,.58)'; c.beginPath(); c.roundRect(x, y, w, all.length * rowH + 34, 8); c.fill();
+    // two heading lines: what the order of the rows means, then a heading for each column (NO. is the number on the rider's back, RACE the standing in the race)
+    c.font = '700 9px ' + mono; c.fillStyle = '#c8ced8'; c.textAlign = 'left'; c.fillText('ORDER ON THE ROAD · front first', x + 8, y + 12);
+    c.font = '600 9px ' + mono; c.fillStyle = '#8b95a5'; c.textAlign = 'right'; c.fillText('RACE = standing', x + w - 8, y + 12);
+    c.fillText('NO.', x + 36, y + 24); c.fillText('KM/H', x + 126, y + 24); c.fillText('LAPS', x + 158, y + 24); c.fillText('PTS', x + 186, y + 24); c.textAlign = 'left'; c.fillText('RIDER', x + 42, y + 24); c.fillText('RACE', x + 196, y + 24); c.fillText('STATUS', x + 228, y + 24);
     all.forEach((t, i) => {
-      const r = t.active, yy = y + 18 + i * rowH + 15, s = statusOf(t), rank = st.indexOf(t) + 1;
+      const r = t.active, yy = y + 28 + i * rowH + 15, s = statusOf(t), rank = st.indexOf(t) + 1;
       if ((t === R.player)) { c.fillStyle = 'rgba(59,130,246,.3)'; c.fillRect(x + 2, yy - 14, w - 4, rowH); }
       c.fillStyle = t.color; c.beginPath(); c.arc(x + 12, yy - 4, 4.5, 0, 6.3); c.fill(); c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 1; c.stroke();
-      c.textAlign = 'left'; c.font = ((t === R.player) ? '700' : '600') + ' 11px ' + mono; c.fillStyle = r ? '#e6e9ee' : '#8b95a5'; c.fillText((r ? r.name : t.riders[0].name).slice(0, 10), x + 22, yy);
-      c.textAlign = 'right'; c.fillStyle = '#c8ced8'; c.fillText(r ? (r.v * 3.6).toFixed(0) : '–', x + 122, yy);
-      c.fillStyle = t.lapGain > 0 ? '#4ade80' : t.lapGain < 0 ? '#f87171' : '#c8ced8'; c.fillText((t.lapGain > 0 ? '+' : '') + t.lapGain, x + 156, yy);
+      c.textAlign = 'left'; c.font = ((t === R.player) ? '700' : '600') + ' 11px ' + mono; c.fillStyle = r ? '#e6e9ee' : '#8b95a5'; c.fillText((r ? r.name : t.riders[0].name).slice(0, 9), x + 42, yy);
+      c.textAlign = 'right'; c.font = '700 11px ' + mono; c.fillStyle = '#fff'; c.fillText(String(t.num), x + 36, yy); c.font = ((t === R.player) ? '700' : '600') + ' 11px ' + mono;
+      c.fillStyle = '#c8ced8'; c.fillText(r ? (r.v * 3.6).toFixed(0) : '–', x + 126, yy);
+      c.fillStyle = t.lapGain > 0 ? '#4ade80' : t.lapGain < 0 ? '#f87171' : '#c8ced8'; c.fillText((t.lapGain > 0 ? '+' : '') + t.lapGain, x + 158, yy);
       c.fillStyle = '#e6e9ee'; c.fillText(String(t.points), x + 186, yy);
       c.textAlign = 'left'; c.fillStyle = '#8b95a5'; c.fillText(rank + (rank === 1 ? 'st' : rank === 2 ? 'nd' : rank === 3 ? 'rd' : 'th'), x + 196, yy);
       c.fillStyle = /attack|move|across|away/.test(s) ? '#fbbf24' : /conceded/.test(s) ? '#4ade80' : /chasing/.test(s) ? '#93c5fd' : /down|out|blown|dropped/.test(s) ? '#f87171' : '#8b95a5';
@@ -3180,9 +3183,9 @@ return { draw, WD, HD };
   function fillList() {
     if (!R) return;
     const road = SIM.roadOrder(R), all = road.concat(R.teams.filter(t => !road.includes(t)));
-    $('mListT').innerHTML = all.map(t => {
+    $('mListT').innerHTML = '<tr><th></th><th class="n">No.</th><th>Rider</th><th class="n">km/h</th><th class="n">Laps</th><th class="n">Pts</th><th>Status</th></tr>' + all.map(t => {
       const r = t.active, s = statusOf(t);
-      return '<tr style="' + ((t === R.player) ? 'background:rgba(59,130,246,.3);font-weight:700' : '') + '"><td>' + dot(t.color) + '</td><td>' + (r ? r.name : t.riders[0].name).slice(0, 11) + '</td><td class="n">' + (r ? (r.v * 3.6).toFixed(0) : '–') + '</td><td class="n" style="color:' + (t.lapGain > 0 ? '#4ade80' : t.lapGain < 0 ? '#f87171' : '#c8ced8') + '">' + (t.lapGain > 0 ? '+' : '') + t.lapGain + '</td><td class="n">' + t.points + '</td><td style="color:' + stCol(s) + '">' + s + '</td></tr>';
+      return '<tr style="' + ((t === R.player) ? 'background:rgba(59,130,246,.3);font-weight:700' : '') + '"><td>' + dot(t.color) + '</td><td class="n" style="font-weight:700;color:#fff">' + t.num + '</td><td>' + (r ? r.name : t.riders[0].name).slice(0, 10) + '</td><td class="n">' + (r ? (r.v * 3.6).toFixed(0) : '–') + '</td><td class="n" style="color:' + (t.lapGain > 0 ? '#4ade80' : t.lapGain < 0 ? '#f87171' : '#c8ced8') + '">' + (t.lapGain > 0 ? '+' : '') + t.lapGain + '</td><td class="n">' + t.points + '</td><td style="color:' + stCol(s) + '">' + s + '</td></tr>';
     }).join('');
   }
   const bar = (id, frac, col) => { const el = $(id); el.style.width = (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%'; if (col) el.style.background = col; };
@@ -3303,7 +3306,7 @@ return { draw, WD, HD };
     $('mTacA').textContent = rl2.pos; $('mTacM').textContent = rl2.txt || (R.time < 0 ? 'Rolling start' : 'Bunch together'); $('mTacM').style.color = rl2.txt ? rl2.col : '#8b95a5';
     $('mTacYou').textContent = 'YOU: ' + (m ? m.name : '') + ' · RESTING' + (R.player.relay.called ? ' · change called' : '');
     const st = SIM.standings(R);
-    $('mTacT').innerHTML = st.map((t, i) => { const r = t.active, s = statusOf(t); return '<tr class="' + (t === R.player ? 'me' : '') + '"><td>' + (i + 1) + '</td><td>' + dot(t.color) + '</td><td>' + (t === R.player ? 'Your team' : (r ? r.name : t.riders[0].name).slice(0, 10)) + '</td><td class="n" style="color:' + (t.lapGain > 0 ? '#4ade80' : t.lapGain < 0 ? '#f87171' : '#c8ced8') + '">' + (t.lapGain > 0 ? '+' : '') + t.lapGain + '</td><td class="n">' + t.points + '</td><td style="color:' + stCol(s) + '">' + s.slice(0, 12) + '</td></tr>'; }).join('');
+    $('mTacT').innerHTML = '<tr style="color:#8b95a5;font-size:.8em"><td>RACE</td><td></td><td class="n">NO.</td><td>TEAM</td><td class="n">LAPS</td><td class="n">PTS</td><td>STATUS</td></tr>' + st.map((t, i) => { const r = t.active, s = statusOf(t); return '<tr class="' + (t === R.player ? 'me' : '') + '"><td>' + (i + 1) + '</td><td>' + dot(t.color) + '</td><td class="n" style="font-weight:700;color:#fff">' + t.num + '</td><td>' + (t === R.player ? 'Your team' : (r ? r.name : t.riders[0].name).slice(0, 10)) + '</td><td class="n" style="color:' + (t.lapGain > 0 ? '#4ade80' : t.lapGain < 0 ? '#f87171' : '#c8ced8') + '">' + (t.lapGain > 0 ? '+' : '') + t.lapGain + '</td><td class="n">' + t.points + '</td><td style="color:' + stCol(s) + '">' + s.slice(0, 12) + '</td></tr>'; }).join('');
     if (me) {
       const g = (l, v, c) => '<div><div class="mg"><div class="h"><span>' + l + '</span><b>' + Math.round(v * 100) + '%</b></div><div class="t"><i style="width:' + Math.max(0, Math.min(100, v * 100)).toFixed(0) + '%;background:' + c + '"></i></div></div></div>';
       const mr = m || me;
