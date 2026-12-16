@@ -330,6 +330,9 @@ func _draw() -> void:
 			if bx is Dictionary:
 				_txt(Vector2(18, 99), str(bx.get("label", "")), 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
 				_txt(Vector2(18, 138), str(bx.get("big", "")), 34, Color.html(str(bx.get("col", "#e6e9ee"))), HORIZONTAL_ALIGNMENT_CENTER, 236)
+			else:
+				_txt(Vector2(18, 99), "NEXT SPRINT", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
+				_txt(Vector2(18, 134), "none in this lesson", 17, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
 		else:
 			var laps_to := f[29] / Geo.LAP if f.size() >= 32 else 0.0
 			var live := f.size() >= 32 and f[30] > 0.5

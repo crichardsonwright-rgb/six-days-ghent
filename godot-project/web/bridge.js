@@ -13,7 +13,7 @@
     const a = R.player.active, now = R.time, lq = R.lastQte, pv = CUE.prev;
     if (CUE.items.length && now - CUE.lastT > 6) { CUE.items = []; CUE.broken = false; }
     const add = (k, v, col, id) => { if (CUE.broken) { CUE.items = []; CUE.broken = false; } const it = { k, v, col, id, at: now, live: !!id }; CUE.items.push(it); if (CUE.items.length > 5) CUE.items.shift(); CUE.lastT = now; return it; };
-    if (a && pv.id === a.id && a.slingT > (pv.slingT || 0) + 1) add('SLIPSTREAM', 1.2 * Math.max(pv.charge || 0, a.charge || 0) * 3.6, '#60a5fa');
+    if (a && pv.id === a.id && a.slingT > (pv.slingT || 0) + 1) add('SLINGSHOT', 1.2 * Math.max(pv.charge || 0, a.charge || 0) * 3.6, '#60a5fa');
     if (lq && lq.time !== pv.q) {
       pv.q = lq.time;
       if (lq.quality === 'missed') CUE.items = [];
@@ -346,6 +346,9 @@
   const nms = ts => { const a = ts.map(nm); return a.length < 2 ? a[0] || '' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
   const say = (kind, text) => { R.events.push({ t: R.time, kind, text }); };
   const pc = x => Math.round(clamp(x, 0, 9) * 100) + '%';
+  // the top line as the game itself words it: a move by others, a move you are in, a lap that is nearly yours
+  const moveTxt = (ts, lead) => 'MOVE: team' + (ts.length > 1 ? 's ' : ' ') + ts.map(t => t.num).join(', ') + ' · +' + Math.max(0, Math.round(lead)) + ' m · no chase';
+  const clearTxt = (ts, lead) => 'YOU ARE CLEAR' + (ts.length ? ' with ' + ts.map(t => t.num).join(', ') : '') + ' · +' + Math.max(0, Math.round(lead)) + ' m · no chase';
   // the two-part sprint no longer shuts the sprint (16 Dec): Space always sprints, so the lessons have nothing to add here
   const spent = a => '';
   const inLane = a => Math.abs(a.h - LANE0) * SIM.W < 0.6;
@@ -362,7 +365,7 @@
     HUM().forEach((P, j) => {
       const a = P.active; if (!a) return;
       const ord = R.teams.filter(t => t.active).sort((x, y) => y.active.dist - x.active.dist), o = ord[Math.min(ord.length - 1, k + j)];
-      if (o && o !== P && o.pup) { const d = o.active.dist, d0 = a.dist; putAt(P, a, d); putAt(o, o.active, d0); a.v = o.active.v; }
+      if (o && o !== P && o !== R.player && o !== R.rival) { const d = o.active.dist, d0 = a.dist; putAt(P, a, d); putAt(o, o.active, d0); a.v = o.active.v; }
       a.h = LANE0; a.latV = 0;
     });
   }
@@ -480,18 +483,22 @@
     return front;
   }
   const LESSONS = [
-    { id: 'controls', short: 'Riding the bike', title: 'Riding the bike', mins: 'about 1 minute', line: 'Effort, steering and the sprint, on an empty track.',
-      text: ['You ride one rider at a time. W and S set your effort: the EFF bar, as a percentage of what you can hold for a long time. 100% is the white mark; anything above it costs you.',
-        'A and D steer. A takes you down to the black line at the bottom, the shortest way round. D takes you up the banking, where you ride further but can come down again with speed.',
-        'Space (or Shift) is the sprint: everything you have, for as long as you hold it.'],
-      keys: 'W / S effort · A / D down / up the track · Space sprint · C camera', opts: { event: 'points', laps: 600 }, alone: true,
+    { id: 'controls', short: 'Riding the bike', title: 'Riding the bike', mins: 'about 1 minute', line: 'Effort, your line on the track, and the sprint.',
+      text: ['You ride one rider at a time. This lesson covers the three things you control: your effort, your line on the track, and the sprint.'],
+      sit: 'alone on an empty track', keys: 'W / S effort · A / D down / up the track · Space sprint · C camera', opts: { event: 'points', laps: 600 }, alone: true,
+      cards: [
+        { at: 0, title: 'Effort', point: 'effort', say: ['W raises your effort and S lowers it. Effort is how hard your rider pushes, shown on the blue bar as a percentage. 100% is the hardest pace you can hold for a long time.', 'It works like a throttle, not a speedometer: you set the effort, and the speed follows a moment later.'] },
+        { at: 1, title: 'Easing off', point: 'speed', say: ['Now the other way. Lower the effort and watch the big speed number: it drops a moment after the bar does.'] },
+        { at: 2, title: 'Up the banking', say: ['A and D steer. D takes you up the banking.', 'It is further round up there. For the same effort you lose ground on anyone riding below you.'] },
+        { at: 3, title: 'The black line', say: ['A takes you back down. The black line at the bottom is the shortest way round the track, so it is the quickest place to ride.', 'Stay on it unless you have a reason to be higher: passing, or letting someone through.'] },
+        { at: 4, title: 'The sprint', point: 'red', say: ['Space (or Shift) is the sprint: everything you have, for as long as you hold it. It fills the red bar quickly.', 'You will use it to win sprints, to attack, and to close gaps.'] } ],
       tasks: [
         { t: 'Hold W until your effort reads 100%', ok: (S, P, a) => a.throttle >= 1.0 },
-        { t: 'Hold S to ease back to 70% or less', ok: (S, P, a) => a.throttle <= 0.7 },
+        { t: 'Hold S to ease back to 70% or less, and watch your speed follow', ok: (S, P, a) => { S.prog = 'effort ' + pc(a.throttle) + ' · ' + Math.round(a.v * 3.6) + ' km/h'; return a.throttle <= 0.7; } },
         { t: 'Hold D to ride up into the top half of the track', ok: (S, P, a) => a.h >= 0.55 },
         { t: 'Hold A to drop back down to the black line', ok: (S, P, a) => a.h <= 0.13 },
         { t: 'Hold Space and sprint for 3 seconds', ok: (S, P, a, dt) => hold(S, a.sprint && !a.blown, dt, 3) } ],
-      fb: () => ['In a race you will mostly sit near 100% and move up or down the track only when you need to pass or follow.'] },
+      fb: () => ['Effort, line and sprint: that is all the control you have, and all you need.', 'Top tip: in a race you will mostly sit near 100% on the black line, and move up the track only to pass or to let someone through.'] },
     // ---- a lesson in steps: each step stops the race with a card that points at one thing on the screen; a step with a task is then played ----
     { id: 'read', short: 'Reading the race', title: 'Reading the race', mins: 'about 3 minutes', line: 'Where to look on the screen, one piece at a time.',
       text: ['Everything you need to race is on the screen, if you know where to look.',
@@ -500,11 +507,10 @@
       setup: sc => { sc.v.bunch = 15.0; sc.v.away = 15.6; sc.seat = 4; },
       scene: sc => {
         if (sc.x.goAtt && !sc.x.att) { const me = R.player.active, b = pups('bunch').filter(t => !me || t.active.dist < me.dist - 3), t = b.slice(2).find(x => x.active.type === 'R') || b[b.length - 1]; if (t) { sc.x.att = t; launch(t, 'away', 0.32, 18, 0); sc.x.news = nm(t) + ' has attacked'; say('attack', sc.x.news); } }
-        if (sc.x.att) { const lead = sc.x.att.active.dist - frontOf('bunch'); sc.v.away = lead > 30 ? 15.0 : 15.6; sc.txt = 'ATTACK: ' + nm(sc.x.att) + ' · +' + Math.max(0, Math.round(lead)) + ' m on the bunch'; }
+        if (sc.x.att) { const lead = sc.x.att.active.dist - frontOf('bunch'); sc.v.away = lead > 30 ? 15.0 : 15.6; sc.txt = moveTxt([sc.x.att], lead); }
       },
       steps: [
-        { title: 'Effort', point: 'effort', say: ['W and S set your effort: how hard your rider pushes. It works like a throttle, not a speedometer. You set the effort and the speed follows a moment later.', 'The figure above the blue bar is your effort. 100% is the hardest pace you can hold for long. Your speed is the big number underneath.'],
-          task: { t: 'Press W until your effort reads 100%', ok: (S, P, a, dt) => { S.prog = 'effort ' + pc(a.throttle); return hold(S, a.throttle >= 0.99 && a.throttle <= 1.06, dt, 1.5); } } },
+        { title: 'Effort and speed', point: 'effort', say: ['The blue bar is your effort, the one you set with W and S. The figure above it is the percentage, and the big number underneath is your speed.', 'Next to it are the red bar and the green tank. We will come to those.'] },
         { title: 'The draft', point: 'chips', say: ['You are sitting behind another rider, in their draft. The green chip shows how much of your effort it saves: you go just as fast for less work.', 'Pull out from behind a rider and the chip changes to IN THE WIND. Everything costs more out there.'],
           task: { t: 'Stay on the wheel in front for 5 seconds and watch the DRAFT chip', ok: (S, P, a, dt) => hold(S, a.draftRed > 0.08, dt, 5) }, },
         { title: 'The radar', point: 'radar', say: ['The radar is a close-up from above: you in the middle, and the riders right around you. Use it to see who is beside or behind you without looking round.', 'A rider is about to come past you on the outside. Watch them arrive on the radar before you see them on the track.'],
@@ -513,208 +519,260 @@
         { title: 'Race updates', point: 'news', news: true, say: ['That was an attack, and the race told you so. Updates like this one appear here, at the top of the screen: attacks, laps taken, crashes, sprints.', 'When one appears, the next question is always the same: who is it, and where are they?'] },
         { title: 'The map', point: 'map', say: ['The map is the whole track from above. You are the white dot. When an update appears, the riders it is about pulse on the map, so you can see where they are.', 'A rider with a red ring is more than half-way to taking a lap on the bunch.'] },
         { title: 'The rider table', point: 'table', say: ['Every team, listed in order on the road: the top row is the rider furthest ahead, and your row is marked YOU. NO. is the number on the rider\'s back, which is the quickest way to tell who is who.', 'RACE is the standing in the race, not the order on the road. A rider can be at the front of the bunch and last in the race. STATUS is what they are doing right now.'] },
-        { title: 'The red bar', point: 'red', say: ['The red bar is your short-term power. It fills whenever you ride over 100% or sprint, and drains when you ease off.', 'If it fills completely you are blown: your power drops until it has drained half-way. So you spend it, you do not sit in it.'],
-          task: { t: 'Pull out of the line (D), push your effort to 120% (W), and hold it until the red bar passes 25%', ok: (S, P, a) => { S.prog = 'red bar ' + pc(a.effort) + ' · effort ' + pc(a.throttle) + (a.draftRed > 0.08 && a.nb.lead && a.nb.leadGap < 3 ? ' · pull out from behind the wheel (D)' : a.throttle < 1.15 ? ' · more effort (W)' : ''); return a.effort >= 0.25; } } },
-        { title: 'The tank', point: 'tank', say: ['The green bar is your tank: all the energy you have for the night. It only goes down. Hard riding drains it faster, and every time you fill the red bar it takes a bite out of the tank.', 'Riding in the draft is how you save it.'] },
-        { title: 'Back into the line', point: 'radar', say: ['To get back into the draft, ease off and let the line come past you. The radar shows you when the last rider has gone by and the space behind them is clear.', 'Do not wait too long: once they are past you need your effort back up, or the line rides away.'],
+        { title: 'The red bar', point: 'red', say: ['The red bar is your short-term power. It fills when you ride over 100% or sprint, and drains when you ease off. Fill it completely and you are blown.', 'The next lesson is about using it.'] },
+        { title: 'The tank', point: 'tank', say: ['The green bar is your tank: all the energy you have for the night. It only goes down, and hard riding drains it faster.', 'Riding in the draft is how you save it.'] },
+        { title: 'Back into the line', point: 'radar', say: ['Last one: leaving the line and getting back in. Pull out and the chip changes to IN THE WIND. Ease off and the line comes past you.', 'The radar shows when the last rider has gone by and the space behind them is clear. Do not wait too long: once they are past you need your effort back up, or the line rides away.'],
           go: () => { SC.v.bunch = 15.6; },
-          task: { t: 'Ease to 60% (S) and let the line pass. As the last rider goes by, lift to 100% (W) and drop down (A) onto their wheel', ok: (S, P, a, dt) => { const behind = pups('bunch').filter(t => t.active.dist < a.dist + 1).length; S.prog = behind > 2 ? behind + ' still to come past' + (a.throttle > 0.7 ? ' · ease to 60% (S)' : '') : behind ? behind + ' to come: get ready to lift to 100% (W)' : a.draftRed > 0.08 ? 'on the wheel' : 'drop down onto the last wheel (A)' + (a.throttle < 0.95 ? ' · effort to 100% (W)' : ''); return hold(S, !behind && a.draftRed > 0.08, dt, 1.5); } } } ],
+          task: { t: 'Pull out (D) and ease to 60% (S). Let the line pass, then lift to 100% (W) and drop down (A) onto the last wheel', ok: (S, P, a, dt) => { const behind = pups('bunch').filter(t => t.active.dist < a.dist + 1).length; S.prog = behind > 2 ? behind + ' still to come past' + (a.throttle > 0.7 ? ' · ease to 60% (S)' : '') : behind ? behind + ' to come: get ready to lift to 100% (W)' : a.draftRed > 0.08 ? 'on the wheel' : 'drop down onto the last wheel (A)' + (a.throttle < 0.95 ? ' · effort to 100% (W)' : ''); return hold(S, !behind && a.draftRed > 0.08, dt, 1.5); } } } ],
       fail: (S, P, a) => a && tailOf('bunch') - a.dist > 40 ? 'You lost the bunch. Keep your effort near 100% when you are out in the wind, and get back onto a wheel.' : '',
-      fb: (S, P) => ['You have been round the whole screen. Your red bar is at ' + pc(P.active ? P.active.effort : 0) + ' and draining, because you are back in the draft.', 'Top tip: glance, do not stare. Effort and the red bar every few seconds; the map and the rider table whenever an update appears.'] },
-    { id: 'energy', short: 'Energy', title: 'Energy: the red bar and the tank', mins: 'about 1 minute', line: 'Sit in the slipstream, go into the red, and recover before you blow.',
-      text: ['The RED bar fills when you ride above 100% and empties when you ease off. If it fills right up you have BLOWN: your speed is capped until the bar drops below half.',
-        'The TANK is the whole race. Every hard effort takes a little out of it, and it does not come back, so a rider who has done less has more left at the finish.',
-        'The cheapest place to be is on a wheel. In the slipstream the same speed costs far less: the DRAFT chip shows how much you are saving.'],
-      keys: 'W / S effort · A / D steer · Space sprint', opts: { event: 'points', laps: 150 },
+      fb: () => ['You have been round the whole screen, and you are back in the draft.', 'Top tip: glance, do not stare. Effort and the red bar every few seconds; the map and the rider table whenever an update appears.'] },
+    { id: 'energy', short: 'Energy', title: 'Energy: spending it and getting it back', mins: 'about 1 minute', line: 'Go into the red on purpose, then recover before you blow.',
+      text: ['You have seen where the red bar and the tank are. This lesson is about using them: going into the red on purpose, and getting back out before you blow.'],
+      sit: 'in the bunch', keys: 'W / S effort · A / D steer · Space sprint', opts: { event: 'points', laps: 150 },
+      cards: [
+        { at: 0, title: 'Into the red', point: 'red', say: ['Riding over 100% fills the red bar slowly. Sprinting fills it fast.', 'Pull out of the line first, so you are in the wind, then hold the sprint.'] },
+        { at: 1, title: 'Getting out of it', point: 'chips', say: ['If the red bar fills completely you are blown, and your power is cut until it has drained half-way.', 'It drains fastest when you are riding easily, and the easiest place to ride is in the draft. Ease off and get back behind a rider.'] } ],
       tasks: [
-        { t: 'Sit in the line: stay in the slipstream for 12 seconds', ok: (S, P, a, dt) => hold(S, a.draftRed > 0.08, dt, 12) },
-        { t: 'Now feel the cost: ride up out of the line and sprint until the red bar passes 80%', ok: (S, P, a) => { S.prog = 'red bar ' + Math.round(a.effort * 100) + '%'; return a.effort >= 0.8; } },
-        { t: 'Ease off and get back on a wheel until the red bar is under 40%', ok: (S, P, a) => { S.prog = a.blown ? 'BLOWN · red bar ' + Math.round(a.effort * 100) + '%' : 'red bar ' + Math.round(a.effort * 100) + '%'; return a.effort < 0.4; } } ],
+        { t: 'Pull out of the line (D) and hold Space until the red bar passes 80%', ok: (S, P, a) => { S.prog = 'red bar ' + Math.round(a.effort * 100) + '%' + spent(a); return a.effort >= 0.8; } },
+        { t: 'Ease off (S) and get back behind a rider until the red bar is under 40%', ok: (S, P, a) => { S.prog = a.blown ? 'BLOWN · red bar ' + Math.round(a.effort * 100) + '%' : 'red bar ' + Math.round(a.effort * 100) + '%'; return a.effort < 0.4; } } ],
       fb: (S, P) => [S.blown ? 'You blew up ' + (S.blown > 1 ? S.blown + ' times' : 'once') + ': the bar filled completely. Ease off a little earlier and you keep your speed.' : 'You came out of the red without blowing.',
-        'Your tank is at ' + Math.round(P.active ? P.active.reserve : 0) + '%. That effort is gone for the rest of the race.'] },
+        'Your tank is at ' + Math.round(P.active ? P.active.reserve : 0) + '%. That effort is gone for the rest of the race.', 'Top tip: go into the red for a reason (a sprint, an attack, closing a gap), then get straight back into the draft.'] },
+    { id: 'boost', short: 'Slingshots and drops', title: 'Slingshots and track drops', mins: 'about 2 minutes', line: 'Two bursts of speed you do not pay full price for, and how to chain them.',
+      text: ['There are two ways to get a burst of speed without paying for all of it: the slingshot, off the rider in front, and the track drop, off the banking.', 'This lesson does each one, then puts them together.'],
+      sit: 'in the line, fifth wheel', keys: 'W / S effort · D up the track · A down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 500,
+      setup: sc => { sc.v.bunch = 15.0; sc.seat = 4; },
+      fail: (S, P, a) => a && tailOf('bunch') - a.dist > 50 ? 'You lost the bunch. Keep your effort near 100% and stay with the line between tries.' : '',
+      steps: [
+        { title: 'The slingshot', point: 'chips', say: ['Sit close behind a rider with effort to spare, and a slingshot winds up. Blue arrows light up on the track beside the rider ahead, one by one, and a chip here fills.', 'When it is ready the arrows pulse, the edge of the screen glows blue, and the chip reads SLINGSHOT READY.'] },
+        { title: 'Wind it up', point: 'chips', say: ['Stay close on the wheel and keep your effort at 100%. The slingshot only winds up while you are pushing harder than the rider in front of you needs to.'],
+          task: { t: 'Sit close on the wheel at 100% until the slingshot is fully wound', ok: (S, P, a) => { S.prog = 'slingshot ' + pc(a.charge || 0) + (a.nb.lead && a.nb.leadGap < 3 ? (a.throttle < 0.95 ? ' · effort to 100% (W)' : '') : ' · get close behind a wheel'); return (a.charge || 0) >= 0.97; }, then: (S, P, a) => { S.x.ss = a.slingshots; } } },
+        { title: 'Fire it', say: ['Now pull out to the side. As you come off the wheel the slingshot fires: you keep the draft for a few seconds, with a kick of speed on top.', 'After that it needs a few seconds before it will wind up again.'],
+          task: { t: 'Pull out to the side (D): the slingshot fires as you come off the wheel', ok: (S, P, a) => { S.prog = a.slingshots > S.x.ss ? '' : (a.charge || 0) < 0.15 ? 'it has unwound: sit on a wheel again until it is ready' : 'slingshot ' + pc(a.charge || 0); return a.slingshots > S.x.ss; } } },
+        { title: 'The track drop', say: ['The banking stores speed. Ride up it and you slow a little; turn back down and gravity pays you back in a burst.', 'DROP IN appears in the middle of the screen with the speed you gained.'],
+          task: { t: 'Ride up into the top half of the track (D), then drop straight back down to the black line (A)', ok: (S, P, a) => { if (a.h >= 0.55) S.x.up = true; const kmh = a.diveT > 0 ? a.diveBoost * 3.6 : 0; S.prog = !S.x.up ? 'keep going up (D)' : 'now drop (A)' + (kmh >= 1 ? ' · +' + Math.round(kmh) + ' km/h' : ''); return !!S.x.up && kmh >= 1.5 && a.h < 0.3; } } },
+        { title: 'Chain them', point: 'chips', say: ['The two add up. Fire a slingshot by pulling out up the track, then drop straight back down, and you carry both bursts. The middle of the screen counts the combo.', 'You are back in the line to try it.'],
+          go: (S, P, a) => { seats(4); a.charge = 0; a.throttle = 1.0; S.x.ss2 = a.slingshots; S.x.fire = undefined; },
+          task: { t: 'Wind up the slingshot, pull out and up the track (D) to fire it, then drop back down (A) within a few seconds', ok: (S, P, a) => { if (S.x.ss2 === undefined) S.x.ss2 = a.slingshots; if (a.slingshots > S.x.ss2) { S.x.ss2 = a.slingshots; S.x.fire = R.time; S.x.up2 = false; } if (a.h >= 0.4) S.x.up2 = true; const live = S.x.fire !== undefined && R.time - S.x.fire < 8, kmh = a.diveT > 0 ? a.diveBoost * 3.6 : 0; S.prog = live ? 'slingshot fired: ' + (S.x.up2 ? 'now drop back down (A)' : 'keep going up (D)') + ' · ' + Math.max(0, Math.ceil(8 - (R.time - S.x.fire))) + ' s' : 'slingshot ' + pc(a.charge || 0) + (a.nb.lead && a.nb.leadGap < 3 ? '' : ' · get close behind a wheel'); return live && !!S.x.up2 && kmh >= 1.5; } } } ],
+      fb: (S, P) => ['A slingshot, a drop, and the two chained. Your red bar is at ' + pc(P.active ? P.active.effort : 0) + ': most of that speed came from the rider in front and from the banking.', 'Top tip: use the slingshot to launch an attack or to come past in a sprint, and the drop to get back up to speed after swinging off.'] },
     { id: 'sling', short: 'Hand slings', title: 'Changes and the hand sling', mins: 'about 2 minutes', line: 'Call a change and throw your partner into the race.',
-      text: ['In a Madison only one of your pair is racing. The other rolls round slowly at the top of the track, resting. The MATE bars show their red bar and tank.',
-        'Press R to call a change. On the next pass your partner drops down in front of you: ride into the box behind them.',
-        'A timing bar then appears. Press X as the marker crosses the gold for a perfect hand sling, which throws your partner in with extra speed. Green is good; outside it you fumble and lose speed.'],
-      keys: 'R call a change · X hand sling · W / S effort · A / D steer', opts: { event: 'madison', minutes: 30 }, alone: true,
+      text: ['In a Madison only one of your pair is racing. The other circles slowly at the top of the track, resting. This lesson is the change between them.'],
+      sit: 'alone on the track, your partner resting above you', keys: 'R call a change · X hand sling · W / S effort · A / D steer', opts: { event: 'madison', minutes: 30 }, alone: true,
       start: (S, P) => { S.x.base = (P.slings.perfect || 0) + (P.slings.good || 0); },
+      cards: [
+        { at: 0, title: 'Calling a change', point: 'tank', say: ['Your partner is resting at the top of the track. The two small MATE bars beside your tank are their red bar and tank.', 'Press R to call a change. On the next pass your partner drops down in front of you.'] },
+        { at: 1, title: 'The hand sling', say: ['A box appears on the track behind your partner. Ride into it and a timing bar comes up.', 'Press X as the marker crosses the gold for a perfect sling, which throws your partner in with extra speed. Green is good. Outside it you fumble and lose speed.'] },
+        { at: 2, title: 'And back again', say: ['Now you are riding the other rider. Changes are how a pair stays fresh over a long race: call it, line up, time it.'] } ],
       tasks: [
         { t: 'Press R to call a change', ok: (S, P) => P.relay.called || !!R.qte },
-        { t: 'Follow the box behind your partner, then press X as the marker crosses the gold', ok: (S, P) => { const lq = R.lastQte; S.prog = lq && lq.quality !== 'perfect' && lq.quality !== 'good' ? 'last one: ' + lq.quality + ' · press R and try again' : ''; return (P.slings.perfect || 0) + (P.slings.good || 0) - S.x.base >= 1; } },
+        { t: 'Ride into the box behind your partner, then press X as the marker crosses the gold', ok: (S, P) => { const lq = R.lastQte; S.prog = lq && lq.quality !== 'perfect' && lq.quality !== 'good' ? 'last one: ' + lq.quality + ' · press R and try again' : ''; return (P.slings.perfect || 0) + (P.slings.good || 0) - S.x.base >= 1; } },
         { t: 'Once more: R to call, X on the gold', ok: (S, P) => { S.prog = P.relay.called || R.qte ? '' : 'press R'; return (P.slings.perfect || 0) + (P.slings.good || 0) - S.x.base >= 2; } } ],
       fb: (S, P) => ['Slings: ' + (P.slings.perfect || 0) + ' perfect, ' + (P.slings.good || 0) + ' good, ' + (P.slings.fumble || 0) + ' fumbled, ' + (P.slings.missed || 0) + ' missed.',
-        'Change when the rider racing is tiring and the one resting has recovered, and before a sprint rather than during it.'] },
+        'Top tip: change when the rider racing is tiring and the one resting has recovered, and before a sprint rather than during it.'] },
     { id: 'sprint', short: 'The bunch sprint', title: 'The bunch sprint', mins: 'under 1 minute', line: 'Four laps to the line with the whole field.',
-      text: ['A sprint is won by whoever has done least before it. Stay on a wheel, near the front but not on it, until the last lap.',
-        'Following a wheel winds up a slingshot: arrows appear beside the rider ahead and turn gold when it is ready. Pull out (D) and you come past with extra speed.',
-        'Start the sprint itself with about a lap and a half to go. Any later and the riders who went first are gone; much earlier, in a long race with a tired rider, and you blow before the line.'],
-      keys: 'Space sprint · D pull out of the slipstream · A back down · W / S effort', opts: { event: 'scratch', laps: 4 },
-      start: (S, P, a) => { if (a) { putAt(P, a, aheadOf(P) - 9.6); a.h = 0.25; } },      // fifth wheel: in the line, with riders to follow and room to come out
+      text: ['A bunch sprint is won by whoever has done least before it, and who starts it at the right moment.'],
+      sit: 'fifth wheel in the line, four laps to go', keys: 'Space sprint · D pull out of the draft · A back down · W / S effort', opts: { startRider: 'S', event: 'scratch', laps: 4 },
+      place: () => seats(4),      // fifth wheel, from the countdown on
       fail: (S, P) => { if (!R.finished) return ''; const x = SIM.eventResult(R).find(q => q.num === P.num); S.x.pos = x ? x.pos : 12; return S.x.pos > 6 ? 'You finished ' + ordn(S.x.pos) + '. Stay on a wheel until a lap and a half to go, then sprint all the way to the line.' : ''; },
+      cards: [
+        { before: 0, title: 'You are riding your sprinter', say: ['Each pair has a sprinter and a roller. The sprinter has the faster sprint, and a bigger kick at the start of it, but tires sooner at a hard, steady pace.', 'The first seconds of any sprint carry that extra kick. It takes about a minute to come back, so do not waste it before the finish.'] },
+        { at: 0, title: 'Sit in', point: 'box', say: ['Stay behind a rider, near the front but not on it. The box at the top left counts down the distance to the finish.', 'Do nothing yet. Every second in the draft is energy saved for the sprint.'] },
+        { at: 1, title: 'Go', point: 'box', say: ['A lap and a half to go: this is the moment.', 'Pull out if you need room, and hold Space all the way to the line.'] } ],
       tasks: [
-        { t: 'Sit in on a wheel until a lap and a half to go', ok: (S, P, a) => { S.prog = Math.max(0, R.toSprint / SIM.LAP).toFixed(1) + ' laps to go'; return R.toSprint < 1.5 * SIM.LAP; } },
+        { t: 'Sit in the draft until a lap and a half to go', ok: (S, P, a) => { S.prog = Math.max(0, R.toSprint / SIM.LAP).toFixed(1) + ' laps to go'; return R.toSprint < 1.5 * SIM.LAP; } },
         { t: 'Now sprint (hold Space) all the way to the line, and finish in the first six', ok: (S, P, a) => { S.prog = Math.round(R.toSprint) + ' m to go'; return R.finished; } } ],
-      fb: S => ['You finished ' + ordn(S.x.pos || 12) + ' of 12.', 'In a points race or a Madison the same sprint comes every 10 laps, for 5, 3, 2 and 1 points.'] },
+      fb: S => ['You finished ' + ordn(S.x.pos || 12) + ' of 12.', 'In a points race or a Madison the same sprint comes every 10 laps, for 5, 3, 2 and 1 points.', 'Top tip: go at about a lap and a half. Later and the riders who went first are gone; much earlier, with a tired rider, and you blow before the line.'] },
     { id: 'attack', short: 'Taking a lap', title: 'Attacking to take a lap', mins: 'about 2 minutes', line: 'Slingshot off a wheel, open a gap, then close the last 40 m to the bunch.',
-      text: ['Races are won on laps before points. You take a lap by riding away from the front of the bunch and all the way round to the back of it.',
-        'The best launch is the slingshot. Sit close on a wheel with power in hand and arrows appear beside the rider ahead, turning gold when it is wound up. Pull out to either side and you come off the wheel with extra speed.',
-        'Sprint to open the gap. In this lesson the bunch lets you go; in a race you then settle at once to a pace you can hold, because staying in the sprint is how attacks die.'],
-      keys: 'W / S effort · D pull out · A back down · Space sprint', opts: { event: 'scratch', laps: 600 }, script: true, limit: 330,
+      text: ['Races are won on laps before points. You take a lap by riding away from the front of the bunch and all the way round to the back of it.', 'This lesson does the two hard parts: getting away, and closing the last 40 metres.'],
+      sit: 'third wheel in the line', keys: 'W / S effort · D pull out · A back down · Space sprint', opts: { startRider: 'R', event: 'scratch', laps: 600 }, script: true, limit: 330,
       setup: sc => { sc.v.bunch = 15.0; sc.v.away = 17.0; sc.seat = 2; },
       // the last stage: once a player is close, two riders counter-attack off the front and the bunch lifts its pace
       scene: sc => {
-        if (sc.x.counter && !sc.x.gone) { sc.x.gone = true; const b = pups('bunch').slice(0, 4).sort((x, y) => (y.active.type === 'R') - (x.active.type === 'R')).slice(0, 2).sort((x, y) => y.active.dist - x.active.dist); launch(b[0], 'away', 0.3, 20, 0); launch(b[1], 'away', 0.3, 20, 0.4); sc.v.bunch = 16.1; say('counter', 'A counter-attack by ' + nms(b) + ' has launched: the pace is going up'); }
+        if (sc.x.counter && !sc.x.gone) { sc.x.gone = true; const b = pups('bunch').slice(0, 4).sort((x, y) => (y.active.type === 'R') - (x.active.type === 'R')).slice(0, 2).sort((x, y) => y.active.dist - x.active.dist); launch(b[0], 'away', 0.3, 20, 0); launch(b[1], 'away', 0.3, 20, 0.4); sc.v.bunch = 16.1; sc.x.news = 'A counter-attack by ' + nms(b) + ' has launched'; say('counter', sc.x.news); }
+        const me = R.player.active; if (me) sc.txt = !sc.x.cut ? (me.dist - frontOf('bunch') > 5 ? clearTxt([], me.dist - frontOf('bunch')) : '') : R.player.lapGain > (sc.x.lap0 || 0) ? '' : 'LAP CONCEDED to you · ' + Math.max(0, Math.round(tailOf('bunch') + SIM.LAP - me.dist - SIM.BIKE_LEN)) + ' m to go';
       },
-      box: (S, P, a) => { if (S.k < 3 || S.hold) { const d = a.dist - frontOf('bunch'); return { label: 'CLEAR OF THE BUNCH', big: d > 0 ? Math.round(d) + ' m' : '–', col: d >= 25 ? '#22c55e' : '#e6e9ee' }; } const g = Math.max(0, tailOf('bunch') + SIM.LAP - a.dist - SIM.BIKE_LEN); return { label: 'TO THE BACK OF THE BUNCH', big: Math.round(g) + ' m', col: g < 15 ? '#f59e0b' : '#e6e9ee' }; },
       fail: (S, P, a) => S.k >= 3 && a && P.lapGain === S.x.lap0 && tailOf('bunch') + SIM.LAP - a.dist > 70 ? 'The bunch has ridden away from you. Hold a little over 100% to close most of the gap, and keep the sprint for the last few metres.' : '',
+      cards: [
+        { before: 0, title: 'You are riding your roller', say: ['The roller has the higher threshold: they can hold a hard pace for longer, which is what taking a lap needs.', 'Their sprint is shorter and has less kick than the sprinter\'s, so it is used here to get away and to finish the job, not to do all of it.'] },
+        { at: 0, title: 'The launch', point: 'chips', say: ['The best way to get away is the slingshot from the last lesson. Sit close on the wheel in front with your effort at 100% and let it wind up.'] },
+        { at: 1, title: 'Go', say: ['Pull out to the side and sprint. The slingshot fires as you come off the wheel.', 'Hold Space down and keep it down.'] },
+        { at: 2, title: 'Open the gap', point: 'top', say: ['Keep sprinting. The line at the top of the screen shows how far clear of the bunch you are.', 'In this lesson the bunch lets you go. In a race it often will not.'] },
+        { before: 3, title: 'Well done, you got the gap!', say: ['The bunch will likely begin to organise themselves and take turns chasing you down.', 'The hardest part of taking the lap is often closing the last 30 to 40 metres. You will have to ride hard, and you might have to use your sprint to close the last section quickly, as riders will begin counter-attacking out of the main group, which raises the pace.', 'We now skip ahead to the end of the chase: you are 40 metres from the back of the bunch.'] },
+        { at: 3, title: 'Closing the gap', point: 'top', say: ['The top line now shows how far you have left to the back of the bunch.', 'Ride just over your threshold, 100 to 108%. Save the sprint for the end.'] },
+        { before: 4, title: 'Counter-attack!', point: 'news', news: true, say: ['Now you are close, riders are counter-attacking out of the bunch, and that lifts its pace.', 'You can tell in two ways: the update at the top of the screen, and those riders pulsing on the map.'] },
+        { at: 4, title: 'Sprint', point: 'top', say: ['This is the moment to sprint. Hold Space and close the last metres before the bunch rides away from you.'] } ],
       tasks: [
-        { t: 'Slingshot: sit close on the wheel in front at about 100% until the arrows turn gold', ok: (S, P, a) => { S.prog = 'slingshot ' + pc(a.charge || 0) + (a.nb.lead && a.nb.leadGap < 3 ? '' : ' · get close behind a wheel'); return (a.charge || 0) >= 0.97; }, then: (S, P, a) => { S.x.ss = a.slingshots; } },
-        { t: 'Pull out to the side (D) and sprint (Space): the slingshot fires as you come off the wheel', ok: (S, P, a) => { S.prog = a.slingshots > S.x.ss ? '' : (a.charge || 0) < 0.15 ? 'the charge has gone: sit on a wheel again until the arrows are gold' : 'slingshot ' + pc(a.charge || 0); return a.slingshots > S.x.ss; } },
+        { t: 'Sit close on the wheel in front at about 100% until the slingshot is ready', ok: (S, P, a) => { S.prog = 'slingshot ' + pc(a.charge || 0) + (a.nb.lead && a.nb.leadGap < 3 ? '' : ' · get close behind a wheel'); return (a.charge || 0) >= 0.97; }, then: (S, P, a) => { S.x.ss = a.slingshots; } },
+        { t: 'Pull out to the side (D) and sprint (Space): the slingshot fires as you come off the wheel', ok: (S, P, a) => { S.prog = a.slingshots > S.x.ss ? '' : (a.charge || 0) < 0.15 ? 'it has unwound: sit on a wheel again until it is ready' : 'slingshot ' + pc(a.charge || 0); return a.slingshots > S.x.ss; } },
         { t: 'Keep sprinting until you are 25 m clear of the bunch', ok: (S, P, a) => { const d = a.dist - frontOf('bunch'); S.prog = (d > 0 ? Math.round(d) + ' m clear' : Math.round(-d) + ' m behind the front') + spent(a); return d >= 25; },
-          pause: { title: 'Well done, you got the gap!', text: ['The bunch will likely begin to organise themselves and take turns chasing you down.',
-            'The hardest part of taking the lap is often closing the last 30 to 40 metres. You will have to ride hard, and you might have to use your sprint to close the last section quickly, as riders will begin counter-attacking out of the main group, which raises the pace.'],
-            foot: 'Next: the end of the chase. You are 40 m from the back of the bunch.' },
+          late: true,
           then: (S, P, a) => {
             putAt(P, a, tailOf('bunch') + SIM.LAP - 40 - SIM.BIKE_LEN); a.h = LANE0; a.latV = 0; a.v = 16.4; a.effort = Math.min(a.effort, 0.2); a.blown = false; a.sprint = false; a.throttle = 1.02; a.charge = 0; a.jump = 1; a.jumpLock = false; S.blown = 0; S.wasBlown = false; S.x.lap0 = P.lapGain;
-            if (!SC.x.cut) { SC.x.cut = true; SC.v.bunch = 15.6; for (const t of pups('bunch')) { t.active.v = 15.6; t.pup.i = 0.95; } }
-            S.msg = 'Some minutes later: you have ridden nearly all the way round, and the back of the bunch is 40 m in front of you.'; } },
+            if (!SC.x.cut) { SC.x.cut = true; SC.x.lap0 = P.lapGain; SC.v.bunch = 15.6; for (const t of pups('bunch')) { t.active.v = 15.6; t.pup.i = 0.95; } }
+            S.msg = GV ? 'Some minutes later: you have ridden nearly all the way round, and the back of the bunch is 40 m in front of you.' : ''; } },
         { t: 'Ride just over your threshold (100 to 108%) to close the gap', ok: (S, P, a) => { const g = tailOf('bunch') + SIM.LAP - a.dist - SIM.BIKE_LEN; S.prog = Math.max(0, Math.round(g)) + ' m to the bunch · effort ' + pc(a.throttle) + (a.blown ? ' · BLOWN: ease off' : a.sprint ? ' · save the sprint for the last few metres' : a.throttle > 1.1 ? ' · a little too hard' : a.throttle < 1.0 ? ' · lift it over 100%' : ''); return g <= 12 || P.lapGain > S.x.lap0; },
-          then: S => { SC.x.counter = true; S.msg = 'Riders are counter-attacking off the front of the bunch and the pace has gone up.'; } },
+          then: S => { SC.x.counter = true; S.msg = GV ? 'Riders are counter-attacking off the front of the bunch and the pace has gone up.' : ''; } },
         { t: 'Launch your sprint (Space) to close the final metres before other moves get away', ok: (S, P, a) => { const g = tailOf('bunch') + SIM.LAP - a.dist - SIM.BIKE_LEN; S.prog = P.lapGain > S.x.lap0 ? '' : Math.max(0, Math.round(g)) + ' m to the last wheel' + (a.blown ? ' · BLOWN: ease off' : a.sprint ? '' : ' · sprint now'); return P.lapGain > S.x.lap0; } } ],
-      fb: S => [S.blown ? 'You blew up on the way in. A steadier effort over the first 25 m leaves more for the sprint.' : 'You closed the gap without blowing: the lap is yours.', 'In a real race the whole lap takes two or three minutes, and the bunch will chase. A partner fresh from a change is the best time to go.'] },
+      fb: S => [S.blown ? 'You blew up on the way in. A steadier effort over the first 25 m leaves more for the sprint.' : 'You closed the gap without blowing: the lap is yours.', 'In a real race the whole lap takes two or three minutes, and the bunch will chase.', 'Top tip: go when the bunch is easing, best of all just after a sprint, and with a partner fresh from a change.'] },
     { id: 'paceline', short: 'The pace line', title: 'Working in a pace line', mins: 'about 1 minute', line: 'Do your turn on the front, swing off, and drop back onto the last wheel.',
-      text: ['A line of riders goes faster than any one of them if each does a short turn on the front and then rests in the slipstream. Nobody thanks the rider who never comes through.',
-        'A turn is about 8 to 12 seconds at 100%, not a sprint. Then swing up the track, ease off, and let the line pass underneath you.',
-        'Drop back down onto the last wheel before the gap opens. If you sit on the front for too long the rider behind will come round you.'],
-      keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'points', laps: 150 },
-      start: (S, P, a) => { if (a) { putAt(P, a, aheadOf(P) + 2.4); a.h = SIM.LANE.sprint; a.targetH = SIM.LANE.sprint; a.throttle = 1.0; } },
+      text: ['A line of riders goes faster than any one of them, if each does a short turn on the front and then rests in the draft.', 'This lesson is one turn: lead, swing off, and get back on.'],
+      sit: 'on the front of the line', keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'points', laps: 150 },
+      place: () => seats(0),      // on the front, from the countdown on
+      start: (S, P, a) => { if (GV && a) { putAt(P, a, aheadOf(P) + 2.4); a.h = SIM.LANE.sprint; a.targetH = SIM.LANE.sprint; a.throttle = 1.0; } },      // two players: each is put on the front as it starts, to do their own turn
+      // dropped: nobody within 15 m ahead for four seconds once the line has gone by
+      fail: (S, P, a) => { if (!a || R.time < 1) return ''; const gap = Math.min(...R.teams.filter(t => t !== P && t.active).map(t => t.active.dist - a.dist).filter(d => d > 0).concat([999])); const none = R.teams.every(t => t === P || !t.active || t.active.dist > a.dist); if (none && gap > (S.k ? 15 : 30)) { if (S.x.dropT === undefined) S.x.dropT = R.time; } else S.x.dropT = undefined; return S.x.dropT !== undefined && R.time - S.x.dropT > 4 ? 'Dropped: the line got away before you were back on a wheel. Lift your effort to 100% as the last rider comes past you. Try again.' : ''; },
+      cards: [
+        { at: 0, title: 'Your turn', point: 'chips', say: ['You are on the front, in the wind, doing the work for everyone behind you.', 'A turn is 8 to 12 seconds at about 100%: steady, not a sprint.'] },
+        { at: 1, title: 'Swing off wide', say: ['Your turn is done. Swing up the track, and go wide: at least half-way up. If you only move a little, the riders behind follow your wheel, because they think you are still leading.', 'The banking also does the work for you. It is further round up there, so you drop back down the line without having to brake.'] },
+        { at: 2, title: 'Back on', point: 'radar', say: ['Ease off and let the line pass underneath you. Watch the radar: when the last rider has gone by, lift your effort and drop down onto their wheel.', 'Leave it too late and the line rides away.'] } ],
       tasks: [
         { t: 'Do a turn: lead the line for 8 seconds at about 100%', ok: (S, P, a, dt) => { const on = R.bunchOrder && R.bunchOrder[0] === P; const done = hold(S, on && a.throttle >= 0.92, dt, 8); if (!on) S.prog = 'get to the front of the line · ' + S.prog; return done; } },
-        { t: 'Swing off: ride up the track (D) and ease to 85% or less', ok: (S, P, a) => a.h >= 0.4 && a.throttle <= 0.87 },
-        { t: 'Let three riders through, then drop down (A) onto the last wheel', ok: (S, P, a) => { const p = SIM.roadOrder(R).indexOf(P); S.prog = p < 3 ? (3 - p) + ' more to come through' : a.h >= 0.3 ? 'now drop down onto the wheel' : a.draftRed > 0.08 ? '' : 'close up to the wheel in front'; return p >= 3 && a.h < 0.3 && a.draftRed > 0.08; } } ],
-      fb: () => ['That is one turn. In a move that is working, everyone does the same, again and again.', 'Sitting on without working saves your legs, but the others will stop working too, and the move comes back.'] }
+        { t: 'Swing off wide: ride at least half-way up the track (D), then ease to 85% (S)', ok: (S, P, a) => { S.prog = a.h < 0.45 ? 'further up the track (D)' : a.throttle > 0.87 ? 'now ease to 85% (S)' : ''; return a.h >= 0.45 && a.throttle <= 0.87; } },
+        { t: 'Let three riders through, then drop down (A) onto the last wheel', ok: (S, P, a) => { const p = SIM.roadOrder(R).indexOf(P); S.prog = p < 3 ? (3 - p) + ' more to come through' : a.h >= 0.3 ? 'now lift to 100% (W) and drop down onto the last wheel (A)' : a.draftRed > 0.08 ? '' : 'close up to the wheel in front'; return p >= 3 && a.h < 0.3 && a.draftRed > 0.08; } } ],
+      fb: () => ['That is one turn. In a move that is working, everyone does the same, again and again.', 'Top tip: swing off wide. The banking drops you back down the line without braking, and it tells the riders behind that your turn is over.'] }
     ,
     // ---- tactics: five scenes in which the other riders are scripted (see pupStep) ----
     { id: 'chase', sect: 'tactics', short: 'Chasing down rivals', title: 'Chasing down rivals', mins: 'about 1 minute', line: 'A dangerous rival attacks. Go to the front and pull them back.',
-      text: ['A dangerous rival has gone on the attack. We do not want them to get away.',
-        'Move to the front of the bunch and raise your pace to 110 to 115%. That is a chasing pace: hard enough to close the gap, steady enough to hold until you get there.',
-        'Pull them back steadily. There is no need to sprint: a sprint fills the red bar in seconds, and a chaser who blows is going nowhere.'],
-      keys: 'W / S effort · D pull out · A back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 200,
+      text: ['A dangerous rival is about to attack. You do not want them to get away, so you are going to chase them down.'],
+      sit: 'in the line, fifth wheel', keys: 'W / S effort · D pull out · A back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 200,
       setup: sc => { sc.v.bunch = 15.0; sc.v.away = 15.7; sc.seat = 4; },
       scene: sc => {
         // the attacker comes from well back in the line, so it is at speed as it comes over the players' shoulders
         if (!sc.x.att && sc.t >= 0.3) { const b = pups('bunch'), back = b.slice(6), t = back.find(x => x.active.type === 'R') || b[Math.min(b.length - 1, 8)]; sc.x.att = t; launch(t, 'away', 0.32, 18, 0); }
         const t = sc.x.att; if (!t) return;
         const me = R.player.active, lead = t.active.dist - frontOf('bunch');
-        if (!sc.x.said && (!me || t.active.dist > me.dist + 1.5)) { sc.x.said = true; say('attack', nm(t) + ' has attacked: a dangerous rival is going clear'); }
+        if (!sc.x.said && (!me || t.active.dist > me.dist + 1.5)) { sc.x.said = true; sc.x.news = nm(t) + ' has attacked'; say('attack', sc.x.news); }
         if (t.pup.mode === 'line') sc.x.clear = true;
-        sc.v.away = lead > 28 ? 15.2 : 15.7; sc.txt = sc.x.said ? 'ATTACK: ' + nm(t) + ' · +' + Math.max(0, Math.round(lead)) + ' m on the bunch' : '';
+        sc.v.away = lead > 28 ? 15.2 : 15.7; sc.txt = sc.x.said ? moveTxt([t], lead) : '';
       },
-      box: (S, P, a) => { if (!SC.x.said) return { label: 'IN THE LINE', big: 'WAIT', col: '#e6e9ee' }; const g = SC.x.att.active.dist - a.dist - SIM.BIKE_LEN; return { label: 'GAP TO THE ATTACKER', big: g < 0 ? '–' : Math.round(g) + ' m', col: g < 8 ? '#22c55e' : '#f59e0b' }; },
       fail: (S, P, a) => SC.x.att && a && SC.x.att.active.dist - a.dist > 60 ? 'The attacker is 60 m clear and gone. Get to the front sooner, then hold 110 to 115% all the way across.' : '',
+      cards: [
+        { at: 0, title: 'Watch for it', point: 'radar', say: ['You are fifth wheel in the line. The attack will come from behind you: you will see it on the radar first, then on the track.'] },
+        { before: 1, title: 'A dangerous rival has attacked', point: 'news', news: true, say: ['A dangerous rival has gone on the attack. We do not want them to get away.', 'The top line shows the move and its lead over the bunch, and the rider is pulsing on the map.'] },
+        { at: 1, title: 'To the front', say: ['Do not sprint after them. First get to the front of the bunch: pull out, pass the riders ahead of you, and drop back down onto the black line.'] },
+        { at: 2, title: 'The chase', point: 'effort', say: ['Now raise your pace to 110 to 115%. That is a chasing pace: hard enough to close the gap, steady enough to hold until you get there.', 'Pull them back steadily. A sprint fills the red bar in seconds, and a chaser who blows is going nowhere.'] } ],
       tasks: [
-        { t: 'When the attack goes, move to the front of the bunch: pull out (D), pass the line, drop back down (A)', ok: (S, P, a) => { if (!SC.x.said) { S.prog = 'sit in the line'; return false; } const n = pups('bunch').filter(t => t.active.dist > a.dist).length; S.prog = n ? n + ' still ahead of you' : ''; return n === 0; }, then: S => { S.x.t0 = R.time; S.x.band = 0; } },
+        { t: 'Sit in the line and watch for the attack', ok: (S, P, a) => { S.prog = 'watch the radar'; return !!SC.x.said; } },
+        { t: 'Move to the front of the bunch: pull out (D), pass the line, drop back down (A)', ok: (S, P, a) => { if (!SC.x.said) { S.prog = 'sit in the line'; return false; } const n = pups('bunch').filter(t => t.active.dist > a.dist).length; S.prog = n ? n + ' still ahead of you' : ''; return n === 0; }, then: S => { S.x.t0 = R.time; S.x.band = 0; } },
         { t: 'Chase at 110 to 115% and hold it: pull the attacker back steadily', ok: (S, P, a, dt) => { const g = SC.x.att.active.dist - a.dist - SIM.BIKE_LEN, th = a.throttle; if (!a.sprint && th >= 1.08 && th <= 1.17) S.x.band += dt;
             S.prog = 'gap ' + Math.max(0, Math.round(g)) + ' m · effort ' + pc(th) + (a.blown ? ' · BLOWN: you went too hard' : a.sprint ? ' · no need to sprint' : th > 1.17 ? ' · too hard to hold' : th < 1.08 ? ' · lift it to 110%' : ' · hold that'); return !!SC.x.clear && g <= 3 && g > -3; } } ],
       fb: (S, P) => { const T = Math.max(1, R.time - (S.x.t0 || 0)); return ['You brought the attacker back in ' + Math.round(T) + ' seconds, ' + Math.round(100 * clamp((S.x.band || 0) / T, 0, 1)) + '% of them at chasing pace (110 to 115%). Your red bar is at ' + pc(P.active ? P.active.effort : 0) + '.',
-        'This tactic often works better with your roller, who has a higher threshold and can chase at speed for longer. If necessary, you can use your sprinter for it too.']; } },
+        'Top tip: this tactic often works better with your roller, who has a higher threshold and can chase at speed for longer. If necessary, you can use your sprinter for it too.']; } },
     { id: 'mark', sect: 'tactics', short: 'Marking the moves', title: 'Marking the moves', mins: 'about 1 minute', line: 'Three strong riders go. Do not chase them: get on the back.',
-      text: ['A group of strong riders is trying to get away. If they work together you will not be able to chase them all down.',
-        'So go with them instead. As they come past, pull out of the line, sprint into their slipstream and sit on the back. If the move stays away, you are in it, and you have done none of the work.',
-        'Marking also defends a lead. If you are already a lap up, sit on a dangerous move and refuse to work: with a passenger who will not help, the others often lose heart and the move comes back.'],
-      keys: 'D pull out · Space sprint · W / S effort · A back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 200,
+      text: ['A group of strong riders is about to go. If they work together you will not be able to chase them all down, so you are going to go with them instead.'],
+      sit: 'in the line, fourth wheel', keys: 'D pull out · Space sprint · W / S effort · A back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 200,
       setup: sc => { sc.v.bunch = 15.0; sc.v.move = 16.0; sc.seat = 3; },
       scene: sc => {
         if (!sc.x.mv && sc.t >= 0.3) { const me = R.player.active, all = pups('bunch').filter(t => !me || t.active.dist < me.dist - 3).slice(1), b = all.filter(t => t.active.type === 'R').slice(0, 3).concat(all.filter(t => t.active.type !== 'R')).slice(0, 3).sort((x, y) => y.active.dist - x.active.dist); sc.x.mv = b; b.forEach((t, i) => launch(t, 'move', 0.34, 16, 0.5 * i, true)); }
         const me2 = R.player.active;
-        if (sc.x.mv && !sc.x.said && (!me2 || frontOf('move') > me2.dist - 1)) { sc.x.said = true; say('attack', nms(sc.x.mv) + ' have attacked together'); }
-        if (sc.x.said) sc.txt = 'MOVE: ' + sc.x.mv.map(t => t.num).join(', ') + ' · +' + Math.max(0, Math.round(frontOf('move') - frontOf('bunch'))) + ' m on the bunch';
+        if (sc.x.mv && !sc.x.said && (!me2 || frontOf('move') > me2.dist - 1)) { sc.x.said = true; sc.x.news = nms(sc.x.mv) + ' have attacked together'; say('attack', sc.x.news); }
+        if (sc.x.said) sc.txt = moveTxt(sc.x.mv, frontOf('move') - frontOf('bunch'));
       },
       on: a => { const L = a.nb.lead; return !!(L && L.team.pup && L.team.pup.grp === 'move' && a.nb.leadGap < 3.5 && a.draftRed > 0.08); },
-      box: (S, P, a) => { if (!SC.x.said) return { label: 'IN THE LINE', big: 'WAIT', col: '#e6e9ee' }; const g = tailOf('move') - a.dist - SIM.BIKE_LEN, on = LESSONS[TUTI].on(a); return { label: 'TO THE BACK OF THE MOVE', big: on ? 'ON' : g < 0 ? 'GO' : Math.round(g) + ' m', col: on ? '#22c55e' : '#f59e0b' }; },
       fail: (S, P, a) => SC.x.mv && a && tailOf('move') - a.dist > 45 ? 'The move has gone without you. Go as it comes past: pull out, sprint, and get onto the last wheel before the gap opens.' : '',
+      cards: [
+        { at: 0, title: 'Watch for it', point: 'radar', say: ['You are fourth wheel in the line. Three riders are about to attack together from behind you. Watch them arrive on the radar.'] },
+        { before: 1, title: 'A strong move has gone', point: 'news', news: true, say: ['Three strong riders have attacked together. If they cooperate, you cannot chase all of them down alone.', 'So mark the move: get into it and follow. If it stays away, you are in it, and you have done none of the work.'] },
+        { at: 1, title: 'Go with them', point: 'radar', say: ['They are coming past you on the outside right now. Pull out, sprint into the draft of the last rider, and sit on their wheel.'] },
+        { at: 2, title: 'Sit on', point: 'chips', say: ['You are in the move. Now do nothing: stay on the back, in the draft, and do not take a turn on the front.', 'Marking also defends a lead. If you are already a lap up, a passenger who will not work often makes the others lose heart, and the move comes back.'] } ],
       tasks: [
+        { t: 'Sit in the line and watch for the move', ok: (S, P, a) => { S.prog = 'watch the radar'; return !!SC.x.said; } },
         { t: 'Go with the move: as it comes past, pull out (D) and sprint (Space) onto the last wheel', ok: (S, P, a) => { if (!SC.x.said) { S.prog = 'sit in the line'; return false; } return LESSONS[TUTI].on(a) && frontOf('move') - frontOf('bunch') > 5; } },
         { t: 'Sit on the back of the move for 20 seconds without taking a turn', ok: (S, P, a, dt) => { const lead = a.dist > frontOf('move'), done = hold(S, LESSONS[TUTI].on(a), dt, 20); if (lead) S.prog = 'you are on the front: ease off and let them back past · ' + S.prog; else if (!LESSONS[TUTI].on(a)) S.prog = 'get back on the wheel · ' + S.prog; return done; } } ],
       fb: (S, P) => ['You are in the move and you did none of the work: your red bar is at ' + pc(P.active ? P.active.effort : 0) + '.',
-        'If you are ahead on laps, do the same to any strong move that could take the lap back. Sit in, do no turns, and let your poor cooperation spoil it.'] },
+        'Top tip: if you are ahead on laps, do the same to any strong move that could take the lap back. Sit in, do no turns, and let your poor cooperation spoil it.'] },
     { id: 'counter', sect: 'tactics', short: 'Counter-attacking', title: 'Counter-attacking', mins: 'under 1 minute', line: 'A rider takes a lap. Go the moment they are back in the bunch.',
-      text: ['Look at the map. A rider is about to take a lap.',
-        'Once a rider has taken a lap they are often tired, and as the race resets there is a window of opportunity to counter-attack.',
-        'Counter-attacking just as a rider makes it back on is a good way to catch the bunch by surprise and take a lap yourself, while everyone is tired from chasing. Wait in the line until they reach the back of the bunch, then go within 10 seconds.'],
-      keys: 'D pull out · Space sprint · W / S effort', opts: { event: 'scratch', laps: 600 }, script: true, limit: 120,
+      text: ['Once a rider has taken a lap they are often tired, and as the race resets there is a window of opportunity to counter-attack.'],
+      sit: 'in the line, third wheel', keys: 'D pull out · Space sprint · W / S effort', opts: { event: 'scratch', laps: 600 }, script: true, limit: 120,
       setup: sc => { sc.v.bunch = 15.6; sc.v.lap = 17.5; sc.seat = 2; },
       open: sc => { const t = strongest(1)[0]; sc.x.lapper = t; sc.x.lap0 = t.lapGain; t.pup.grp = 'lap'; t.pup.i = 1.25; putAt(t, t.active, tailOf('bunch') + SIM.LAP - 26); },
       scene: sc => {
         const t = sc.x.lapper;
         if (!sc.x.told && sc.t > 0.5) { sc.x.told = true; say('lap', nm(t) + ' has nearly taken a lap'); }
-        if (!sc.x.home && t.lapGain > sc.x.lap0) { sc.x.home = R.time; t.pup.grp = 'bunch'; sc.v.bunch = 14.8; }
+        if (!sc.x.home && t.lapGain > sc.x.lap0) { sc.x.home = R.time; sc.x.news = nm(t) + ' has taken a lap!'; t.pup.grp = 'bunch'; sc.v.bunch = 14.8; }
         sc.txt = !sc.x.home ? nm(t) + ' · ' + Math.max(0, Math.round(tailOf('bunch') + SIM.LAP - t.active.dist - SIM.BIKE_LEN)) + ' m from taking a lap' : R.time - sc.x.home < 10 ? 'COUNTER WINDOW · ' + Math.ceil(10 - (R.time - sc.x.home)) + ' s' : '';
       },
-      box: (S, P, a) => { const t = SC.x.lapper; if (!SC.x.home) return { label: 'LAP TAKEN IN', big: Math.max(0, Math.round(tailOf('bunch') + SIM.LAP - t.active.dist - SIM.BIKE_LEN)) + ' m', col: '#e6e9ee' }; const left = 10 - (R.time - SC.x.home); return S.k >= 2 ? { label: 'CLEAR OF THE BUNCH', big: Math.max(0, Math.round(a.dist - frontOf('bunch'))) + ' m', col: '#22c55e' } : { label: 'COUNTER WINDOW', big: Math.max(0, Math.ceil(left)) + ' s', col: '#f59e0b' }; },
       fail: (S, P, a) => !a ? '' : !SC.x.home && a.dist > frontOf('bunch') + 6 ? 'Too early. Wait in the line until the rider out front has reached the back of the bunch, then go.' : SC.x.home && S.k === 1 && R.time - SC.x.home > 10 ? 'Too late: the window is about 10 seconds. After that the bunch has settled and is watching again.' : '',
+      cards: [
+        { at: 0, title: 'Look at the map', point: 'map', say: ['A rider is about to take a lap. On the map they have a red ring, and they are nearly round to the back of the bunch. The top line shows how far they have left.', 'Wait in the line until they get there. Going early gives the game away.'] },
+        { at: 1, title: 'The window is open', point: 'top', news: true, say: ['The lap is taken. The rider who took it is tired, the riders who chased are tired, and for about 10 seconds nobody is watching.', 'Counter-attacking just as a rider makes it back on is a good way to catch the bunch by surprise and take a lap yourself. The top line counts the window down. Go now.'] },
+        { at: 2, title: 'Make it stick', point: 'top', say: ['You are past the front. Keep the sprint held until you are 20 metres clear, so nobody can get onto your wheel.'] } ],
       tasks: [
         { t: 'Watch the map: wait in the line until the rider out front reaches the back of the bunch', ok: (S, P, a) => { S.prog = 'wait'; return !!SC.x.home; } },
         { t: 'Counter-attack now: within 10 seconds, pull out (D) and sprint (Space) past the front of the bunch', ok: (S, P, a) => { const d = a.dist - frontOf('bunch'); S.prog = Math.max(0, Math.ceil(10 - (R.time - SC.x.home))) + ' s left · ' + (d > 0 ? Math.round(d) + ' m clear' : Math.round(-d) + ' m behind the front') + spent(a); if (d >= 2) S.x.went = R.time - SC.x.home; return d >= 2; } },
         { t: 'Keep sprinting until you are 20 m clear', ok: (S, P, a) => { const d = a.dist - frontOf('bunch'); S.prog = Math.max(0, Math.round(d)) + ' m clear' + spent(a); return d >= 20; } } ],
       fb: S => ['You were past the front ' + (S.x.went || 0).toFixed(1) + ' seconds after the lap was taken, and nobody reacted.',
-        'In a race, look for this every time a move is caught or a lap is taken: the riders who did the work are in the red, and the rest are looking at each other.'] },
+        'Top tip: look for this every time a move is caught or a lap is taken. The riders who did the work are in the red, and the rest are looking at each other.'] },
     { id: 'group', sect: 'tactics', short: 'Working together', title: 'Working together in a small group', mins: 'about 2 minutes', line: 'Away with two others. Take your turns: three full rotations.',
-      text: ['You have got away with a group of riders you are happy to work with, who are not a major threat to you. You want to cooperate and take the lap together.',
-        'If you do not work enough, the other riders may stop working too and the move will fail. But you do not want to be the only one pulling either.',
-        'So ride quick turns, through and off. When you reach the front, do a full turn of about 8 seconds at 100%. Then swing up the track, ease off, let the others through underneath and drop onto the last wheel.'],
-      keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 260,
+      text: ['You have got away with two riders you are happy to work with, who are not a major threat to you. You want to cooperate and take the lap together.'],
+      sit: 'clear of the bunch with two others, second in the line', keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 260,
       setup: sc => { sc.v.bunch = 15.7; sc.v.move = 16.3; sc.turn = 7; sc.tight.move = true; sc.order = 1; },
       open: sc => groupOpen(sc),
-      scene: (sc, dt) => { rotate('move', dt); sc.v.bunch = tailOf('move') - frontOf('bunch') < 30 ? 13.6 : 15.7; sc.txt = 'YOU ARE CLEAR with ' + sc.x.grp.map(t => t.num).join(' and ') + ' · +' + Math.max(0, Math.round(tailOf('move') - frontOf('bunch'))) + ' m'; },
-      box: S => ({ label: 'ROTATIONS DONE', big: Math.min(3, S.x.rot || 0) + ' of 3', col: '#e6e9ee' }),
+      scene: (sc, dt) => { rotate('move', dt); sc.v.bunch = tailOf('move') - frontOf('bunch') < 30 ? 13.6 : 15.7; sc.txt = clearTxt(sc.x.grp, tailOf('move') - frontOf('bunch')); },
       start: S => { S.x.rot = 0; S.x.st = 'wait'; S.x.on = 0; S.x.coh = 1; S.x.front = 0; },
       fail: (S, P, a) => !a ? '' : S.x.coh <= 0 ? 'You did not do your share, so the others stopped working and the move is over. Each time you reach the front, do the full turn.' : tailOf('move') - a.dist > 30 ? 'You lost the wheels and the group has gone. Drop back down onto the last wheel before the gap opens.' : '',
-      tasks: [0, 1, 2].map(i => ({ t: ['First rotation: when you reach the front, do a full turn (8 seconds at about 100%), then swing up (D), ease off and drop onto the last wheel (A)', 'Second rotation: the same again', 'Third rotation: and once more'][i], ok: (S, P, a, dt) => turnTrack(S, a, dt) })),
-      fb: S => ['Three full rotations, with ' + Math.round(S.x.front || 0) + ' seconds on the front in all.', 'That is how a small group stays away: short turns, everybody through, nobody sitting on the front for long. The work is shared, so the speed stays high.'] },
+      cards: [
+        { at: 0, title: 'Through and off', point: 'top', say: ['The group rides quick turns, through and off. The rider on the front does a turn, swings up the track, and drops to the back while the next one leads.', 'When you reach the front, do a full turn: about 8 seconds at 100%. Then swing up wide, ease off, let the others through underneath, and drop onto the last wheel.'] },
+        { at: 1, title: 'Do your share', point: 'radar', say: ['If you do not work enough, the other riders may stop working too, and the move will fail.', 'Same again. Use the radar as you drop back to see when the last rider has gone by.'] },
+        { at: 2, title: 'But not more than your share', say: ['You do not want to be the only one pulling either. Once your 8 seconds are done, get off the front.', 'One more rotation.'] } ],
+      tasks: [0, 1, 2].map(i => ({ t: ['First rotation: a full turn on the front (8 seconds at about 100%), swing up wide (D), ease off, and drop onto the last wheel (A)', 'Second rotation: the same again', 'Third rotation: and once more'][i], ok: (S, P, a, dt) => turnTrack(S, a, dt) })),
+      fb: S => ['Three full rotations, with ' + Math.round(S.x.front || 0) + ' seconds on the front in all.', 'Top tip: short turns, everybody through, nobody on the front for long. The work is shared, so the speed stays high.'] },
     { id: 'sit', sect: 'tactics', short: 'Sitting on', title: 'Sitting on and bluffing', mins: 'about 2 minutes', line: 'Let the others do the work, but keep the group moving.',
-      text: ['Sometimes what you want is to use no energy at all. Making the other riders do the work is a viable tactic.',
-        'When your turn comes up, pull off straight away: do not take a full turn, and go to the back.',
-        'But be careful not to ruin the cohesion of the group. If the others sit up and the pace drops, they have stopped working. Then you have to come round them, drop in at the front and do a proper turn to get it moving, before you can start to bluff again.'],
-      keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 300,
+      text: ['Sometimes what you want is to use no energy at all. Making the other riders do the work is a viable tactic, as long as you do just enough to keep the group moving.'],
+      sit: 'clear of the bunch with two others, last in the line', keys: 'W / S effort · D swing up · A drop back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 300,
       setup: sc => { sc.v.bunch = 15.7; sc.v.move = 16.3; sc.turn = 6; sc.tight.move = true; sc.order = 2; sc.coh = 1; },
       open: sc => groupOpen(sc),
       scene: (sc, dt) => {
         const stall = sc.coh <= 0.45, g = pups('move'), top = frontOf('move'), led = HUM().some(P => P.active && inLane(P.active) && P.active.dist > top + 0.3 && P.active.dist < top + 25);
-        if (stall !== !!sc.x.stall) { sc.x.stall = stall; say(stall ? 'chase' : 'lap', stall ? 'The group has stopped working: they are looking at each other' : 'The group is working again'); }
+        if (stall !== !!sc.x.stall) { sc.x.stall = stall; sc.x.news = stall ? 'The group has stopped working: they are looking at each other' : 'The group is working again'; say(stall ? 'chase' : 'lap', sc.x.news); }
         // stalled: the two sit up where they are, on the black line, the second a little slower so a gap opens. They never move across a player, and they
         // ease further while a player is beside or just ahead of them and not yet down on the line, so there is always room to drop in at the front
         const near = HUM().some(P => P.active && !inLane(P.active) && P.active.dist > top - 3 && P.active.dist < top + 8);
         g.forEach((t, i) => { const u = t.pup; if (stall && !led) { if (u.mode !== 'loose') { u.mode = 'loose'; u.lane = LANE0; } u.slow = 0.4 * i + (near ? 1.2 : 0); } else if (u.mode === 'loose') { u.mode = 'line'; u.pull = 0; } });
         sc.v.bunch = tailOf('move') - frontOf('bunch') < 30 ? 13.6 : 15.7;      // the bunch is scenery here: it never catches the group
         rotate('move', dt);
-        sc.txt = (stall ? 'THE GROUP HAS STALLED' : 'YOU ARE CLEAR with ' + sc.x.grp.map(t => t.num).join(' and ')) + ' · +' + Math.max(0, Math.round(tailOf('move') - frontOf('bunch'))) + ' m';
+        sc.txt = clearTxt(sc.x.grp, tailOf('move') - frontOf('bunch'));
       },
-      box: () => ({ label: 'GROUP COHESION', big: pc(Math.max(0, SC.coh)), col: SC.coh <= 0.45 ? '#ef4444' : SC.coh < 0.75 ? '#f59e0b' : '#22c55e' }),
       start: S => { S.x.on = 0; S.x.work = 0; S.x.paid = false; S.x.missed = 0; S.x.full = 0; S.x.front = 0; },
       fail: (S, P, a) => !a ? '' : SC.coh <= 0 ? 'You bluffed once too often: nobody would work and the move is over. When the group stalls, do a full turn before you sit on again.' : tailOf('move') - a.dist > 30 ? 'You lost the wheels and the group has gone. Drop back down onto the last wheel before the gap opens.' : '',
+      cards: [
+        { at: 0, title: 'Bluffing', point: 'radar', say: ['The other two are riding through and off. Each time the rotation brings you to the front, pull off straight away: do not take a turn, and go to the back.', 'Every turn you miss costs the group some of its willingness to work. The task list shows the group cohesion.'] },
+        { at: 1, title: 'The group has stalled', point: 'news', news: true, say: ['You have missed one turn too many. The others have sat up and the pace has dropped: they have stopped working.', 'Now you have to pay something back. Come round them, drop in at the front, and do a proper turn to get the group moving again.'] },
+        { at: 2, title: 'Bluff again', say: ['It is rolling again, and you have bought yourself some room. Swing off, and when your turn comes round, miss it once more.'] } ],
       tasks: [
-        { t: 'Bluff: each time you reach the front, swing up (D) straight away and drop to the back. Miss two turns', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = 'turns missed ' + Math.min(2, S.x.missed) + ' of 2' + (f ? ' · you are on the front: swing off now' : ''); return S.x.missed >= 2; }, then: S => { S.x.full = 0; } },
+        { t: 'Bluff: each time you reach the front, swing up (D) straight away and drop to the back. Miss two turns', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = 'turns missed ' + Math.min(2, S.x.missed) + ' of 2 · group cohesion ' + pc(Math.max(0, SC.coh)) + (f ? ' · you are on the front: swing off now' : ''); return S.x.missed >= 2; }, then: S => { S.x.full = 0; } },
         { t: 'The others have stopped working. Come round them, drop down in front (A) and do a full turn: 6 seconds at about 100%', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = f ? 'on the front ' + Math.min(6, Math.floor(S.x.work)) + ' of 6 s' + (a.throttle < 0.95 ? ' · lift to 100%' : '') : (a.dist > frontOf('move') + 2.2 ? 'you are clear: drop down to the black line (A)' : 'ride past them, then drop down in front'); return S.x.full >= 1; }, then: S => { S.x.m0 = S.x.missed; } },
-        { t: 'It is rolling again. Swing off, and when your turn comes round miss it once more, then sit on the last wheel', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = S.x.missed > S.x.m0 ? 'get onto the last wheel' : f && S.x.paid ? 'turn done: swing up (D) and drop back' : f ? 'swing off now' : 'sit on'; return S.x.missed > S.x.m0 && !f && a.draftRed > 0.08; } } ],
+        { t: 'It is rolling again. Swing off, and when your turn comes round miss it once more, then sit on the last wheel', ok: (S, P, a, dt) => { const f = sitTrack(S, a, dt); S.prog = (S.x.missed > S.x.m0 ? 'get onto the last wheel' : f && S.x.paid ? 'turn done: swing up (D) and drop back' : f ? 'swing off now' : 'sit on') + ' · group cohesion ' + pc(Math.max(0, SC.coh)); return S.x.missed > S.x.m0 && !f && a.draftRed > 0.08; } } ],
       fb: (S, P) => ['You spent ' + Math.round(S.x.front || 0) + ' seconds on the front; the other two did ' + Math.round(SC.x.pupFront || 0) + ' between them. Your tank is at ' + Math.round(P.active ? P.active.reserve : 0) + '%.',
-        'Do just enough to keep the group moving and you arrive at the finish with more left than anyone. Do too little and there is no group to sit on.'] }
+        'Top tip: do just enough to keep the group moving and you arrive at the finish with more left than anyone. Do too little and there is no group to sit on.'] }
   ];
-  for (const L of LESSONS) if (L.steps) L.tasks = L.steps.filter(x => x.task).map(x => x.task);
+  // A lesson is written as its tasks (the tests, in order) and its cards (what the player reads before each: 'at' a task, or 'before' a task for a
+  // card that is only to read). Put together here into steps. A lesson written straight out as steps is left as it is
+  for (const L of LESSONS) {
+    if (L.steps) { L.tasks = L.steps.filter(x => x.task).map(x => x.task); continue; }
+    if (!L.cards) continue;
+    L.steps = [];
+    L.tasks.forEach((T, i) => {
+      for (const c of L.cards) if (c.before === i) L.steps.push(c);
+      const c = L.cards.find(x => x.at === i) || { title: 'Next', say: [] };
+      L.steps.push(Object.assign({}, c, { task: T }));
+    });
+  }
   let TUTI = -1, TS = null, TUTS = null;
-  const newTS = () => ({ si: 0, shown: -1, k: 0, acc: 0, started: false, over: null, note: '', msg: '', prog: '', fb: [], blown: 0, wasBlown: false, x: {} });
+  const newTS = () => ({ si: 0, shown: -1, gone: -1, pending: null, k: 0, acc: 0, started: false, over: null, note: '', msg: '', prog: '', fb: [], blown: 0, wasBlown: false, x: {} });
   function tutEnd(S, L, P, how, why) { S.over = how; S.note = why || ''; S.prog = ''; try { S.fb = L.fb && !(how === 'fail' && L.script) ? L.fb(S, P) : []; } catch (e) { S.fb = []; } }      // a scripted lesson's closing lines are about having done it: the reason it failed says enough
   function tutTrack(dt) {
     if (TUTI < 0 || !TS || TS.over || R.time < 0) return;
     const L = LESSONS[TUTI], P = R.player, a = P.active, S = TS;
     if (!S.started) { S.started = true; if (L.start) L.start(S, P, a); }
     // a lesson in steps (one player): before each step the race stands still with that step's card; a step with a task is then played to its checkpoint
-    if (L.steps && !GV && S.si < L.steps.length && S.shown < S.si) { S.shown = S.si; S.hold = cardOf(L, S.si); return; }
+    if (L.steps && !GV && S.si < L.steps.length && S.shown < S.si) { S.shown = S.si; S.hold = cardOf(L, S.si); if (S.pending) { S.hold.then = S.pending; S.pending = null; } return; }
+    // two players: no cards, so whatever a card would have set going on being left is set going as its task comes up
+    if (L.steps && GV && a) { const upto = S.k < L.tasks.length ? L.steps.findIndex(x => x.task === L.tasks[S.k]) : L.steps.length - 1; for (let j = S.gone + 1; j <= upto; j++) if (L.steps[j].go) L.steps[j].go(S, P, a); S.gone = Math.max(S.gone, upto); }
     if (a && a.blown && !S.wasBlown) S.blown++; S.wasBlown = !!(a && a.blown);
     const why = L.fail ? L.fail(S, P, a) : '';
     if (why) { tutEnd(S, L, P, 'fail', why); return; }
     if (R.finished && S.k >= L.tasks.length - 1) { S.k = L.tasks.length; tutEnd(S, L, P, 'done'); return; }      // a lesson that ends at the line
-    if (a && S.k < L.tasks.length) { const T = L.tasks[S.k]; S.prog = ''; if (T.ok(S, P, a, dt)) { S.k++; S.acc = 0; S.prog = ''; if (L.steps) { S.si = L.steps.findIndex(x => x.task === T) + 1; S.msg = ''; } if (T.pause && !GV) S.hold = { title: T.pause.title, text: T.pause.text, foot: T.pause.foot || '', then: T.then || null }; else if (T.then) T.then(S, P, a); } }
+    if (a && S.k < L.tasks.length) { const T = L.tasks[S.k]; S.prog = ''; if (T.ok(S, P, a, dt)) { S.k++; S.acc = 0; S.prog = ''; if (L.steps) { S.si = L.steps.findIndex(x => x.task === T) + 1; S.msg = ''; } if (T.late && L.steps && !GV) S.pending = T.then; else if (T.pause && !GV) S.hold = { title: T.pause.title, text: T.pause.text, foot: T.pause.foot || '', then: T.then || null }; else if (T.then) T.then(S, P, a); } }
     if (S.k >= L.tasks.length) tutEnd(S, L, P, 'done');
     else if (R.finished) tutEnd(S, L, P, 'fail', 'The race ended before the tasks were done.');
     else if (R.time > (L.limit || 300)) tutEnd(S, L, P, 'fail', 'Time is up. Read the lesson again and have another go.');
@@ -740,7 +798,7 @@
   function tutWords() {
     const L = LESSONS[TUTI], S = TS, other = TUTS && GV ? (S === TUTS.h ? TUTS.g : TUTS.h) : null, a = R.player.active;
     let box = null; try { if (L.box && a && !S.over && R.time >= 0) box = L.box(S, R.player, a); } catch (e) { box = null; }
-    return { i: TUTI, n: sectList(L).length, no: sectList(L).indexOf(L) + 1, sect: sectOf(L), stepped: !!L.steps, box, hold: S.hold ? { title: S.hold.title, text: S.hold.text, foot: S.hold.foot, step: S.hold.step || null, point: S.hold.point || '', task: S.hold.task || '', news: S.hold.news || '', tasks: S.hold.step ? [] : L.tasks.slice(S.k).map(t => t.t) } : null, title: L.title, tasks: L.tasks.map(t => t.t), k: S.k, prog: S.prog, msg: S.msg, note: S.note, over: S.over, fb: S.fb, rival: other ? (other.over || 'riding') : null, next: TUTI + 1 < LESSONS.length ? LESSONS[TUTI + 1].title : null };
+    return { i: TUTI, n: sectList(L).length, no: sectList(L).indexOf(L) + 1, sect: sectOf(L), stepped: !!L.steps, box, hold: S.hold ? { title: S.hold.title, text: S.hold.text, foot: S.hold.foot || '', step: S.hold.step || null, point: S.hold.point || '', task: S.hold.task || '', news: S.hold.news || '', tasks: S.hold.step ? [] : L.tasks.slice(S.k).map(t => t.t) } : null, title: L.title, tasks: L.tasks.map(t => t.t), k: S.k, prog: S.prog, msg: S.msg, note: S.note, over: S.over, fb: S.fb, rival: other ? (other.over || 'riding') : null, next: TUTI + 1 < LESSONS.length ? LESSONS[TUTI + 1].title : null };
   }
   // on trial in this version: the two-part sprint (the engine's opts.jump). Add ?sprint=old to the link to ride the sprint as it was, to compare
   const OLD_SPRINT = typeof location !== 'undefined' && /[?&]sprint=old\b/.test(location.search || '');
@@ -774,6 +832,7 @@
     GV = null; TUTI = lesson; TS = lesson >= 0 ? newTS() : null; TUTS = null; PUPS = null; SC = null;
     if (lesson >= 0 && LESSONS[lesson].alone) for (const t of R.teams) if (!t.isPlayer) { t.out = true; t.active = null; for (const r of t.riders) r.role = 'off'; }      // an empty track, as the engine's own practice has
     if (lesson >= 0 && LESSONS[lesson].script) pupInit(LESSONS[lesson]);
+    if (lesson >= 0 && LESSONS[lesson].place) LESSONS[lesson].place();      // where the lesson puts you, before the countdown
     if (TURN === 1) { T1 = { seed: o.seed, done: false, time: null }; delete R.ttTimes[R.rival.num]; }      // your rival has not ridden yet: no time for them on the board
     if (TURN === 2) R.ttTimes[R.player.num] = T1.time || 99;
     if (h2h && R.rival) {
@@ -828,6 +887,7 @@
     if (TS && TS.hold) acc = 0;      // a lesson's pause: nothing moves until the player carries on
     while (acc >= DT && !R.finished && !(TS && TS.hold)) {
       let input = R.opts.autopilot ? {} : { steer: steer, throttleDelta: thr * 0.5 * DT, sprint: !!sprint };
+      if (root.SD.testRider && !GV && !R.opts.autopilot) input = root.SD.testRider() || input;      // a test door: a test rider in place of the keys, so a browser test rides every step and not only its own
       if (first) { if (sling) input.slingPress = true; if (call) input.callToggle = true; sling = call = false; }
       if (GV) {      // head to head: each team gets its own player's controls (the app's tickInput)
         const rm = NET.remote, there = clock() - NET.peerAt < QUIET / 2, ri = there ? { steer: rm.st, throttleDelta: rm.thr * 0.5 * DT, sprint: !!rm.sp } : { steer: 0, throttleDelta: 0, sprint: false };      // nothing heard for half a second: their rider holds its line and effort, not their last key
@@ -981,5 +1041,5 @@
   }
   // a test door: one engine step with the given input, with everything the bridge tracks after a step (the call-outs, the lesson's tasks)
   function step(input) { if (!R || R.finished || (TS && TS.hold)) return; simStep(input || {}); cueTrack(); tutTrack(DT); if (GV) asGuest(() => { cueTrack(); tutTrack(DT); }); }
-  root.SD = { step, tutGo, create, tick, slow, press, menu, prog, progLoad, progQuit, net, netCmd, netStat, get R() { return R; }, get NET() { return NET; }, get G() { return G; } };
+  root.SD = { testRider: null, step, tutGo, create, tick, slow, press, menu, prog, progLoad, progQuit, net, netCmd, netStat, get R() { return R; }, get NET() { return NET; }, get G() { return G; } };
 })(typeof window !== 'undefined' ? window : globalThis);

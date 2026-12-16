@@ -160,7 +160,7 @@ func show_step(s: String) -> void:
 		"home":
 			_head("Six Days of Ghent", "Track racing on the boards of the Kuipke: ride for team 7 against eleven other pairs.", false)
 			var a := _tile("Single player", "One event, one night, or the whole Six Days against eleven other teams.", "start here", func() -> void: show_step("type"))
-			var tu := _tile("Tutorial", "New to the boards? Six short lessons on the basics and five on tactics: a few lines to read, then a small scene to ride.", "about 15 minutes in all", func() -> void: _tut_from = "home"; show_step("tutorial"))
+			var tu := _tile("Tutorial", "New to the boards? Eight short lessons on the basics and five on tactics. Each one stops to show you one thing at a time, then gives you a task to pass.", "about 15 minutes in all", func() -> void: _tut_from = "home"; show_step("tutorial"))
 			_box.add_child(_grid(3, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two laptops", func() -> void: show_step("mp")), tu]))
 			_load_tile()
 			_box.add_child(_label("Godot build. The race engine underneath is the same one as the app.   F for full screen.", 14, DIM))
@@ -194,7 +194,7 @@ func show_step(s: String) -> void:
 			first = _mp_screen()
 		"tutorial":
 			var linked := str(net.get("mode", "solo")) == "host" and bool(net.get("linked", false))
-			_head("Tutorial", "Each lesson has a few lines to read, then a small scene to ride with tasks to tick off. Take them in order, or pick one." + (" You are linked: your rival rides each lesson with you, with their own tasks." if linked else ""), true)
+			_head("Tutorial", "Each lesson is a short scene in steps: a card to read, then a task to pass. Pass every task to complete the lesson. Take them in order, or pick one." + (" You are linked: your rival rides each lesson with you, with their own tasks." if linked else ""), true)
 			var lt: Array = []; var n_tac := 0
 			for L in info.get("lessons", []):
 				if str(L.get("sect", "basics")) != "basics":
