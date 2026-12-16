@@ -744,6 +744,9 @@
   }
   // on trial in this version: the two-part sprint (the engine's opts.jump). Add ?sprint=old to the link to ride the sprint as it was, to compare
   const OLD_SPRINT = typeof location !== 'undefined' && /[?&]sprint=old\b/.test(location.search || '');
+  // on trial in this version (16 Dec): the player in the rotation of a move and of a chase, from the start of the move (the engine's opts.rota and opts.rotaIn).
+  // Add ?rota=off to the link to ride without it, to compare. Not in the tutorial lessons, which keep their own scripted riders and the racing they were written for
+  const NO_ROTA = typeof location !== 'undefined' && /[?&]rota=off\b/.test(location.search || '');
   function create(json) {
     const o = Object.assign({ crashes: true, startRider: 'R', seed: 1 + Math.floor(Math.random() * 9000) }, RULES, JSON.parse(json || '{}'));   // no laps here: each event has its own length
     if (o.prog) {
@@ -765,6 +768,7 @@
     if (turn === 2) { o.only = 6; o.seed = T1.seed; }
     TURN = turn;
     if (o.jump === undefined) o.jump = !OLD_SPRINT;      // the two-part sprint, for every race here unless the link says sprint=old
+    if (o.rota === undefined) o.rota = !NO_ROTA && lesson < 0 && !o.autopilot; if (o.rota && o.rotaIn === undefined) o.rotaIn = true;      // the player in the rotation, from the start, unless the link says rota=off
     R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; sixDone = null;
     const inProg = !!SIX && !o.autopilot; if (inProg) saveGame(); CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     GV = null; TUTI = lesson; TS = lesson >= 0 ? newTS() : null; TUTS = null; PUPS = null; SC = null;

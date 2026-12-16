@@ -758,6 +758,56 @@ const SIM = (() => {
   }
   const partnerOf = r => r.team.riders[0] === r ? r.team.riders[1] : r.team.riders[0];
   const sd = (a, b) => { let d = mod(b.s - a.s, LAP); return d > LAP / 2 ? d - LAP : d; }; // signed: b ahead of a => +
+  // Working in a move with the player, stage 1 (three options, all off unless asked for; tested 16 Dec, see the project note of that date):
+  //   opts.rota     a ridden team that rides in a move's line, or goes to the front of a chase at its pace, is part of that line
+  //   opts.room     metres a computer rider leaves behind a person, in place of the usual 0.25 (so a person on the front can always swing up)
+  //   opts.sideFix  the sideways overlap test compares both riders where they were at the start of the step (riders are moved one at a time)
+  const sd0 = (a, b) => { let d = mod((b.s0 === undefined ? b.s : b.s0) - a.s, LAP); return d > LAP / 2 ? d - LAP : d; };
+  const ridden = (R, r) => r.team.isPlayer && !R.opts.autopilot && !r.follow;
+  const roomFor = (R, r, L) => R.opts.room && L && ridden(R, L) && !ridden(R, r) ? Math.max(0, R.opts.room - 0.25) : 0;
+  const inRota = t => !!(t.ai.pl && t.ai.pl.ridden && t.ai.pl.state !== 'out');
+  // Where a ridden team stands in a line the computer has not put it in, read from where it rides: 'line' on the black line and on the wheel of the
+  // line (within 2.5 m of the rider in it ahead; or at its head with the others close behind), 'drop' up the track beside them (coming off a turn),
+  // otherwise 'out'. A rider who leaves more room than that is sitting behind the line, and riders coming off a turn drop in ahead of them.
+  // others: the computer riders of the group; workers: those who take turns; ref: the pace the line is riding (null while a move is still opening its gap).
+  // At the head of the line (nobody of the group ahead), 2 s at the line's pace is a turn. A visit to the head that ends without one is a missed turn, and
+  // the rider is then sitting on (opts.rotaSit: after how many in a row, 1 unless set): the line leaves them at the back, as it does a computer passenger,
+  // until they come to the front and lead. A turn missed on tired legs (red bar past the computer riders' own "tired" mark) is forgiven as theirs is:
+  // the rider is back in the rotation once the red bar is under 40%. A leader who rides well under the pace for 3 s, or stays on the front far beyond a normal turn, is come
+  // through on by the usual "rider in the way" rule; if nobody gets past in 8 s they go back onto the wheel.
+  function riddenLine(R, t, others, workers, ref) {
+    const r = t.active, pl = t.ai.pl && t.ai.pl.ridden ? t.ai.pl : (t.ai.pl = { ridden: true, state: 'out', t: 0, pass: false, miss: R.opts.rotaIn ? 0 : 1, head0: null, slow0: null, work0: null, turn: false });
+    const lat = (r.h - LANE.sprint) * W, o = others.filter(x => x !== t && x.active).map(x => x.active);
+    const gapTo = a => Math.abs(a.dist - r.dist) - BIKE_LEN;
+    pl.near = o.some(a => gapTo(a) < 8); pl.on = lat < 0.4;
+    const tail = o.length ? Math.min(...o.map(a => a.dist)) : r.dist;
+    const up = workers.filter(x => x.active && (!x.ai.pl || x.ai.pl.state === 'line') && x.active.dist > r.dist).map(x => x.active.dist);
+    const reach = up.length ? Math.min(...up) - r.dist - BIKE_LEN < (R.opts.rotaReach || 2.5) : o.some(a => gapTo(a) < 3);
+    const head = pl.on && reach && workers.length > 0 && !up.length && o.every(a => a.dist < r.dist - 0.3);
+    if (head) {
+      if (pl.head0 === null) { pl.head0 = R.time; pl.slow0 = null; pl.work0 = null; pl.v0 = r.v; pl.turn = false; }
+      const slow = r.intensity < 0.95 && r.v < (ref === null ? pl.v0 : ref) - 0.5;
+      if (slow) { pl.work0 = null; if (pl.slow0 === null) pl.slow0 = R.time; }
+      else { pl.slow0 = null; if (pl.work0 === null) pl.work0 = R.time; pl.led = R.time; if (R.time - pl.work0 >= 2) { pl.turn = true; pl.miss = 0; } }
+      const tooSlow = pl.slow0 !== null && R.time - pl.slow0 > 3;
+      if (!pl.pass && (tooSlow || R.time - pl.head0 > (R.opts.rotaLong || 28))) { pl.pass = true; pl.pass0 = R.time; pl.passSlow = tooSlow; }
+      else if (pl.pass && pl.passSlow && pl.work0 !== null && R.time - pl.work0 > 2) pl.pass = false;                    // back up to pace: the wheel behind stays there
+      else if (pl.pass && R.time - pl.pass0 > 8) { pl.pass = false; pl.head0 = R.time; pl.slow0 = null; }           // nobody could get past: try again after another long turn
+    } else {
+      if (pl.head0 !== null && !pl.turn) { pl.miss++; pl.tiredMiss = r.effort >= R.linePar.tiredTempo || r.blown; }
+      pl.head0 = null; pl.pass = false; pl.slow0 = null; pl.work0 = null;
+    }
+    const sitN = R.opts.rotaSit === undefined ? 1 : R.opts.rotaSit;
+    if (pl.miss > 0 && pl.tiredMiss && r.effort < 0.4 && !r.blown) pl.miss = 0;
+    // a rider who is sitting on but will not give up the wheel: the computer rider coming off its turn rides beside them waiting for the place, and after
+    // 10 s (opts.rotaWait) drops in behind them instead. That puts the rider back in the line, so the rotation carries them to the front again
+    if (pl.miss > 0 && pl.on && up.length && Math.min(...up) - r.dist - BIKE_LEN < (R.opts.rotaReach || 2.5) && workers.some(x => x.active && x.ai.pl && x.ai.pl.state === 'drop' && x.active.dist > r.dist - BIKE_LEN - 1.5 && x.active.dist < r.dist + BIKE_LEN + 2)) {
+      if (pl.wait0 == null) pl.wait0 = R.time; else if (R.time - pl.wait0 > (R.opts.rotaWait || 10)) { pl.miss = 0; pl.wait0 = null; }
+    } else pl.wait0 = null;
+    pl.sit = sitN > 0 && pl.miss >= sitN; pl.head = head;
+    pl.state = pl.pass ? 'out' : pl.on && reach ? (pl.sit && !head ? 'out' : 'line') : !pl.on && pl.near && !pl.sit && r.dist > tail - BIKE_LEN - 1 ? 'drop' : 'out';
+  }
+  function riddenClear(R) { for (const t of R.teams) { if (t.ai.pl && t.ai.pl.ridden) t.ai.pl = null; t.ai.rch = null; t.ai.rq0 = null; } R.gEsc.grp = null; R.gEsc.pair = false; R.gEsc.thru = false; R.gEsc.thru0 = null; }
 
   // ---------- neighbours & draft ----------
   function computeNeighbours(R, act) {
@@ -1157,7 +1207,7 @@ const SIM = (() => {
       ai.role = 'in line'; pl.t = 0;
       const L = r.nb.lead;                                               // sit on the wheel; close a gap firmly
       if ((g.smooth || g.fastSlide) && L) {                                               // close a gap in proportion to its size; only sprint for a wheel that is really going
-        const vDes = L.v + clamp(0.6 * (r.nb.leadGap - 0.4), -0.4, 1.6);
+        const vDes = L.v + clamp(0.6 * (r.nb.leadGap - 0.4 - roomFor(R, r, L)), -0.4, 1.6);
         r.throttle = clamp(powerFor(r, vDes, 1 - r.draftRed) + 0.7 * (vDes - r.v), 0.3, 1.3);
         if (r.nb.leadGap > 4 && r.v < L.v + 0.3 && !r.blown && r.effort < 0.7) r.sprint = true;
       } else {
@@ -1183,7 +1233,17 @@ const SIM = (() => {
   function escapePull(R) {
     return (team, r, n, pl) => {
       const P = R.linePar, full = team.ai.commitNow === 'full';
+      if (R.opts.rota && R.gEsc.pair) {
+        // one computer rider and a person: its own turns are the effort it rides alone today (flat out; in bursts where there is nobody to change with),
+        // and it swings off after a turn for a partner who is taking theirs
+        const ai = team.ai; let thr = 1.3;
+        if (R.solo) { if (r.effort > 0.82) ai.easing = true; else if (r.effort < 0.5) ai.easing = false; if (ai.easing) thr = 1.0; }
+        if (R.gEsc.thru) thr = Math.min(thr, 1.0);
+        r.throttle = thr; pl.pullThr = thr;
+        return n > 1 && pl.t > 2 && (r.effort >= P.escTurnEnd || pl.t >= P.escTurn);
+      }
       let cap = full ? P.escThr : Math.min(1.08, P.escThr);
+      if (R.opts.rota && R.gEsc.thru) cap = Math.min(cap, 1.0);
       if (R.conceded) cap = Math.min(cap, P.homeThr || 1.0);
       // the move rides a pace its workers can hold: flat out to open the gap, then whatever keeps the red bars turning over
       const dm = (1 - r.draftRed) * (r.draftRed < 0.02 ? r.par.ttDrag : 1);
@@ -1348,6 +1408,7 @@ const SIM = (() => {
       if (R.move) endMove(R);
       for (const t of live) if (t.ai.chasing) { if (t.ai.pl && t.ai.pl.state === 'drop') t.ai.swing = true; t.ai.chasing = false; t.ai.pl = null; }
       R.gEsc.all = []; R.gEsc.inLine = []; R.gEsc.dropping = false; R.gChase.inLine = []; R.gChase.dropping = false;
+      if (R.opts.rota) riddenClear(R);
       R.chaseLevel = 0; R.nChasers = 0; R.frontResp = false; R.escapeTeam = null; R.escapeLead = 0; R.escapeT = 0; R.commit = 0; R.respThr = 0.6; R.fastChase = false;
       return;
     }
@@ -1382,11 +1443,33 @@ const SIM = (() => {
       if (t.ai.commitNow === 'passenger' && was && was !== 'passenger' && t.ai.pl && t.ai.pl.state !== 'drop') { t.ai.pl.state = 'drop'; t.ai.pl.t = 0; t.ai.pl.merge = false; }
     }
     R.gEsc.all = aiM;
+    if (R.opts.rota) {
+      // the player in the rotation: a ridden member who rides in the line is in it, in the order of the road. With one computer rider the two are a pair
+      // that swaps turns for as long as the person takes theirs; a person who is sitting on leaves the computer riders exactly as they are today
+      const one = aiM.length === 1, wkM = one ? aiM : aiM.filter(t => t.ai.commitNow !== 'passenger'), hm = members.filter(human);
+      for (const t of live) if (human(t) && !members.includes(t) && t.ai.pl && t.ai.pl.ridden && !t.ai.rch) t.ai.pl = null;
+      for (const t of hm) { t.ai.rch = null; t.ai.rq0 = null; riddenLine(R, t, aiM, wkM, R.escLineV === undefined ? null : R.gEsc.pair ? R.escLineV : wkM.length && R.moveT >= P.escOpen ? R.escLineV : null); }
+      const hin = hm.filter(inRota);
+      // a computer passenger does not sit in front of a person who is taking turns: it drops to the back, as it does behind the computer riders of the line
+      if (!one) for (const t of aiM) if (t.ai.commitNow === 'passenger' && !(t.ai.pl && t.ai.pl.state === 'drop') && hin.some(h => h.ai.pl.on && t.active.dist > h.active.dist && t.active.dist - h.active.dist < BIKE_LEN + 3)) t.ai.pl = { state: 'drop', t: 0, merge: false };
+      const grp = aiM.concat(hin);
+      R.gEsc.grp = grp; R.gEsc.pair = one && hin.length > 0;
+      R.gEsc.hw = hm.filter(t => inRota(t) && t.ai.pl.led !== undefined && R.time - t.ai.pl.led < 60);   // a person who has led in the last minute is one of the riders whose legs set the pace
+      lineTactics(R.gEsc, grp.length > 1 ? wkM.concat(hin) : []);
+      // a person who pulls out and rides up beside the others is let through: whoever leads eases to threshold until they are past, for 6 s at most (and not again for 10 s)
+      { const fr = aiM.length ? aiM.reduce((a, t) => t.active.dist > a.active.dist ? t : a) : null, tl = aiM.length ? Math.min(...aiM.map(t => t.active.dist)) : 0;
+        const up = fr && hm.some(h => { const r = h.active; return !h.ai.pl.on && h.ai.pl.near && r.dist > tl - 1 && r.dist < fr.active.dist + BIKE_LEN + 0.6 && r.v > fr.active.v + 0.2; });
+        const g = R.gEsc;
+        if (!up) { if (g.thru) g.thruEnd = R.time; g.thru = false; g.thru0 = null; }
+        else if (g.thru0 == null) { if (g.thruEnd === undefined || R.time - g.thruEnd > 10) { g.thru0 = R.time; g.thru = true; } }
+        else if (R.time - g.thru0 > 6) { if (g.thru) g.thruEnd = R.time; g.thru = false; } }
+    } else
     lineTactics(R.gEsc, aiM.length > 1 ? aiM.filter(t => t.ai.commitNow !== 'passenger') : []);
     {
-      const wk = R.gEsc.inLine.length ? aiM.filter(t => t.ai.commitNow !== 'passenger') : [];
+      const wk = R.gEsc.inLine.length ? (R.opts.rota ? aiM.filter(t => t.ai.commitNow !== 'passenger').concat(R.gEsc.hw) : aiM.filter(t => t.ai.commitNow !== 'passenger')) : [];
       if (R.escLineV === undefined) R.escLineV = 19;
-      if (wk.length && R.gEsc.inLine[0]) {
+      if (R.opts.rota && R.gEsc.pair) { const a = aiM[0]; if (R.gEsc.inLine[0] === a) R.escLineV += (a.active.v - R.escLineV) * 0.05; R.gEsc.floorV = R.escLineV - 1.0; }   // a pair: the pace is what the computer rider rides on its own turns
+      else if (wk.length && R.gEsc.inLine[0]) {
         const avg = wk.reduce((a, t) => a + t.active.effort, 0) / wk.length;
         const vLine = Math.max(...R.gEsc.inLine.map(t => t.active.v));
         if (R.moveT >= P.escOpen) R.escLineV += 0.5 * (P.escEff - avg) / 40; else R.escLineV = vLine;
@@ -1423,7 +1506,26 @@ const SIM = (() => {
     }
     const chasers = live.filter(t => t.ai.chasing);
     mv.maxChasers = Math.max(mv.maxChasers, chasers.length);
-    lineTactics(R.gChase, chasers); R.gChase.fastSlide = !!R.opts.throughOff; R.lineGap = lead; chasePace(R, chasers);
+    let chLine = chasers;
+    if (R.opts.rota) {
+      // a person who goes to the front of an organised chase and rides at its pace for a moment is a chaser in the line, and stays one while they keep taking part
+      for (const t of live) {
+        if (!human(t) || members.includes(t)) continue;
+        if (over || !chasers.length || t.ai.home) { t.ai.pl = null; t.ai.rch = null; t.ai.rq0 = null; continue; }
+        riddenLine(R, t, chasers, chasers, R.lineSet === undefined ? null : R.lineSet);
+        const pl = t.ai.pl;
+        if (!t.ai.rch) {
+          // not a chaser yet: their record is renewed every step (above), so the 1.5 s at the head of the chase at its pace is counted here
+          if (pl.head && pl.slow0 === null) { if (t.ai.rq0 == null) t.ai.rq0 = R.time; } else t.ai.rq0 = null;
+          if (t.ai.rq0 != null && R.time - t.ai.rq0 > 1.5) { t.ai.rch = { t0: R.time, out0: null }; t.ai.rq0 = null; pl.miss = 0; } else { pl.state = 'out'; pl.miss = 0; }
+        }
+        else if (pl.pass && pl.passSlow) { t.ai.rch = null; pl.state = 'out'; }                                        // soft-pedalling on the front: no longer chasing
+        else if (pl.state === 'out' && !pl.pass) { if (t.ai.rch.out0 === null) t.ai.rch.out0 = R.time; else if (R.time - t.ai.rch.out0 > 5) t.ai.rch = null; }
+        else t.ai.rch.out0 = null;
+      }
+      chLine = chasers.concat(live.filter(t => human(t) && t.ai.rch && inRota(t)));
+    }
+    lineTactics(R.gChase, chLine); R.gChase.fastSlide = !!R.opts.throughOff; R.lineGap = lead; chasePace(R, chasers);
     const ev = members.reduce((a, t) => a + t.active.v, 0) / members.length;
     R.escV = R.escV ? R.escV + (ev - R.escV) * 0.02 : ev;
     R.chaseV = R.escV + R.lineMargin; R.gChase.floorV = R.chaseV - 1.0; R.lineIn = R.gChase.inLine; lineRamp(R);
@@ -1443,6 +1545,7 @@ const SIM = (() => {
         const entry = endMove(R);
         for (const t of members) { t.ai.home = true; t.ai.homeLap0 = t.lapGain; t.ai.homeEntry = entry; if (!human(t)) { t.ai.mode = 'home'; t.ai.pl = null; } }
         for (const t of live) if (t.ai.chasing) { if (t.ai.pl && t.ai.pl.state === 'drop') t.ai.swing = true; t.ai.chasing = false; t.ai.pl = null; }
+        if (R.opts.rota) riddenClear(R);
         R.chaseLevel = 0; R.nChasers = 0; R.frontResp = false; R.gChase.inLine = []; R.gChase.dropping = false; R.fastChase = false;
         return;
       }
@@ -1455,7 +1558,7 @@ const SIM = (() => {
     }
   }
   function moveAI(R, team, dt, act) {
-    const r = team.active, ai = team.ai, g = R.gEsc, mv = R.move, group = g.all.length > 1;
+    const r = team.active, ai = team.ai, g = R.gEsc, mv = R.move, group = (g.grp || g.all).length > 1;
     r.sprint = false; r.gapWant = 0.25; r.targetH = LANE.sprint;
     const ls = team.lastSling;
     if (ls && !ls.seen) { ls.seen = true; if (ls.q === 'fumble' && group && ai.pl && g.inLine.length > 1 && ai.commitNow !== 'passenger') { ai.pl.state = 'drop'; ai.pl.t = 0; ai.pl.merge = false; } }
@@ -1463,17 +1566,19 @@ const SIM = (() => {
       ai.role = 'escape'; r.throttle = mv && mv.conceded ? R.linePar.homeThr : 1.3;
       if (R.solo) { if (r.effort > 0.82) ai.easing = true; else if (r.effort < 0.5) ai.easing = false; if (ai.easing) r.throttle = 1.0; }   // nobody to change with: ride in bursts and recover at threshold
       r.targetH = pickLane(act, r, ai.tgtH);
+      if (g.thru) r.throttle = Math.min(r.throttle, 1.0);
       if (r.reserve < 30 && !(mv && mv.conceded)) ai.mode = 'bunch';
     }
-    else if (ai.commitNow !== 'passenger' || (ai.pl && ai.pl.state === 'drop')) {
+    else if (g.pair || ai.commitNow !== 'passenger' || (ai.pl && ai.pl.state === 'drop')) {
       if (!ai.pl) ai.pl = { state: 'line', t: 0 };
       const L = r.nb.lead;
-      if (g.inLine[0] === team && ai.pl.state === 'line' && L && r.nb.leadGap < 6 && L.team.ai.mode !== 'move') { r.targetH = pickLane(act, r, ai.tgtH); r.throttle = 1.3; ai.role = 'moving up'; }   // a rider in the way who is not part of the move: come round
+      if (g.inLine[0] === team && ai.pl.state === 'line' && L && r.nb.leadGap < 6 && L.team.ai.mode !== 'move' && !inRota(L.team)) { r.targetH = pickLane(act, r, ai.tgtH); r.throttle = 1.3; ai.role = 'moving up'; }   // a rider in the way who is not part of the move: come round
       else paceLine(R, g, team, r, dt, act);
+      if (g.pair && r.reserve < 30 && !(mv && mv.conceded)) ai.mode = 'bunch';
     }
     else {
       ai.role = 'sitting on';
-      const ahead = g.all.some(t => t !== team && t.active && t.active.dist > r.dist + 1.5);
+      const ahead = (g.grp || g.all).some(t => t !== team && t.active && t.active.dist > r.dist + 1.5);
       r.throttle = sitOn(R, g, r) ? 1.0 : ahead ? 1.3 : ai.labCommit === 'passenger' ? 0.85 : 1.0;
     }
     ai.tgtH = r.targetH; ai.lastS = r.s;
@@ -1905,7 +2010,7 @@ const SIM = (() => {
       const g = R.gChase, ls = team.lastSling;
       if (!ai.pl) ai.pl = { state: 'line', t: 0 };
       if (ls && !ls.seen) { ls.seen = true; if (ls.q === 'fumble' && g.inLine.length > 1) { ai.pl.state = 'drop'; ai.pl.t = 0; ai.pl.merge = false; } }
-      if (g.inLine[0] === team && ai.pl.state === 'line' && nb.lead && nb.leadGap < 6 && !nb.lead.team.ai.chasing) { pass = true; thr = R.opts.throughOff ? 1.3 : 1.2; ai.role = 'moving up'; }
+      if (g.inLine[0] === team && ai.pl.state === 'line' && nb.lead && nb.leadGap < 6 && !nb.lead.team.ai.chasing && !inRota(nb.lead.team)) { pass = true; thr = R.opts.throughOff ? 1.3 : 1.2; ai.role = 'moving up'; }
       else { paceLine(R, g, team, r, dt, act); thr = r.throttle; tgtH = r.targetH; }
       ai.pullT = 0; ai.swing = false; ai.satUp = false;
     } else {
@@ -2064,7 +2169,7 @@ const SIM = (() => {
     const L = r.nb.lead;
     if (L && L.role === 'active') {
       const g = r.nb.leadGap;
-      const gw = r.gapWant || 0.25;
+      const gw = (r.gapWant || 0.25) + roomFor(R, r, L);
       const vAllow = g >= gw ? L.v + Math.sqrt(2 * 2.5 * (g - gw)) : L.v - Math.min(0.35, (gw - g) * 0.5);   // inside the wanted gap: ease back to open it
       if (vNew > vAllow) {
         if (g < 0.25 && r.v - L.v > 1.2) { contact(R, r, L, 'rear', (r.v - L.v) / 3); vNew = Math.min(vNew, L.v - 0.3); }
@@ -2090,7 +2195,7 @@ const SIM = (() => {
     if (newH !== r.h) {
       for (const o of act) {
         if (o === r || o.role !== 'active') continue;
-        if (Math.abs(sd(r, o)) < BIKE_LEN) {
+        if (Math.abs(R.opts.sideFix ? sd0(r, o) : sd(r, o)) < BIKE_LEN) {
           const cur = (o.h - r.h) * W, nw = (o.h - newH) * W;
           if (Math.abs(nw) < BIKE_WID && Math.abs(nw) < Math.abs(cur)) {
             const side = cur >= 0 ? 1 : -1;
@@ -2179,6 +2284,7 @@ const SIM = (() => {
     if (R.tt) for (const team of R.teams) { if (team.out) continue; const f = team.ttRider; if (f && f.follow && f.role === 'active') ttFollow(R, f); ttWind(R, team, dt, tin(team)); }
     if (!neutral) for (const team of R.teams) if (!team.out) relayUpdate(R, team, dt, tin(team));
     const act2 = R.riders.filter(r => r.role === 'active');
+    if (R.opts.sideFix) for (const r of act2) r.s0 = r.s;
     for (const r of act2) if (r.role === 'active') physicsActive(R, r, dt, act2, tin(r.team));
     resolveOverlaps(act2);
     for (const r of R.riders) {

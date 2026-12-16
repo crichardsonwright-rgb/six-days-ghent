@@ -17,8 +17,12 @@
 //        auto (the player's team is ridden by the computer: the all-computer reference for a move of n + 1).
 // On a wheel the scripted player lets a computer rider who is dropping back into the line ahead of them, as a person would. '{"rigid":true}' as
 // the last argument of 'run' (or in the case for 'one') makes the player hold the wheel regardless, which blocks the computer riders' rotation.
+// '{"patient":true}' makes a player who works wait 18 s a companion (a whole round of turns) before going over the top, in place of 10 s: a rider who
+// trusts the rotation to bring them to the front (for the stage 1 option 'rota'). '{"member":true}' is both of those from a rider's first turn on the
+// front until they next refuse one, and neither before or after: with 'rota' a rider who is taking turns is in the rotation, so they hold the wheel
+// and the riders coming off a turn drop in behind them; a rider who is not lets the others in ahead, as today.
 const path = require('path'), fs = require('fs');
-const SIM = require(path.join(__dirname, '..', '..', 'web', 'sim.js'));
+const SIM = require(process.env.SIM_JS || path.join(__dirname, '..', '..', 'web', 'sim.js'));      // SIM_JS: another copy of the engine to try
 const RULES = { rollIn: 5, tank: true, posture: true, restDrainMul: 3.5, reserveHard: 4, moves: true, sprintAware: true, counters: true, phases: true, sc1: true, sc2: true, sc3: true };
 const DT = 0.025, LANE = SIM.LANE.sprint, W = SIM.W, BL = SIM.BIKE_LEN, KEY = 0.0125;
 const PLANS = ['worker', 'half', 'puller', 'sitter', 'auto'], EVENTS = ['madison', 'points'], STANDS = ['lead', 'level', 'down'], SIZES = [1, 2, 3];
@@ -32,8 +36,8 @@ function runOne(c) {
   const R = SIM.createRace(o), P = R.player;
   if (c.event !== 'madison') { P.lapGain += lapsOf; P.points += 20 * lapsOf; }       // one-rider events count the race's own table: a lap already won or lost in this race
   const S = { phase: 'bunch', sub: 'wheel', subT: 0, sinceTurn: 0, turns: 0, nextChange: 25 + (c.seed % 7), vRef: null, refT: 0 };
-  const M = { frontT: 0, mateFrontT: 0, noFrontT: 0, round: 0, pinT: 0, pinN: 0, heldT: 0, heldN: 0, boxT: 0, boxN: 0, through: 0, throughFail: 0, aloneT: 0, dist: 0, stallT: 0, yieldT: 0, roundT: 0, roundN: 0, noTaker: 0, turns: 0, turnT: 0, rejoin: [], changes: 0, maxLead: 0 };
-  let chosen = [], trigT = null, mv0 = null, d0 = 0, lap0 = null, outcome = null, entry = null, pinRun = 0, heldRun = 0, boxRun = 0, tryRun = 0, offAt = null, lostT = 0, wasAhead = {}, logN = 0, log0 = 0, tries = 0, trigLap = null, home = false, mateLap = null, endSnap = null;
+  const M = { frontT: 0, mateFrontT: 0, noFrontT: 0, round: 0, pinT: 0, pinN: 0, heldT: 0, heldN: 0, boxT: 0, boxN: 0, through: 0, throughFail: 0, aloneT: 0, dist: 0, stallT: 0, yieldT: 0, roundT: 0, roundN: 0, noTaker: 0, turns: 0, turnT: 0, rejoin: [], changes: 0, maxLead: 0, pinWheelT: 0, pinWheelN: 0, pinSideT: 0, pinSideN: 0, cp: [], lineT: 0, sitT: 0, missN: 0 };
+  let pinWRun = 0, pinSRun = 0, head0 = 0, chosen = [], trigT = null, mv0 = null, d0 = 0, lap0 = null, outcome = null, entry = null, pinRun = 0, heldRun = 0, boxRun = 0, tryRun = 0, offAt = null, lostT = 0, wasAhead = {}, logN = 0, log0 = 0, tries = 0, trigLap = null, home = false, mateLap = null, endSnap = null;
   const going = t => t.ai.mode === 'attack' || t.ai.mode === 'follow' || t.ai.mode === 'move';
   const say = (...a) => { if (c.verbose) console.log(R.time.toFixed(1).padStart(6), ...a); };
   const snap = () => { const a = P.active, ms = chosen.filter(t => t.active);
@@ -51,9 +55,10 @@ function runOne(c) {
       else if (P.relay.state === 'idle' && !P.relay.called && R.time >= S.nextChange && SIM.partnerOf(a).role === 'rest' && !(S.sub === 'through' || S.sub === 'off' || S.sub === 'down')) inp.callToggle = true;
     }
     const L = a.nb.lead, gap = a.nb.leadGap;
+    const mem = c.member && S.inRota, rigid = c.rigid || mem, patient = c.patient || mem;      // 'member': a rider who is taking turns holds the wheel and trusts the rotation; one who is not lets the others in
     const follow = () => { lane(LANE); thr(!L || gap > 3 ? 1.3 : gap > 1 ? 1.2 : 1.05); if (L && gap > 5 && a.v < L.v + 0.3 && !a.blown && a.effort < 0.7) inp.sprint = true;
       // good manners: a computer rider coming back down the outside after its turn is let into the line ahead of the player ('rigid' switches this off)
-      if (!c.rigid && S.phase === 'move') { const d = chosen.find(t => t.active && t.ai.pl && t.ai.pl.state === 'drop' && t.active.h > LANE + 0.04 && t.active.dist - a.dist > -BL - 0.5 && t.active.dist - a.dist < 4);
+      if (!rigid && S.phase === 'move') { const d = chosen.find(t => t.active && t.ai.pl && t.ai.pl.state === 'drop' && t.active.h > LANE + 0.04 && t.active.dist - a.dist > -BL - 0.5 && t.active.dist - a.dist < 4);
         if (d && d.active.dist - a.dist < BL + 0.4) { thr(0.85); inp.sprint = false; M.yieldT += DT; } } };
     if (S.phase === 'bunch') { lane(LANE); thr(!L || gap > 8 ? 0.9 : gap > 2.5 ? 1.1 : 1.0); return inp; }       // in the wheels; on the front, ease until somebody comes by
     const mates = chosen.filter(t => t.active && (going(t) || t.ai.mode === "home") && Math.abs(t.active.dist - a.dist) < 25).map(t => t.active);
@@ -80,13 +85,13 @@ function runOne(c) {
         // put on the front: lead, or refuse
         S.turns++; S.noT = false;
         const lead = works && !(c.plan === 'half' && S.turns % 2 === 0) && !a.blown && a.effort < 0.85;
-        if (lead) { M.turns++; go('turn'); } else { offAt = R.time; go('off'); }
-      } else if (works && !a.blown && a.effort < 0.5 && S.sinceTurn >= 10 * mates.length && S.subT > 3 && !(c.plan === 'half' && (S.turns + 1) % 2 === 0)) { M.through++; go('through'); }
+        if (lead) { M.turns++; S.inRota = true; go('turn'); } else { offAt = R.time; S.inRota = false; go('off'); }
+      } else if (works && !a.blown && a.effort < 0.5 && S.sinceTurn >= (patient ? 18 : 10) * mates.length && S.subT > 3 && !(c.plan === 'half' && (S.turns + 1) % 2 === 0)) { M.through++; go('through'); }
     } else if (S.sub === 'through') {
       // nobody has let the player through for a while: over the top of the riders ahead and down onto the front. Given up after 8 s, or if it is costing too much
       const clear = a.dist > front + BL + 0.6;
       lane(clear ? LANE : Math.max(LANE + 0.16, 0.26)); thr(1.3); if (S.subT > 1 && !clear && !a.blown && a.effort < 0.75) inp.sprint = true;
-      if (leading && onLine) { S.turns++; M.turns++; S.noT = false; go('turn'); }
+      if (leading && onLine) { S.turns++; M.turns++; S.noT = false; S.inRota = true; go('turn'); }
       else if (!clear && (S.subT > 8 || a.blown || a.effort > 0.8)) { M.throughFail++; S.sinceTurn = 0; go(a.dist < tailD - BL - 0.4 ? 'down' : 'wheel'); }
     } else if (S.sub === 'turn') {
       lane(LANE); M.turnT += DT;
@@ -131,7 +136,7 @@ function runOne(c) {
       }
     }
     for (const t of R.teams) if (t !== P && !chosen.includes(t) && (t.ai.mode === 'attack' || t.ai.mode === 'follow')) t.ai.mode = 'bunch';     // nobody else goes: a quiet bunch before, a cell of a fixed size after
-    if (c.trace && trigT !== null && n % 40 === 0) say('    t', chosen.map(t => t.num + ':' + t.ai.mode + (t.ai.commitNow ? '/' + t.ai.commitNow : '') + (t.ai.pl ? '/' + t.ai.pl.state : '') + ' ' + (t.active.dist - R.bunchFront).toFixed(0) + 'm thr' + t.active.throttle.toFixed(2) + ' red' + Math.round(t.active.effort * 100)).join(' | '), '| P', S.phase, S.sub, (a.dist - R.bunchFront).toFixed(0) + 'm h' + a.h.toFixed(2), 'thr' + a.throttle.toFixed(2), 'red' + Math.round(a.effort * 100), 'v' + (a.v * 3.6).toFixed(0), a.sprint ? 'SPR' : '', '| chasers', R.nChasers || 0, 'esc', R.escLineV ? (R.escLineV * 3.6).toFixed(0) : '-');
+    if (c.trace && trigT !== null && n % 40 === 0) say('    t', chosen.map(t => t.num + ':' + t.ai.mode + (t.ai.commitNow ? '/' + t.ai.commitNow : '') + (t.ai.pl ? '/' + t.ai.pl.state : '') + ' ' + (t.active.dist - R.bunchFront).toFixed(0) + 'm thr' + t.active.throttle.toFixed(2) + ' red' + Math.round(t.active.effort * 100)).join(' | '), '| P', S.phase, S.sub, P.ai.pl && P.ai.pl.ridden ? '[' + P.ai.pl.state + (P.ai.pl.sit ? ' sit' : '') + (P.ai.pl.pass ? ' pass' : '') + ']' : '', (a.dist - R.bunchFront).toFixed(0) + 'm h' + a.h.toFixed(2), 'thr' + a.throttle.toFixed(2), 'red' + Math.round(a.effort * 100), 'v' + (a.v * 3.6).toFixed(0), a.sprint ? 'SPR' : '', '| chasers', R.nChasers || 0, 'esc', R.escLineV ? (R.escLineV * 3.6).toFixed(0) : '-');
     const h0 = a.h, before = S.phase === 'move' ? chosen.filter(t => t.active).map(t => [t, t.active.dist > a.dist]) : null;
     const inp = auto ? {} : input();
     SIM.step(R, DT, inp);
@@ -146,7 +151,12 @@ function runOne(c) {
     }
     if (!auto && b === a) {
       const stuck = inp.steer > 0 ? b.h <= h0 + 1e-6 && b.h < 0.9 : inp.steer < 0 ? b.h >= h0 - 1e-6 && b.h > 0.03 : false;
-      if (stuck && inp.steer > 0 && S.sub === 'off') { M.pinT += DT; pinRun += DT; if (pinRun >= 0.5 && pinRun - DT < 0.5) { M.pinN++; say('  PINNED on the front: cannot swing up'); } } else pinRun = 0;
+      if (stuck && inp.steer > 0 && S.sub === 'off') { M.pinT += DT; pinRun += DT; if (pinRun >= 0.5 && pinRun - DT < 0.5) { M.pinN++; say('  PINNED on the front: cannot swing up'); }
+        // what is in the way: a rider really beside the player (bikes overlapping lengthwise), or only a wheel close behind or ahead that the engine's test counts as beside
+        const side = R.riders.some(o => o !== b && o.role === 'active' && o.h > b.h && (o.h - b.h) * W < 0.65 && Math.abs(o.dist - b.dist) < BL - 0.02);
+        if (side) { M.pinSideT += DT; pinSRun += DT; pinWRun = 0; if (pinSRun >= 0.5 && pinSRun - DT < 0.5) M.pinSideN++; }
+        else { M.pinWheelT += DT; pinWRun += DT; pinSRun = 0; if (pinWRun >= 0.5 && pinWRun - DT < 0.5) M.pinWheelN++; }
+      } else { pinRun = 0; pinWRun = 0; pinSRun = 0; }
       if (stuck && inp.steer > 0 && S.sub === 'through') { M.boxT += DT; boxRun += DT; if (boxRun >= 0.5 && boxRun - DT < 0.5) { M.boxN++; say('  BOXED IN: cannot pull out of the line to come through'); } } else boxRun = 0;
       if (stuck && inp.steer < 0 && (S.sub === 'down' || S.sub === 'through')) { M.heldT += DT; heldRun += DT; if (heldRun >= 0.5 && heldRun - DT < 0.5) { M.heldN++; say('  HELD UP coming down to the line'); } } else heldRun = 0;
     }
@@ -155,6 +165,9 @@ function runOne(c) {
       if (at) { M.roundT += DT; tryRun += DT; if (tryRun >= 1 && tryRun - DT < 1) M.roundN++; } else tryRun = 0;
     } else tryRun = 0;
     M.dist += b.v * DT; if (R.move) M.maxLead = Math.max(M.maxLead, R.move.maxLead);
+    { const pl = P.ai.pl; if (pl && pl.ridden) { if (pl.sit) { M.sitT += DT; if (!S.wasSit) M.missN++; } else if (pl.state !== 'out') M.lineT += DT; S.wasSit = !!pl.sit; } }       // with 'rota': how the engine counts the player
+    { const hd = Math.max(b.dist, ...chosen.filter(t => t.active).map(t => t.active.dist)); if (!head0) head0 = hd - 1e-9;
+      for (const k of [30, 60, 90]) if (M.cp.length < k / 30 && M.cp.length === k / 30 - 1 && R.time - mv0 >= k && R.move && !R.move.conceded && !R.move.gaveUp) M.cp.push([Math.round((hd - head0) * 10) / 10, Math.round(R.escapeLead * 10) / 10]); }
     // ----- how it ends -----
     if (P.lapGain > lap0) { outcome = 'lap'; break; }
     if (!entry) { const e = R.moveLog.slice(log0).find(e => e.teams.includes(P.num)); if (e) { entry = e; if (e.result === 'conceded' || P.ai.home) { home = true; say('CONCEDED: riding the lap home'); } else { outcome = e.result; break; } } }
@@ -178,7 +191,8 @@ function runOne(c) {
     kmh: formed && dur > 1 ? M.dist / dur * 3.6 : null, maxLead: M.maxLead,
     chasers: entry ? entry.maxChasers : R.move ? R.move.maxChasers : null, frontT: M.frontT, mateFrontT: M.mateFrontT, noFrontT: M.noFrontT, turns: M.turns, turnT: M.turnT, round: M.round, pinN: M.pinN, pinT: M.pinT, heldN: M.heldN, heldT: M.heldT, boxN: M.boxN, boxT: M.boxT,
     through: M.through, throughFail: M.throughFail, noTaker: M.noTaker, aloneT: M.aloneT, stallT: M.stallT, yieldT: M.yieldT, roundT: M.roundT, roundN: M.roundN, rejoin: M.rejoin.length ? M.rejoin.reduce((x, y) => x + y, 0) / M.rejoin.length : null, changes: M.changes,
-    red: endSnap.red, tank: endSnap.tank, mRed: endSnap.mRed, mTank: endSnap.mTank };
+    red: endSnap.red, tank: endSnap.tank, mRed: endSnap.mRed, mTank: endSnap.mTank,
+    pinWheelN: M.pinWheelN, pinWheelT: M.pinWheelT, pinSideN: M.pinSideN, pinSideT: M.pinSideT, cp: M.cp, lineT: M.lineT, sitT: M.sitT, missN: M.missN };
 }
 module.exports = { runOne, PLANS, EVENTS, STANDS, SIZES };
 
@@ -190,7 +204,7 @@ if (require.main === module) {
     const out = fs.openSync(a1, 'w'); let k = 0, done = 0; const t0 = Date.now();
     for (const event of extra.events || EVENTS) for (const stand of STANDS) for (const n of SIZES) for (let s = 0; s < per; s++) {
       if (k++ % of !== shard) continue;
-      for (const plan of plans) { fs.writeSync(out, JSON.stringify(runOne({ event, stand, n, plan, seed: 101 + s * 7, opts: extra.opts, rigid: extra.rigid })) + '\n'); done++; }      // the same seeds for every plan: the races are the same up to the moment the move goes
+      for (const plan of plans) { fs.writeSync(out, JSON.stringify(runOne({ event, stand, n, plan, seed: 101 + s * 7, opts: extra.opts, rigid: extra.rigid, patient: extra.patient, member: extra.member })) + '\n'); done++; }      // the same seeds for every plan: the races are the same up to the moment the move goes
       if (done % 50 < plans.length) console.error(done, 'races', Math.round((Date.now() - t0) / 1000), 's');
     }
     fs.closeSync(out);
