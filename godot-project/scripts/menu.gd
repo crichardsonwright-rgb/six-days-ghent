@@ -201,9 +201,9 @@ func show_step(s: String) -> void:
 					n_tac += 1; continue
 				var li := int(L.i)
 				var t4 := _tile("%d  ·  %s" % [int(L.get("no", li + 1)), str(L.title)], str(L.line), str(L.mins), func() -> void: _go_tut(li))
-				t4.custom_minimum_size.y = 150; lt.append(t4)
+				t4.custom_minimum_size.y = 128; lt.append(t4)
 				if first == null: first = t4
-			_box.add_child(_grid(4, lt))
+			_box.add_child(_grid(3, lt))
 			if n_tac > 0:
 				var tt := _tile("Tactics", "Once you can ride: %d more lessons on how races are won. Chasing, marking, counter-attacking, working in a group, and sitting on." % n_tac, "about 7 minutes in all", func() -> void: show_step("tactics"))
 				tt.custom_minimum_size.y = 112; _box.add_child(tt)

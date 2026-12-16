@@ -649,6 +649,8 @@ func _draw_tut(W: float, y0: float, tw: Dictionary) -> void:
 	var x := W - 438.0; var wd := 420.0; var tx := x + 42.0; var twd := wd - 56.0
 	var tasks: Array = tw.get("tasks", []); var k := int(tw.get("k", 0)); var over = tw.get("over")
 	var prog := str(tw.get("prog", "")); var msg := str(tw.get("msg", "")); var note := str(tw.get("note", ""))
+	# a lesson in steps: only the tasks met so far, so the list is never a wall of things to remember
+	if bool(tw.get("stepped", false)): tasks = tasks.slice(0, (k + 1) if f.size() > 0 and f[0] > 0.0 else 0)
 	var h := 38.0
 	for i in tasks.size():
 		h += _wrap_h(str(tasks[i]), 15, twd) + 8.0
@@ -694,7 +696,7 @@ func _tut_rect(what: String, W: float, H: float) -> Rect2:
 		"radar": return Rect2(12, 286, 136, clampf(H - 382.0 - 292.0 - 10.0, 150.0, 300.0) + 12)
 		"news": return Rect2(W / 2 - 350, 102, 700, 62)
 		"top": return Rect2(W / 2 - 270, 10, 540, 72)
-		"table": return Rect2(W - 444, 10, 432, 46 + 25.0 * (slow.get("road", []) as Array).size())
+		"table": return Rect2(W - 444, 10, 432, 62 + 25.0 * (slow.get("road", []) as Array).size())
 	return Rect2()
 
 ## a pause the lesson makes itself: either one step of a lesson in steps (which step, its lines, what it points at on the screen, and the task
