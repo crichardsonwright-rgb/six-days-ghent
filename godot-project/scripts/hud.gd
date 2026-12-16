@@ -348,7 +348,7 @@ func _draw() -> void:
 	# ---- a tutorial lesson: the tasks, under the list on the right
 	if slow.get("tut") is Dictionary and mode == "race":
 		var n_rows: int = (slow.get("tt").times.size() if slow.get("tt") is Dictionary else (slow.get("road", []) as Array).size())
-		_draw_tut(W, 16.0 + 34.0 + 25.0 * n_rows + 12.0, slow.tut)
+		_draw_tut(W, 16.0 + (34.0 if slow.get("tt") is Dictionary else 50.0) + 25.0 * n_rows + 12.0, slow.tut)
 	# ---- the race in one line, top centre: where you are, how far in, and any move up the road
 	var ln = slow.get("line")
 	if ln is Dictionary and mode == "race":
@@ -387,15 +387,18 @@ func _draw() -> void:
 			_txt(Vector2(x + 328, yy + 18), str(r.time), 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_RIGHT, 80)
 	elif road.size() > 0:
 		var x := W - 438.0; var y := 16.0; var rh := 25.0; var hc := Color(0.55, 0.59, 0.65)
-		_panel(Rect2(x, y, 420, 34 + rh * road.size()))
-		_txt(Vector2(x + 12, y + 22), "ON THE ROAD", 12, hc); _txt(Vector2(x + 142, y + 22), "KM/H", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40)
-		_txt(Vector2(x + 186, y + 22), "LAPS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40); _txt(Vector2(x + 226, y + 22), "PTS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 36); _txt(Vector2(x + 274, y + 22), "RANK · STATUS", 12, hc)
+		_panel(Rect2(x, y, 420, 50 + rh * road.size()))
+		# two heading lines: what the order of the rows means, then a heading for each column (NO. is the number on the rider's back, RACE the standing in the race)
+		_txt(Vector2(x + 12, y + 18), "ORDER ON THE ROAD · front first", 12, Color(0.78, 0.81, 0.85)); _txt(Vector2(x + 208, y + 18), "RACE = standing", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 200)
+		_txt(Vector2(x + 22, y + 38), "NO.", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 28); _txt(Vector2(x + 56, y + 38), "RIDER", 12, hc); _txt(Vector2(x + 142, y + 38), "KM/H", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40)
+		_txt(Vector2(x + 186, y + 38), "LAPS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40); _txt(Vector2(x + 226, y + 38), "PTS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 36); _txt(Vector2(x + 274, y + 38), "RACE", 12, hc); _txt(Vector2(x + 312, y + 38), "STATUS", 12, hc)
 		for i in road.size():
-			var r: Dictionary = road[i]; var yy := y + 30 + rh * i
+			var r: Dictionary = road[i]; var yy := y + 46 + rh * i
 			if r.me: _panel(Rect2(x + 4, yy, 412, rh - 2), Color(0.23, 0.51, 0.96, 0.3), 5)
 			var riding := bool(r.riding)
 			draw_circle(Vector2(x + 20, yy + 12), 6.5, Color.html(r.color)); draw_arc(Vector2(x + 20, yy + 12), 6.5, 0.0, TAU, 16, Color(0, 0, 0, 0.5), 1.0, true)
-			_txt(Vector2(x + 34, yy + 18), str(r.name).left(12), 15, Color(0.9, 0.91, 0.93) if riding else hc)
+			_txt(Vector2(x + 22, yy + 18), str(int(r.get("num", 0))), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 28)
+			_txt(Vector2(x + 56, yy + 18), str(r.name).left(11), 15, Color(0.9, 0.91, 0.93) if riding else hc, HORIZONTAL_ALIGNMENT_LEFT, 104)
 			_txt(Vector2(x + 142, yy + 18), ("%.0f" % float(r.kmh)) if riding else "–", 15, Color(0.78, 0.81, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 40)
 			var lp := int(r.laps)
 			_txt(Vector2(x + 186, yy + 18), ("+%d" % lp) if lp > 0 else str(lp), 15, Color(0.29, 0.87, 0.5) if lp > 0 else (Color(0.97, 0.44, 0.44) if lp < 0 else Color(0.78, 0.81, 0.85)), HORIZONTAL_ALIGNMENT_RIGHT, 40)
