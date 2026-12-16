@@ -8,7 +8,14 @@ global.SIM=require(W+'sim.js'); require(W+'bridge.js'); const SD=globalThis.SD;
 const up = (a, to) => a.throttle < to - 0.01 ? 0.0125 : a.throttle > to + 0.01 ? -0.0125 : 0;
 const LANE=0.10;
 const BOT = {
-  4: (k, a, R, w) => {
+  // reading the race: effort to 100%, sit on the wheel, watch the attack go, out and 120% to 25% red, then ease and drop onto the last wheel
+  1: (k, a, R, w) => {
+    const behind = R.teams.filter(t => t.pup && t.pup.grp === 'bunch' && t.active.dist < a.dist + 1).length;
+    if (k <= 2) return { steer: a.h > 0.105 ? -1 : 0, throttleDelta: up(a, 1.0) };
+    if (k === 3) return { steer: a.h < 0.3 ? 1 : 0, throttleDelta: up(a, 1.2) };
+    return behind > 1 ? { steer: a.h < 0.3 ? 1 : 0, throttleDelta: up(a, 0.6) } : behind ? { steer: a.h < 0.3 ? 1 : 0, throttleDelta: up(a, 1.0) } : { steer: a.h > 0.105 ? -1 : 0, throttleDelta: up(a, 1.1) };
+  },
+  5: (k, a, R, w) => {
     const lead = a.nb.lead, tail=Math.min(...R.teams.filter(t=>t.pup&&t.pup.grp==='bunch').map(t=>t.active.dist));
     if (k === 0) return { steer: a.h > 0.12 ? -1 : 0, throttleDelta: up(a, 1.0) };
     if (k === 1) return { steer: a.h < 0.3 ? 1 : 0, throttleDelta: 0.0125, sprint: true };
@@ -16,30 +23,30 @@ const BOT = {
     if (k === 3) return { steer: a.h > 0.12 ? -1 : 0, throttleDelta: up(a, w.eff || 1.05) };
     return { steer: a.h > 0.12 ? -1 : 0, sprint: true };
   },
-  6: (k, a, R, w) => {
+  7: (k, a, R, w) => {
     if (k === 0) { if (!w.said) return { throttleDelta: up(a, 1.0) }; return { steer: w.ahead > 0 ? (a.h < 0.26 ? 1 : 0) : 0, throttleDelta: up(a, 1.25) }; }
     return { steer: a.h > 0.12 ? -1 : 0, throttleDelta: up(a, w.eff || 1.12) };
   },
-  7: (k, a, R, w) => {
+  8: (k, a, R, w) => {
     const mv = R.teams.filter(t => t.pup && t.pup.grp === 'move').map(t => t.active);
     if (!mv.length) return { throttleDelta: up(a, 1.0) };
     const tail = mv.reduce((m, r) => r.dist < m.dist ? r : m), g = tail.dist - a.dist;
     if (k === 0) { const go = g > -1 || w.late; return go ? { steer: a.h < tail.h - 0.01 ? 1 : a.h > tail.h + 0.01 ? -1 : 0, sprint: g > 2.2, throttleDelta: up(a, 1.2) } : { throttleDelta: up(a, 1.0) }; }
     return { steer: a.h < tail.h - 0.01 ? 1 : a.h > tail.h + 0.01 ? -1 : 0, throttleDelta: up(a, g > 4 ? 1.25 : 1.0), sprint: g > 6 };
   },
-  8: (k, a, R, w) => {
+  9: (k, a, R, w) => {
     if (k === 0) return { throttleDelta: up(a, 1.0) };
     if (R.time - w.home < (w.delay || 1)) return { throttleDelta: up(a, 1.0) };
     return { steer: a.h < 0.3 && w.d < 3 ? 1 : w.d > 5 && a.h > 0.12 ? -1 : 0, sprint: true };
   },
-  9: (k, a, R, w, S) => {
+  10: (k, a, R, w, S) => {
     const st = w.st;
     if (w.lazy) return { throttleDelta: up(a, 0.8), steer: a.h > 0.12 ? -1 : 0 };
     if (st === 'off' && w.front) return { steer: 1, throttleDelta: up(a, 0.6) };
     if (st === 'off') { const last = w.last; return last && a.dist < last - 2.2 ? { steer: a.h > 0.105 ? -1 : 0, throttleDelta: up(a, 1.15) } : { steer: a.h < 0.3 ? 1 : 0, throttleDelta: up(a, 0.6) }; }
     return { steer: a.h > 0.105 ? -1 : 0, throttleDelta: up(a, 1.0) };
   },
-  10: (k, a, R, w) => {
+  11: (k, a, R, w) => {
     // w.front: on the front. plan: miss, miss, full turn, miss
     const last = w.last;
     const wantFull = k === 1;
@@ -57,7 +64,7 @@ function run(i, o = {}) {
   const R = SD.R, P = R.player, log = []; let lastK = -1, holds = 0, n = 0, w = Object.assign({}, o);
   while (n++ < 40 * 400) {
     const s = JSON.parse(SD.slow()).tut; const a = P.active;
-    if (s.hold) { holds++; if (o.verbose) console.log('   HOLD', s.hold.title, '| next:', s.hold.tasks.length); SD.tutGo(); continue; }
+    if (s.hold) { holds++; if (o.verbose) console.log('   HOLD', s.hold.step ? 'step ' + s.hold.step.join('/') : '', s.hold.title, '| point:', s.hold.point, '| task:', s.hold.task, '| news:', s.hold.news); SD.tutGo(); continue; }
     if (s.k !== lastK) { lastK = s.k; log.push(s.k + '@' + R.time.toFixed(1) + ' red' + Math.round(a.effort * 100)); }
     if (s.over) return { i, over: s.over, t: +R.time.toFixed(1), note: s.note, log: log.join(' '), holds, fb: s.fb, red: Math.round(a.effort * 100), tank: Math.round(a.reserve), box: s.box };
     const pb = R.teams.filter(t => t.pup && t.pup.grp === 'bunch').map(t => t.active.dist), fr = Math.max(...pb);
@@ -65,7 +72,7 @@ function run(i, o = {}) {
     const mvl = R.teams.filter(t => t.pup && t.pup.grp === 'move' && t.pup.mode === 'line').map(t => t.active.dist);
     const mva = R.teams.filter(t => t.pup && t.pup.grp === 'move').map(t => t.active.dist);
     w.last = mvl.length ? Math.min(...mvl) : null; w.top = mva.length ? Math.max(...mva) : -1e9; w.front = mva.length && Math.abs(a.h - LANE) < 0.1 && a.dist > Math.max(...mva) + 0.3;
-    if (s.k >= 1 && w.home === undefined && i === 8) w.home = R.time;
+    if (s.k >= 1 && w.home === undefined && i === 9) w.home = R.time;
     // lesson 9: read the stage from the prog text
     w.st = /turn done|let them|close up/.test(s.prog) ? 'off' : 'x'; w.paid = /turn done|6 of 6/.test(s.prog);
     if (o.verbose && n % 80 === 0) console.log('  ', R.time.toFixed(1), 'k', s.k, s.prog, '|', s.box ? s.box.label + ' ' + s.box.big : '', '| thr', a.throttle.toFixed(2), 'red', Math.round(a.effort * 100), 'v', (a.v * 3.6).toFixed(1), 'h', a.h.toFixed(2), (JSON.parse(SD.slow()).line||{}).txt);
@@ -76,7 +83,7 @@ function run(i, o = {}) {
 module.exports = { run, SD };
 if (require.main === module) {
   if (process.argv[2]) console.log(JSON.stringify(run(+process.argv[2], JSON.parse(process.argv[3] || '{}')), null, 1));
-  else { let bad = 0; for (const i of [4, 6, 7, 8, 9, 10]) for (const seed of [3, 11, 77]) { const r = run(i, { seed }); if (r.over !== 'done') bad++; console.log((r.over === 'done' ? 'ok   ' : 'FAIL ') + 'lesson ' + (i + 1) + ' seed ' + seed + ' · ' + r.t + ' s · red ' + r.red + '% · ' + r.log + (r.note ? ' · ' + r.note : '')); }
-    const lazy = run(9, { lazy: true }); if (lazy.over !== 'fail') bad++; console.log((lazy.over === 'fail' ? 'ok   ' : 'FAIL ') + 'working together, soft-pedalling on the front, fails: ' + lazy.note);
+  else { let bad = 0; for (const i of [1, 5, 7, 8, 9, 10, 11]) for (const seed of [3, 11, 77]) { const r = run(i, { seed }); if (r.over !== 'done') bad++; console.log((r.over === 'done' ? 'ok   ' : 'FAIL ') + 'lesson ' + (i + 1) + ' seed ' + seed + ' · ' + r.t + ' s · red ' + r.red + '% · ' + r.log + (r.note ? ' · ' + r.note : '')); }
+    const lazy = run(10, { lazy: true }); if (lazy.over !== 'fail') bad++; console.log((lazy.over === 'fail' ? 'ok   ' : 'FAIL ') + 'working together, soft-pedalling on the front, fails: ' + lazy.note);
     console.log(bad ? 'SOMETHING FAILED' : 'ALL OK'); }
 }

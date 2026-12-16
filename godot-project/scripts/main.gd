@@ -405,7 +405,11 @@ func _key(k: int) -> void:
 				if _is_guest(): _net_cmd("resume", "")      # the guest asks; its screen follows the host's
 				elif not (_is_h2h() and not bool(net.get("linked", false))):      # no carrying on while the rival is away
 					if tut_hold:      # the lesson's own pause: tell the bridge to carry on (what comes next, a cut to a later moment say, happens there)
-						tut_hold = false; JavaScriptBridge.eval("SD.tutGo()", true); slow_t = 0.0
+						var more = JavaScriptBridge.eval("SD.tutGo() ? 1 : 0", true); slow_t = 0.0
+						var j2 = JSON.parse_string(str(JavaScriptBridge.eval("SD.slow()", true)))
+						if j2 is Dictionary: slow = j2
+						if more != null and int(more) == 1: return      # a step that was only to read: the next card is up already, and the race stays still
+						tut_hold = false
 						var tw2 = slow.get("tut")
 						if tw2 is Dictionary: tw2["hold"] = null
 					mode = "race"; net_auto = false

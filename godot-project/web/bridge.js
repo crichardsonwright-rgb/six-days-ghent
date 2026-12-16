@@ -355,6 +355,7 @@
     for (const t of PUPS) { t.isPlayer = true; for (const r of t.riders) r.follow = true; t.pup = { mode: 'line', grp: 'bunch', i: 0.85, thr: 0.85, h: LANE0, sprint: false, t: 0, pull: 0, wait: 0 }; }
     SC = { v: { bunch: 15 }, tight: {}, t: 0, x: {}, txt: '', line: [], seat: -1, turn: 7, coh: 1 };
     if (L.setup) L.setup(SC);
+    SC.on = true; if (SC.seat >= 0) seats(SC.seat); if (L.open) L.open(SC);      // before the countdown, so the rolling start is already the lesson's situation
   }
   // the players take the kth wheel of the line (and the one behind it), changing places with whoever is there
   function seats(k) {
@@ -391,7 +392,6 @@
   function pupStep(dt) {
     const by = {}, L = LESSONS[TUTI];
     if (R.time >= -dt * 1.5) {      // from the step that takes the clock to nought, so the scene is set before the first look at the tasks
-      if (!SC.on) { SC.on = true; if (SC.seat >= 0) seats(SC.seat); if (L.open) L.open(SC); }
       SC.t += dt; if (L.scene) L.scene(SC, dt);
     }
     for (const t of PUPS) {
@@ -492,6 +492,35 @@
         { t: 'Hold A to drop back down to the black line', ok: (S, P, a) => a.h <= 0.13 },
         { t: 'Hold Space and sprint for 3 seconds', ok: (S, P, a, dt) => hold(S, a.sprint && !a.blown, dt, 3) } ],
       fb: () => ['In a race you will mostly sit near 100% and move up or down the track only when you need to pass or follow.'] },
+    // ---- a lesson in steps: each step stops the race with a card that points at one thing on the screen; a step with a task is then played ----
+    { id: 'read', short: 'Reading the race', title: 'Reading the race', mins: 'about 3 minutes', line: 'Where to look: effort, the draft, the radar, the map, the rider table and the red bar.',
+      text: ['Everything you need to race is on the screen, if you know where to look.',
+        'This lesson goes round it one piece at a time. Each step stops the race, points at one thing, and then lets you try it.'],
+      sit: 'in the line, fifth wheel', keys: 'W / S effort · D pull out · A back down', opts: { event: 'scratch', laps: 600 }, script: true, limit: 900,
+      setup: sc => { sc.v.bunch = 15.0; sc.v.away = 15.6; sc.seat = 4; },
+      scene: sc => {
+        if (sc.x.goAtt && !sc.x.att) { const me = R.player.active, b = pups('bunch').filter(t => !me || t.active.dist < me.dist - 3), t = b.slice(2).find(x => x.active.type === 'R') || b[b.length - 1]; if (t) { sc.x.att = t; launch(t, 'away', 0.32, 18, 0); sc.x.news = nm(t) + ' has attacked'; say('attack', sc.x.news); } }
+        if (sc.x.att) { const lead = sc.x.att.active.dist - frontOf('bunch'); sc.v.away = lead > 30 ? 15.0 : 15.6; sc.txt = 'ATTACK: ' + nm(sc.x.att) + ' · +' + Math.max(0, Math.round(lead)) + ' m on the bunch'; }
+      },
+      steps: [
+        { title: 'Effort', point: 'effort', say: ['W and S set your effort: how hard your rider pushes. It works like a throttle, not a speedometer. You set the effort and the speed follows a moment later.', 'The figure above the blue bar is your effort. 100% is the hardest pace you can hold for long. Your speed is the big number underneath.'],
+          task: { t: 'Press W until your effort reads 100%', ok: (S, P, a, dt) => { S.prog = 'effort ' + pc(a.throttle); return hold(S, a.throttle >= 0.99 && a.throttle <= 1.06, dt, 1.5); } } },
+        { title: 'The draft', point: 'chips', say: ['You are sitting behind another rider, in their draft. The green chip shows how much of your effort it saves: you go just as fast for less work.', 'Pull out from behind a rider and the chip changes to IN THE WIND. Everything costs more out there.'],
+          task: { t: 'Stay on the wheel in front for 5 seconds and watch the DRAFT chip', ok: (S, P, a, dt) => hold(S, a.draftRed > 0.08, dt, 5) }, },
+        { title: 'The radar', point: 'radar', say: ['The radar is a close-up from above: you in the middle, and the riders right around you. Use it to see who is beside or behind you without looking round.', 'A rider is about to come past you on the outside. Watch them arrive on the radar before you see them on the track.'],
+          go: () => { SC.x.goAtt = true; },
+          task: { t: 'Hold your place in the line and watch the radar as a rider comes past', ok: (S, P, a) => { const t = SC.x.att; S.prog = !t ? '' : t.active.dist < a.dist ? 'coming up behind you' : 'going past'; return !!t && t.active.dist > a.dist + 12; } } },
+        { title: 'Race updates', point: 'news', news: true, say: ['That was an attack, and the race told you so. Updates like this one appear here, at the top of the screen: attacks, laps taken, crashes, sprints.', 'When one appears, the next question is always the same: who is it, and where are they?'] },
+        { title: 'The map', point: 'map', say: ['The map is the whole track from above. You are the white dot. When an update appears, the riders it is about pulse on the map, so you can see where they are.', 'A rider with a red ring is more than half-way to taking a lap on the bunch.'] },
+        { title: 'The rider table', point: 'table', say: ['Every team, listed in order on the road: the top row is the rider furthest ahead, and your row is marked YOU. Their speed, laps and points are beside them, and what they are doing right now.', 'The place under RANK is the race standing, not the order on the road. A rider can be at the front of the bunch and last in the race.'] },
+        { title: 'The red bar', point: 'red', say: ['The red bar is your short-term power. It fills whenever you ride over 100% or sprint, and drains when you ease off.', 'If it fills completely you are blown: your power drops until it has drained half-way. So you spend it, you do not sit in it.'],
+          task: { t: 'Pull out of the line (D), push your effort to 120% (W), and hold it until the red bar passes 25%', ok: (S, P, a) => { S.prog = 'red bar ' + pc(a.effort) + ' · effort ' + pc(a.throttle) + (a.draftRed > 0.08 && a.nb.lead && a.nb.leadGap < 3 ? ' · pull out from behind the wheel (D)' : a.throttle < 1.15 ? ' · more effort (W)' : ''); return a.effort >= 0.25; } } },
+        { title: 'The tank', point: 'tank', say: ['The green bar is your tank: all the energy you have for the night. It only goes down. Hard riding drains it faster, and every time you fill the red bar it takes a bite out of the tank.', 'Riding in the draft is how you save it.'] },
+        { title: 'Back into the line', point: 'radar', say: ['To get back into the draft, ease off and let the line come past you. The radar shows you when the last rider has gone by and the space behind them is clear.', 'Do not wait too long: once they are past you need your effort back up, or the line rides away.'],
+          go: () => { SC.v.bunch = 15.6; },
+          task: { t: 'Ease to 60% (S) and let the line pass. As the last rider goes by, lift to 100% (W) and drop down (A) onto their wheel', ok: (S, P, a, dt) => { const behind = pups('bunch').filter(t => t.active.dist < a.dist + 1).length; S.prog = behind > 2 ? behind + ' still to come past' + (a.throttle > 0.7 ? ' · ease to 60% (S)' : '') : behind ? behind + ' to come: get ready to lift to 100% (W)' : a.draftRed > 0.08 ? 'on the wheel' : 'drop down onto the last wheel (A)' + (a.throttle < 0.95 ? ' · effort to 100% (W)' : ''); return hold(S, !behind && a.draftRed > 0.08, dt, 1.5); } } } ],
+      fail: (S, P, a) => a && tailOf('bunch') - a.dist > 40 ? 'You lost the bunch. Keep your effort near 100% when you are out in the wind, and get back onto a wheel.' : '',
+      fb: (S, P) => ['You have been round the whole screen. Your red bar is at ' + pc(P.active ? P.active.effort : 0) + ' and draining, because you are back in the draft.', 'Top tip: glance, do not stare. Effort and the red bar every few seconds; the map and the rider table whenever an update appears.'] },
     { id: 'energy', short: 'Energy', title: 'Energy: the red bar and the tank', mins: 'about 1 minute', line: 'Sit in the slipstream, go into the red, and recover before you blow.',
       text: ['The RED bar fills when you ride above 100% and empties when you ease off. If it fills right up you have BLOWN: your speed is capped until the bar drops below half.',
         'The TANK is the whole race. Every hard effort takes a little out of it, and it does not come back, so a rider who has done less has more left at the finish.',
@@ -615,9 +644,10 @@
         'Counter-attacking just as a rider makes it back on is a good way to catch the bunch by surprise and take a lap yourself, while everyone is tired from chasing. Wait in the line until they reach the back of the bunch, then go within 10 seconds.'],
       keys: 'D pull out · Space sprint · W / S effort', opts: { event: 'scratch', laps: 600 }, script: true, limit: 120,
       setup: sc => { sc.v.bunch = 15.6; sc.v.lap = 17.5; sc.seat = 2; },
-      open: sc => { const t = strongest(1)[0]; sc.x.lapper = t; sc.x.lap0 = t.lapGain; t.pup.grp = 'lap'; t.pup.i = 1.25; putAt(t, t.active, tailOf('bunch') + SIM.LAP - 26); t.active.v = 17.5; say('lap', nm(t) + ' has nearly taken a lap'); },
+      open: sc => { const t = strongest(1)[0]; sc.x.lapper = t; sc.x.lap0 = t.lapGain; t.pup.grp = 'lap'; t.pup.i = 1.25; putAt(t, t.active, tailOf('bunch') + SIM.LAP - 26); },
       scene: sc => {
         const t = sc.x.lapper;
+        if (!sc.x.told && sc.t > 0.5) { sc.x.told = true; say('lap', nm(t) + ' has nearly taken a lap'); }
         if (!sc.x.home && t.lapGain > sc.x.lap0) { sc.x.home = R.time; t.pup.grp = 'bunch'; sc.v.bunch = 14.8; }
         sc.txt = !sc.x.home ? nm(t) + ' · ' + Math.max(0, Math.round(tailOf('bunch') + SIM.LAP - t.active.dist - SIM.BIKE_LEN)) + ' m from taking a lap' : R.time - sc.x.home < 10 ? 'COUNTER WINDOW · ' + Math.ceil(10 - (R.time - sc.x.home)) + ' s' : '';
       },
@@ -670,31 +700,47 @@
       fb: (S, P) => ['You spent ' + Math.round(S.x.front || 0) + ' seconds on the front; the other two did ' + Math.round(SC.x.pupFront || 0) + ' between them. Your tank is at ' + Math.round(P.active ? P.active.reserve : 0) + '%.',
         'Do just enough to keep the group moving and you arrive at the finish with more left than anyone. Do too little and there is no group to sit on.'] }
   ];
+  for (const L of LESSONS) if (L.steps) L.tasks = L.steps.filter(x => x.task).map(x => x.task);
   let TUTI = -1, TS = null, TUTS = null;
-  const newTS = () => ({ k: 0, acc: 0, started: false, over: null, note: '', msg: '', prog: '', fb: [], blown: 0, wasBlown: false, x: {} });
+  const newTS = () => ({ si: 0, shown: -1, k: 0, acc: 0, started: false, over: null, note: '', msg: '', prog: '', fb: [], blown: 0, wasBlown: false, x: {} });
   function tutEnd(S, L, P, how, why) { S.over = how; S.note = why || ''; S.prog = ''; try { S.fb = L.fb && !(how === 'fail' && L.script) ? L.fb(S, P) : []; } catch (e) { S.fb = []; } }      // a scripted lesson's closing lines are about having done it: the reason it failed says enough
   function tutTrack(dt) {
     if (TUTI < 0 || !TS || TS.over || R.time < 0) return;
     const L = LESSONS[TUTI], P = R.player, a = P.active, S = TS;
     if (!S.started) { S.started = true; if (L.start) L.start(S, P, a); }
+    // a lesson in steps (one player): before each step the race stands still with that step's card; a step with a task is then played to its checkpoint
+    if (L.steps && !GV && S.si < L.steps.length && S.shown < S.si) { S.shown = S.si; S.hold = cardOf(L, S.si); return; }
     if (a && a.blown && !S.wasBlown) S.blown++; S.wasBlown = !!(a && a.blown);
     const why = L.fail ? L.fail(S, P, a) : '';
     if (why) { tutEnd(S, L, P, 'fail', why); return; }
     if (R.finished && S.k >= L.tasks.length - 1) { S.k = L.tasks.length; tutEnd(S, L, P, 'done'); return; }      // a lesson that ends at the line
-    if (a && S.k < L.tasks.length) { const T = L.tasks[S.k]; S.prog = ''; if (T.ok(S, P, a, dt)) { S.k++; S.acc = 0; S.prog = ''; if (T.pause && !GV) S.hold = { title: T.pause.title, text: T.pause.text, foot: T.pause.foot || '', then: T.then || null }; else if (T.then) T.then(S, P, a); } }
+    if (a && S.k < L.tasks.length) { const T = L.tasks[S.k]; S.prog = ''; if (T.ok(S, P, a, dt)) { S.k++; S.acc = 0; S.prog = ''; if (L.steps) { S.si = L.steps.findIndex(x => x.task === T) + 1; S.msg = ''; } if (T.pause && !GV) S.hold = { title: T.pause.title, text: T.pause.text, foot: T.pause.foot || '', then: T.then || null }; else if (T.then) T.then(S, P, a); } }
     if (S.k >= L.tasks.length) tutEnd(S, L, P, 'done');
     else if (R.finished) tutEnd(S, L, P, 'fail', 'The race ended before the tasks were done.');
     else if (R.time > (L.limit || 300)) tutEnd(S, L, P, 'fail', 'Time is up. Read the lesson again and have another go.');
   }
   // a pause in the middle of a lesson (one player only): the race stands still with its lines on the screen until the player carries on; what happens next (a cut to a later moment, say) happens then
-  function tutGo() { if (!TS || !TS.hold) return; const h = TS.hold, P = R.player; TS.hold = null; if (h.then && P.active) h.then(TS, P, P.active); }
+  // a step's card: which step, its lines, what to point at on the screen, and the task that follows (if it has one)
+  function cardOf(L, i) { const st = L.steps[i]; return { step: [i + 1, L.steps.length], title: st.title, text: st.say, point: st.point || '', task: st.task ? st.task.t : '', news: st.news && SC ? SC.x.news || '' : '', foot: '', then: null }; }
+  // carry on from a pause. A step with a task starts playing; a step that was only to read goes straight to the next card. Says whether a card is still up
+  function tutGo() {
+    if (!TS || !TS.hold) return false;
+    const h = TS.hold, P = R.player, L = LESSONS[TUTI]; TS.hold = null;
+    if (h.then && P.active) h.then(TS, P, P.active);
+    if (L.steps && h.step) {
+      const st = L.steps[TS.si];
+      if (st && st.go && P.active) st.go(TS, P, P.active);
+      if (st && !st.task) { TS.si++; if (TS.si < L.steps.length) { TS.shown = TS.si; TS.hold = cardOf(L, TS.si); } }
+    }
+    return !!TS.hold;
+  }
   const sectOf = L => L.sect || 'basics', sectList = L => LESSONS.filter(x => sectOf(x) === sectOf(L));
   const tutList = () => LESSONS.map((L, i) => ({ i, no: sectList(L).indexOf(L) + 1, sect: sectOf(L), title: L.short, line: L.line, mins: L.mins }));
   const TACTICS = ['There are several core tactics to winning a bike race. We will cover a few of them here.', 'Which is the right one to use is up to you: it is about choosing how you want to ride a race, and what you think is the most successful strategy to win.'];
   function tutWords() {
     const L = LESSONS[TUTI], S = TS, other = TUTS && GV ? (S === TUTS.h ? TUTS.g : TUTS.h) : null, a = R.player.active;
     let box = null; try { if (L.box && a && !S.over && R.time >= 0) box = L.box(S, R.player, a); } catch (e) { box = null; }
-    return { i: TUTI, n: sectList(L).length, no: sectList(L).indexOf(L) + 1, sect: sectOf(L), box, hold: S.hold ? { title: S.hold.title, text: S.hold.text, foot: S.hold.foot, tasks: L.tasks.slice(S.k).map(t => t.t) } : null, title: L.title, tasks: L.tasks.map(t => t.t), k: S.k, prog: S.prog, msg: S.msg, note: S.note, over: S.over, fb: S.fb, rival: other ? (other.over || 'riding') : null, next: TUTI + 1 < LESSONS.length ? LESSONS[TUTI + 1].title : null };
+    return { i: TUTI, n: sectList(L).length, no: sectList(L).indexOf(L) + 1, sect: sectOf(L), box, hold: S.hold ? { title: S.hold.title, text: S.hold.text, foot: S.hold.foot, step: S.hold.step || null, point: S.hold.point || '', task: S.hold.task || '', news: S.hold.news || '', tasks: S.hold.step ? [] : L.tasks.slice(S.k).map(t => t.t) } : null, title: L.title, tasks: L.tasks.map(t => t.t), k: S.k, prog: S.prog, msg: S.msg, note: S.note, over: S.over, fb: S.fb, rival: other ? (other.over || 'riding') : null, next: TUTI + 1 < LESSONS.length ? LESSONS[TUTI + 1].title : null };
   }
   // on trial in this version: the two-part sprint (the engine's opts.jump). Add ?sprint=old to the link to ride the sprint as it was, to compare
   const OLD_SPRINT = typeof location !== 'undefined' && /[?&]sprint=old\b/.test(location.search || '');
@@ -741,7 +787,7 @@
       event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, ev: R.event || 'madison', laps: R.laps, player: R.player.num,
       prog: inProg, solo: !!R.solo, tt: !!R.tt, elim: !!R.elim, auto: !!R.opts.autopilot, crashes: !!R.opts.crashes, minutes: R.opts.minutes || 0, endLaps: R.endLaps || 0,
       h2h: !!R.rival, jump: !!R.opts.jump,
-      tut: TUTI >= 0 ? { i: TUTI, n: sectList(LESSONS[TUTI]).length, no: sectList(LESSONS[TUTI]).indexOf(LESSONS[TUTI]) + 1, sect: sectOf(LESSONS[TUTI]), quiet: !!LESSONS[TUTI].script, title: LESSONS[TUTI].title, text: LESSONS[TUTI].text, keys: LESSONS[TUTI].keys, tasks: LESSONS[TUTI].tasks.map(t => t.t) } : null,
+      tut: TUTI >= 0 ? { i: TUTI, n: sectList(LESSONS[TUTI]).length, no: sectList(LESSONS[TUTI]).indexOf(LESSONS[TUTI]) + 1, sect: sectOf(LESSONS[TUTI]), quiet: !!LESSONS[TUTI].script, title: LESSONS[TUTI].title, text: LESSONS[TUTI].text, keys: LESSONS[TUTI].keys, sit: LESSONS[TUTI].sit || '', steps: LESSONS[TUTI].steps ? LESSONS[TUTI].steps.length : 0, tasks: LESSONS[TUTI].steps ? [] : LESSONS[TUTI].tasks.map(t => t.t) } : null,
       teams: R.teams.map(t => ({ num: t.num, name: t.name, color: t.color, isPlayer: t === R.player, riders: t.riders.map(r => ({ id: r.id, name: r.name, type: r.type })) }))
     };
   }

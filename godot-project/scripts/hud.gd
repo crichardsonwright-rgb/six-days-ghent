@@ -463,7 +463,7 @@ func _draw() -> void:
 		if fl & 8: cy = _chip(cy, "blown", "BOXED IN", Color(1, 0.55, 0.2))
 		if f[15] > 0.5 and not solo: cy = _chip(cy, "change", "CHANGE CALLED", Color(0.5, 0.8, 1.0))
 		if kick > 0.0: cy = _chip(cy, "sprint", "SLINGSHOT", Color(0.4, 0.75, 1.0))
-		elif ch > 0.3: cy = _chip(cy, "sling", "SLINGSHOT READY  ·  pull out", Color(1, 0.82, 0.3) if fmod(now, 0.5) < 0.32 else Color.WHITE, minf(ch, 1.0))
+		elif ch > 0.3: cy = _chip(cy, "sling", "SLINGSHOT READY  ·  pull out", Color(0.3, 0.62, 1.0).lerp(Color(0.72, 0.9, 1.0), 0.5 + 0.5 * sin(now * 6.6)), minf(ch, 1.0))      # blue, pulsing in time with the edge of the view
 		elif ch > 0.04: cy = _chip(cy, "sling", "WINDING UP", Color(0.4, 0.75, 1.0), minf(ch, 1.0))
 		if f[27] > 0.0 and f[28] * 3.6 >= 2.0: cy = _chip(cy, "dive", "DROP IN  +%d" % int(round(f[28] * 3.6)), Color(0.98, 0.75, 0.14))
 		# the edge of your vision: blue while a slingshot is wound up, streaks while a kick or a dive is on
@@ -497,6 +497,11 @@ func _draw() -> void:
 	if t < 0.0 and mode == "race":
 		_txt(Vector2(0, H * 0.3), str(int(ceil(-t))), 120, Color(1, 1, 1, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
 		_txt(Vector2(0, H * 0.3 + 40), "ROLLING START · everyone at 80% until the line", 20, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
+		var tus = st.get("tut")
+		if tus is Dictionary and str(tus.get("sit", "")) != "":
+			var sl := "Situation: " + str(tus.sit); var sw := _font.get_string_size(sl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 44.0
+			_panel(Rect2(W / 2 - sw / 2, H * 0.3 + 62, sw, 40), Color(0.04, 0.05, 0.08, 0.8), 20)
+			_txt(Vector2(W / 2 - sw / 2, H * 0.3 + 90), sl, 22, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, sw)
 	if mode == "paused":
 		_panel(Rect2(W / 2 - 150, 16, 300, 46), Color(0.85, 0.6, 0.1, 0.92), 23)
 		_txt(Vector2(W / 2 - 150, 48), "PAUSED", 26, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 300)
@@ -672,28 +677,72 @@ func _draw_tut(W: float, y0: float, tw: Dictionary) -> void:
 func _tut_tag(tu: Dictionary) -> String:
 	return "%s %d OF %d" % ["TACTICS" if str(tu.get("sect", "basics")) == "tactics" else "LESSON", int(tu.get("no", int(tu.get("i", 0)) + 1)), int(tu.get("n", 6))]
 
-## a pause the lesson makes itself part-way through: what just happened, what it means, and what comes next
+## where a named part of the screen is, for a lesson's card to point at. The same figures as _draw uses
+func _tut_rect(what: String, W: float, H: float) -> Rect2:
+	var bh := 230.0; var bx := 30.0; var by := H - 118.0 - bh
+	match what:
+		"effort": return Rect2(bx - 10, by - 30, 46, bh + 56)
+		"red": return Rect2(bx + 32, by - 30, 46, bh + 56)
+		"tank": return Rect2(bx + 74, by - 30, 46, bh + 56)
+		"speed": return Rect2(16, H - 86, 166, 62)
+		"chips": return Rect2(194, H - 124, 250, 46)
+		"box": return Rect2(12, 10, 248, 146)
+		"map": return Rect2(12, 150, 248, 140)
+		"radar": return Rect2(12, 286, 136, clampf(H - 382.0 - 292.0 - 10.0, 150.0, 300.0) + 12)
+		"news": return Rect2(W / 2 - 350, 102, 700, 62)
+		"top": return Rect2(W / 2 - 270, 10, 540, 72)
+		"table": return Rect2(W - 444, 10, 432, 46 + 25.0 * (slow.get("road", []) as Array).size())
+	return Rect2()
+
+## a pause the lesson makes itself: either one step of a lesson in steps (which step, its lines, what it points at on the screen, and the task
+## that follows), or a stop part-way through an older lesson (what just happened, and what comes next)
 func _draw_hold(W: float, H: float, hd: Dictionary) -> void:
-	var wd := 860.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
-	var text: Array = hd.get("text", []); var tasks: Array = hd.get("tasks", []); var foot := str(hd.get("foot", ""))
+	var stp = hd.get("step"); var stepped: bool = stp is Array and (stp as Array).size() == 2
+	var wd := 720.0 if stepped else 860.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
+	var text: Array = hd.get("text", []); var tasks: Array = hd.get("tasks", []); var foot := str(hd.get("foot", "")); var task := str(hd.get("task", ""))
+	var point := str(hd.get("point", "")); var news := str(hd.get("news", ""))
 	var h := 92.0
 	for p in text: h += _wrap_h(str(p), 18, inner) + 12.0
 	if tasks.size() > 0:
 		h += 40.0
 		for i in tasks.size(): h += _wrap_h("%d.  %s" % [i + 1, str(tasks[i])], 16, inner) + 6.0
+	if task != "": h += 36.0 + _wrap_h(task, 18, inner) + 8.0
 	if foot != "": h += _wrap_h(foot, 15, inner) + 10.0
 	h += 62.0
-	var y0 := maxf(112.0, (H - h) / 2.0)
-	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
-	_txt(Vector2(x + 34, y0 + 62), str(hd.get("title", "")), 34, Color(0.29, 0.87, 0.5))
+	var y0 := maxf(190.0 if point == "news" else 112.0, (H - h) / 2.0)
+	# what the step is about: the update it talks of is put back up, and the part of the screen is ringed, with a line to it from the card
+	if news != "":
+		var nw := _font.get_string_size(news, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 56
+		_panel(Rect2(W / 2 - nw / 2, 110, nw, 46), Color(0.06, 0.08, 0.14, 0.92), 23)
+		_txt(Vector2(W / 2 - nw / 2, 126 + 26 * 0.62), news, 26, Color(0.98, 0.75, 0.14), HORIZONTAL_ALIGNMENT_CENTER, nw)
+	var pr := _tut_rect(point, W, H)
+	if pr.size.x > 0.0:
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.1)
+		var pc := Color(1.0, 0.82, 0.3)
+		draw_rect(pr.grow(4.0 + 5.0 * beat), Color(pc, 0.25 + 0.2 * beat), false, 10.0)
+		draw_rect(pr.grow(2.0), pc, false, 3.0)
+		# the line runs from the edge of the card nearest the ring to the nearest point of the ring
+		var card := Rect2(x, y0, wd, h); var pcn := pr.get_center()
+		var from := Vector2(clampf(pcn.x, card.position.x, card.end.x), clampf(pcn.y, card.position.y, card.end.y))
+		var to := Vector2(clampf(from.x, pr.position.x, pr.end.x), clampf(from.y, pr.position.y, pr.end.y))
+		if from.distance_to(to) > 24.0:
+			var dir := (to - from).normalized(); var tip := to - dir * 8.0; var nrm := Vector2(-dir.y, dir.x)
+			draw_line(from, tip - dir * 14.0, pc, 4.0, true)
+			draw_colored_polygon(PackedVector2Array([tip, tip - dir * 22.0 + nrm * 11.0, tip - dir * 22.0 - nrm * 11.0]), pc)
+	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.96), 18)
+	if stepped: _txt(Vector2(x + 34, y0 + 30), "STEP %d OF %d" % [int(stp[0]), int(stp[1])], 13, Color(1, 0.82, 0.3))
+	_txt(Vector2(x + 34, y0 + 66), str(hd.get("title", "")), 32 if stepped else 34, Color.WHITE if stepped else Color(0.29, 0.87, 0.5))
 	var y := y0 + 92.0
 	for p in text: y += _para(Vector2(x + 34, y), str(p), 18, Color(0.86, 0.88, 0.92), inner) + 12.0
 	if tasks.size() > 0:
 		_txt(Vector2(x + 34, y + 26), "What to do next", 20, Color(1, 0.82, 0.3)); y += 40.0
 		for i in tasks.size(): y += _para(Vector2(x + 34, y), "%d.  %s" % [i + 1, str(tasks[i])], 16, Color.WHITE, inner) + 6.0
+	if task != "":
+		_txt(Vector2(x + 34, y + 24), "Your turn", 18, Color(1, 0.82, 0.3)); y += 36.0
+		y += _para(Vector2(x + 34, y), task, 18, Color.WHITE, inner) + 8.0
 	if foot != "": y += _para(Vector2(x + 34, y + 4), foot, 15, Color(0.58, 0.77, 0.99), inner) + 10.0
 	_panel(Rect2(x + 34, y + 14, 300, 30), Color(0.15, 0.39, 0.92), 8)
-	_txt(Vector2(x + 34, y + 35), "ENTER or P to carry on", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	_txt(Vector2(x + 34, y + 35), ("ENTER to try it" if task != "" else "ENTER for the next step") if stepped else "ENTER or P to carry on", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
 	_txt(Vector2(x + 350, y + 35), "T start again  ·  N leave", 14, Color(0.6, 0.64, 0.7))
 
 ## the lesson's few lines to read, shown before it starts and whenever it is paused
@@ -711,8 +760,10 @@ func _draw_brief(W: float, H: float, tu: Dictionary, t: float) -> void:
 	_txt(Vector2(x + 34, y0 + 80), str(tu.get("title", "")), 34)
 	var y := y0 + 104.0
 	for p in text: y += _para(Vector2(x + 34, y), str(p), 18, Color(0.86, 0.88, 0.92), inner) + 12.0
-	_txt(Vector2(x + 34, y + 26), "What to do", 20, Color(1, 0.82, 0.3)); y += 40.0
+	var nst := int(tu.get("steps", 0))
+	_txt(Vector2(x + 34, y + 26), "%d short steps. Each one stops to explain, then you try it." % nst if nst > 0 else "What to do", 20, Color(1, 0.82, 0.3)); y += 40.0
 	for i in tasks.size(): y += _para(Vector2(x + 34, y), "%d.  %s" % [i + 1, str(tasks[i])], 16, Color.WHITE, inner) + 6.0
+	if str(tu.get("sit", "")) != "": _txt(Vector2(x + 430, y + 28), "You start " + str(tu.sit), 14, Color(1, 0.82, 0.3))
 	_txt(Vector2(x + 34, y + 28), str(tu.get("keys", "")), 14, Color(0.6, 0.64, 0.7))
 	var go := "ENTER or P to start" if t < -4.9 else "ENTER or P to carry on"
 	_panel(Rect2(x + 34, y + 40, 300, 30), Color(0.15, 0.39, 0.92), 8)
