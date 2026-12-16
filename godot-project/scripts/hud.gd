@@ -14,6 +14,7 @@ var _last_qte_time := -99.0
 var now := 0.0
 signal pause_toggle
 var net := {}           # two players: what the link says (main.gd hands it on)
+var _jump := 1.0        # the jump store as drawn (eased between the five readings a second)
 var _btn: Button
 # headlines wait their turn, as in the app: each is held about 3 seconds, less when several are queued
 var _toasts: Array = []
@@ -413,6 +414,16 @@ func _draw() -> void:
 			red = Color.html("#ef4444").lerp(Color.html("#fca5a5"), beat)
 			_panel(Rect2(bx + 42, by, 26, bh).grow(3.0 + 3.0 * beat), Color(0.94, 0.27, 0.27, 0.2 + 0.35 * beat), 8)
 		_vbar(Rect2(bx + 42, by, 26, bh), eff, red, "RED", -1.0)
+		# the jump store (the two-part sprint, on trial): a gold cap on the red bar, because it is what empties first. Grey while it is shut
+		# after being emptied, filling again as it comes back. No bar of its own, to keep the corner quiet
+		var jp = slow.get("jump")
+		if jp is Dictionary:
+			var locked := bool(jp.get("lock", false))
+			_jump = lerpf(_jump, float(jp.get("v", 1.0)), 0.3)
+			var cap := Rect2(bx + 42, by - 22, 26, 16)
+			_panel(cap, Color(1, 1, 1, 0.13), 4)
+			if _jump > 0.02: _panel(Rect2(cap.position.x, cap.position.y + cap.size.y * (1.0 - _jump), cap.size.x, cap.size.y * _jump), Color(0.55, 0.57, 0.62) if locked else Color(1.0, 0.8, 0.2), 4)
+			if locked: draw_rect(cap, Color(0.94, 0.27, 0.27, 0.9), false, 1.5)
 		if fl & 2:
 			draw_rect(Rect2(bx + 24, by + bh + 4, 62, 18), Color(0.04, 0.05, 0.08, 1.0))
 			_txt(Vector2(bx + 30, by + bh + 18), "BLOWN", 11, Color.html("#fca5a5").lerp(Color.html("#ef4444"), beat), HORIZONTAL_ALIGNMENT_CENTER, 50)
@@ -487,6 +498,7 @@ func _draw() -> void:
 		if st.get("tut") is Dictionary:
 			_draw_brief(W, H, st.tut, t); return
 		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "T    restart this event", "N    quit to the main menu", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint"]
+		if bool(st.get("jump", false)): keys.append("the gold cap on RED is your jump: it empties first, then no sprint for a minute")
 		if bool(st.get("h2h", false)):
 			# two players: either can pause and carry on, only the host can restart; and why it is paused, if the link has gone
 			var guest := str(net.get("mode", "")) == "guest"

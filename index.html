@@ -494,7 +494,15 @@ const SIM = (() => {
     stam: 'Stamina', resil: 'Resilience', draft: 'Drafting', hand: 'Bike Handling', sling: 'Hand Sling',
     tt: 'Time Trial', derny: 'Derny'
   };
+  // The two-part sprint (opts.jump, off unless asked for; tested 16 Dec, see the project note "Sprinter and roller sprints").
+  // A rider with real acceleration has a JUMP: a short store apart from the red bar. While it lasts the sprint has more power and a higher top
+  // speed and the red bar is not touched. When it is empty the sprint carries on as before, paid for from the red bar over the rider's sprint
+  // clock (sprT: short for a sprinter, long for a roller). Once the store has been emptied and that sprint has stopped, there is no sprinting
+  // of any kind until the store is full again (jumpRec seconds). A sprint ridden until blown is followed by a fade that is hard for a rider
+  // with little sprint endurance and nothing new for one with a lot.
+  let SPR2 = false;
   function derive(st) {
+    const J = SPR2, accX = Math.max(0, st.acc / 100 - 0.6);
     const vTop = (64 + 11 * st.top / 100) / 3.6;
     const thrPct = 0.74 + 0.12 * st.thr / 100;
     const vThr = vTop * thrPct;
@@ -502,7 +510,12 @@ const SIM = (() => {
       vTop, vThr, thrPct,
       pThr: KD * vThr ** 3,
       pHold: KD * vTop ** 3,
-      pPeak: KD * vTop ** 3 * (1.15 + 0.45 * st.acc / 100),
+      pPeak: KD * vTop ** 3 * (1.15 + 0.45 * st.acc / 100 + (J ? 1.5 * accX : 0)),      // with the jump: more for the quick
+      pPeak0: KD * vTop ** 3 * (1.15 + 0.45 * st.acc / 100),                             // the sprint without the jump
+      vSpr: vTop * (J ? 1 + 0.3 * accX : 1),                                             // top speed while the jump lasts
+      jumpT: J ? 8 * Math.max(0, st.acc / 100 - 0.4) : 0, jumpRec: 60,                    // seconds of jump; seconds to refill it
+      sprT: J ? 16 * Math.pow(st.sprEnd / 100, 1.5) : 0,                                 // seconds of sprint from an empty red bar (0: burstT, as before)
+      fadeCap: J ? Math.max(0.3, Math.min(0.92, -0.3 + 1.4 * st.sprEnd / 100)) : 0.92,   // share of threshold left just after a sprint ridden until blown
       burstT: 5 + 8 * st.sprEnd / 100,          // seconds of full sprint
       drainT: 30 - 18 * st.rec / 100,           // seconds to clear the red bar at rest
       reserveT: 420 + 600 * st.stam / 100,      // seconds at threshold to empty the night reserve
@@ -650,7 +663,7 @@ const SIM = (() => {
         if (isPlayer) { name = PLAYER_TEAM[type].name; stats = Object.assign({}, PLAYER_TEAM[type].stats); }
         else { name = (type === 'S' ? S_NAMES : R_NAMES)[ni % 11]; stats = genStats(type, statRng);          // the draw is always made, so the rest of the field is the same in every mode
           if (o.rival === i) stats = Object.assign({}, PLAYER_TEAM[type].stats); }                                     // head to head: the second player's pair rides on exactly the first player's numbers, under its own names
-        const par = derive(stats);
+        SPR2 = !!o.jump; const par = derive(stats);
         const fatigue = (o.night - 1) * par.fatPerNight;
         const rd = {
           id: R.riders.length, team, name, type, stats, par,
@@ -1506,7 +1519,7 @@ const SIM = (() => {
       t.isPlayer = false; t.color = role === 'escape' ? '#ffffff' : TEAM_COLORS[i % 12];
       const roller = t.riders.find(x => x.type === 'R'), other = t.riders.find(x => x !== roller);
       roller.stats = Object.assign({}, base, role === 'escape' ? o.escStats : role === 'chaser' ? (Array.isArray(o.chaserStats) ? o.chaserStats[k] : o.chaserStats) : {});
-      roller.par = derive(roller.stats);
+      SPR2 = !!R.opts.jump; roller.par = derive(roller.stats);
       if (role !== 'passenger') { other.stats = Object.assign({}, roller.stats); other.par = derive(other.stats); other.effort = 0; other.reserve = 100; t.ai.changeAt = role === 'escape' && i === 0 ? 6 : 6 + R.rng() * 22; }
       roller.role = 'active'; other.role = 'rest'; other.s = mod(80 + i * 7, LAP); other.h = LANE.relay; other.v = REST_V;
       t.active = roller; t.ai.labRole = role; t.ai.pl = null; t.ai.work = 0; t.ai.tired = 0;
@@ -1728,7 +1741,7 @@ const SIM = (() => {
     const rate = n >= 8 ? [0.003, 0.01] : n >= 5 ? [0.02, 0.05] : [0.05, 0.12];           // rollers go more often as the group shrinks: [long move, jump across a gap]
     if (E.final) {
       const L = nb.lead, onWheel = L && nb.leadGap < 6;
-      if (to < Math.min(1.1 * LAP, r.par.burstT * 17 + 20) && !(onWheel && to > 70 && r.par.vTop > L.par.vTop)) { r.sprint = true; pass = true; thr = 1.3; }
+      if (to < Math.min(1.1 * LAP, (r.par.jumpT ? r.par.jumpT * (r.jumpLock ? 0 : r.jump === undefined ? 1 : r.jump) + (1 - r.effort) * r.par.burstT * 0.85 : r.par.burstT) * 17 + 20) && !(onWheel && to > 70 && r.par.vTop > L.par.vTop)) { r.sprint = true; pass = true; thr = 1.3; }
       else if (onWheel && (L.sprint || L.v > r.v + 0.3)) { r.sprint = true; thr = 1.3; tgtH = clamp(L.h, 0.05, 0.6); }
       else thr = pos === 0 ? (roller && to > 1.2 * LAP ? 1.15 : 0.85) : 1.0;                 // a roller will not wait for a sprinter's sprint
     } else if (to < 0) thr = 0.8;
@@ -1736,7 +1749,7 @@ const SIM = (() => {
       ai.eMode = null; ai.swing = false; ai.eHold = false;
       // the elimination lap. Spend only what staying in needs: every sprint here is one fewer later
       const L = nb.lead, onW = L && nb.leadGap < 3, danger = fromBack <= 1 || (fromBack === 2 && to < 0.8 * LAP);
-      const launch = roller ? Math.max(110, r.par.burstT * 15) : Math.min(0.75 * LAP, r.par.burstT * 16);   // a sprinter leaves it late; a roller needs the longer run
+      const launch = roller ? Math.max(110, (r.par.jumpT ? r.par.jumpT * (r.jumpLock ? 0 : r.jump === undefined ? 1 : r.jump) + (1 - r.effort) * r.par.burstT * 0.85 : r.par.burstT) * 15) : Math.min(0.75 * LAP, (r.par.jumpT ? r.par.jumpT * (r.jumpLock ? 0 : r.jump === undefined ? 1 : r.jump) + (1 - r.effort) * r.par.burstT * 0.85 : r.par.burstT) * 16);   // a sprinter leaves it late; a roller needs the longer run
       if (danger && to < launch && !r.blown) { pass = true; thr = 1.3; r.sprint = true; }
       else if (danger && (fromBack === 0 || roller)) { pass = true; thr = fresh ? 1.2 : 1.05; }               // last, or no sprint to rely on: start moving up now
       else if (danger) thr = onW ? 1.05 : 1.15;
@@ -1855,12 +1868,13 @@ const SIM = (() => {
       pass = true; thr = 1.25;
       const leaderDone = ai.sprintLap !== R.nextSprintLap || R.lapsDone >= R.laps;
       const myTo = (leaderDone || toSprint <= LAP) ? LAP - r.s : toSprint;
-      if (!MV) { if (myTo < Math.min(1.15 * LAP, r.par.burstT * 17)) r.sprint = true; }
-      else if (myTo < Math.min(1.15 * LAP, r.par.burstT * 17 + 25)) r.sprint = true;             // the jump, with a few metres to wind up
+      const LC = (R.opts.jump && r.type === 'R' ? 1.6 : 1.15) * LAP;      // with the two-part sprint a roller may go from further out
+      if (!MV) { if (myTo < Math.min(LC, (r.par.jumpT ? r.par.jumpT * (r.jumpLock ? 0 : r.jump === undefined ? 1 : r.jump) + (1 - r.effort) * r.par.burstT * 0.85 : r.par.burstT) * 17)) r.sprint = true; }
+      else if (myTo < Math.min(LC, (r.par.jumpT ? r.par.jumpT * (r.jumpLock ? 0 : r.jump === undefined ? 1 : r.jump) + (1 - r.effort) * r.par.burstT * 0.85 : r.par.burstT) * 17 + 25)) r.sprint = true;             // the jump, with a few metres to wind up
       else if (nb.lead && nb.leadGap < 4) {
         // sheltered on a wheel: save the legs, go with it if it goes early, and only come off it for the jump
         pass = false; tgtH = clamp(nb.lead.h, 0.05, 0.6); thr = r.effort > 0.3 ? 1.0 : 1.1;
-        if ((nb.lead.sprint || nb.lead.v > r.v + 0.3) && !r.blown) r.sprint = true;
+        if ((nb.lead.sprint || nb.lead.v > r.v + 0.3) && !r.blown) { if (R.opts.jump && r.type === 'S') thr = 1.3; else r.sprint = true; }      // two-part sprint: a sprinter rides the wheel that goes early and keeps the sprint for the end
       } else thr = R.move && R.escapeLead < 90 && !r.blown ? 1.3 : r.effort > 0.35 ? 1.05 : 1.25;      // no wheel: drive it if someone is up the road, otherwise move up without burning the sprint
       if (leaderDone) {
         ai.sprintDoneT += dt;
@@ -2006,12 +2020,16 @@ const SIM = (() => {
     let dragMul = 1 - red;
     if (red < 0.02) dragMul *= p.ttDrag;
     let thr = clamp(r.throttle, 0, 1.3);
-    if (r.blown) thr = Math.min(thr, R.tt ? Math.max(1.0, 1.3 - 0.04 * (R.time - (r.blownAt || R.time))) : R.blownCap || 0.92);   // in a time trial the legs fade, they do not fall off a cliff
-    const sprinting = r.sprint && !r.blown;
+    if (r.blown) thr = Math.min(thr, R.tt ? Math.max(1.0, 1.3 - 0.04 * (R.time - (r.blownAt || R.time))) : (p.jumpT !== undefined && R.opts.jump && r.blownSpr && r.effort > 0.7 ? p.fadeCap : R.blownCap || 0.92));   // in a time trial the legs fade, they do not fall off a cliff
+    // two-part sprint: once the jump store has been emptied the sprint in hand may carry on, but when it stops there is none until the store is full
+    if (r.jumpLock) { if (!r.sprint || r.blown) r.lockLive = false; } else r.lockLive = true;
+    const sprinting = r.sprint && !r.blown && !(r.jumpLock && !r.lockLive);
     let Preq;
     if (sprinting) {
-      const v0 = 0.88 * p.vTop;
-      Preq = r.v < v0 ? pPeak : r.v < p.vTop ? pPeak + (pHold - pPeak) * (r.v - v0) / (p.vTop - v0) : pHold;
+      const jumping = !!p.jumpT && (r.jump === undefined ? 1 : r.jump) > 0 && !r.jumpLock;
+      const vS = jumping ? p.vSpr : p.vTop, pk = jumping || !p.jumpT ? pPeak : p.pPeak0 * cond, v0 = 0.88 * vS, pS = pHold * (vS / p.vTop) ** 3;
+      Preq = r.v < v0 ? pk : r.v < vS ? pk + (pS - pk) * (r.v - v0) / (vS - v0) : pS;
+      r.jumpOn = jumping;
     } else Preq = thr * pThr;
     let a = (Preq - KD * dragMul * r.v ** 3) / (MASS * Math.max(r.v, 3));
     if (!sprinting && thr <= 0.02) a -= 1.2;         // back-pedal
@@ -2104,15 +2122,20 @@ const SIM = (() => {
     if (x > 1.001) {
       const xMax = sprinting ? Math.max(Preq / pThr, 1.01) : 1.3;
       const full = sprinting ? 1 : 0.5 * (R.fillMul || 1);
-      r.effort += dt / p.burstT * full * clamp((x - 1) / (xMax - 1), 0, 1);
+      r.effort += dt / (sprinting && p.sprT ? p.sprT : p.burstT) * full * clamp((x - 1) / (xMax - 1), 0, 1) * (sprinting && r.jumpOn ? 0 : 1);      // the jump costs no red bar
     } else {
       r.effort -= dt / p.drainT * (0.15 + 0.85 * (1 - clamp(x, 0, 1)));
+    }
+    if (p.jumpT) {
+      if (r.jump === undefined) r.jump = 1;
+      if (sprinting && !r.jumpLock) { r.jump = Math.max(0, r.jump - dt / p.jumpT); if (r.jump <= 0) r.jumpLock = true; }
+      else if (!sprinting) { r.jump = Math.min(1, r.jump + dt / p.jumpRec); if (r.jump >= 1) r.jumpLock = false; }
     }
     r.leading = r.draftRed < 0.05 && r.nb.behind >= 2 && x >= 0.7;
     // being on the front is simply being in the wind: no extra red bar for it (the old front-of-the-group charge survives only as a test option)
     if (r.leading && R.opts.leadTax) r.effort += dt / 45 + (x <= 1.001 ? dt / p.drainT * (0.15 + 0.85 * (1 - clamp(x, 0, 1))) : 0);
     r.effort = clamp(r.effort, 0, 1);
-    if (r.effort >= 1) { if (!r.blown) r.blownAt = R.time; r.blown = true; }
+    if (r.effort >= 1) { if (!r.blown) { r.blownAt = R.time; r.blownSpr = !!r.sprint; } r.blown = true; }
     else if (r.blown && r.effort < 0.5) r.blown = false;
     const xr = Math.min(x, 2.5);
     r.reserve = Math.max(0, r.reserve - dt * 100 / p.reserveT * (xr <= 1 ? R.baseDrain * xr * xr : R.baseDrain + (R.reserveHard || 1) * (xr * xr - 1)));   // the part above threshold can be made dearer

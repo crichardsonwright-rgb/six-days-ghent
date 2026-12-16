@@ -421,6 +421,8 @@
     const L = LESSONS[TUTI], S = TS, other = TUTS && GV ? (S === TUTS.h ? TUTS.g : TUTS.h) : null;
     return { i: TUTI, n: LESSONS.length, title: L.title, tasks: L.tasks.map(t => t.t), k: S.k, prog: S.prog, msg: S.msg, note: S.note, over: S.over, fb: S.fb, rival: other ? (other.over || 'riding') : null, next: TUTI + 1 < LESSONS.length ? LESSONS[TUTI + 1].title : null };
   }
+  // on trial in this version: the two-part sprint (the engine's opts.jump). Add ?sprint=old to the link to ride the sprint as it was, to compare
+  const OLD_SPRINT = typeof location !== 'undefined' && /[?&]sprint=old\b/.test(location.search || '');
   function create(json) {
     const o = Object.assign({ crashes: true, startRider: 'R', seed: 1 + Math.floor(Math.random() * 9000) }, RULES, JSON.parse(json || '{}'));   // no laps here: each event has its own length
     if (o.prog) {
@@ -441,6 +443,7 @@
     if (h2h) { o.rival = 5; o.rivalStart = turn ? o.startRider : 'R'; SIX = null; curEv = null; }      // in a time trial your rival's timed rider is the same type as yours
     if (turn === 2) { o.only = 6; o.seed = T1.seed; }
     TURN = turn;
+    if (o.jump === undefined) o.jump = !OLD_SPRINT;      // the two-part sprint, for every race here unless the link says sprint=old
     R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; sixDone = null;
     const inProg = !!SIX && !o.autopilot; if (inProg) saveGame(); CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     GV = null; TUTI = lesson; TS = lesson >= 0 ? newTS() : null; TUTS = null;
@@ -461,7 +464,7 @@
       lap: SIM.LAP, width: SIM.W, rBend: SIM.R_BEND, straight: SIM.STRAIGHT, lanes: SIM.LANE, head: HEAD, per: PER,
       event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, ev: R.event || 'madison', laps: R.laps, player: R.player.num,
       prog: inProg, solo: !!R.solo, tt: !!R.tt, elim: !!R.elim, auto: !!R.opts.autopilot, crashes: !!R.opts.crashes, minutes: R.opts.minutes || 0, endLaps: R.endLaps || 0,
-      h2h: !!R.rival,
+      h2h: !!R.rival, jump: !!R.opts.jump,
       tut: TUTI >= 0 ? { i: TUTI, n: LESSONS.length, title: LESSONS[TUTI].title, text: LESSONS[TUTI].text, keys: LESSONS[TUTI].keys, tasks: LESSONS[TUTI].tasks.map(t => t.t) } : null,
       teams: R.teams.map(t => ({ num: t.num, name: t.name, color: t.color, isPlayer: R.rival ? t === R.player : !!t.isPlayer, riders: t.riders.map(r => ({ id: r.id, name: r.name, type: r.type })) }))
     };
@@ -622,7 +625,7 @@
     const lq = R.lastQte ? { quality: R.lastQte.quality, time: R.lastQte.time } : null;
     // who is where: the order on the road, then the teams not riding (the app's ON THE ROAD list)
     const road = SIM.roadOrder(R), alone = TUTI >= 0 && !!LESSONS[TUTI].alone, all = road.concat(R.teams.filter(t => !road.includes(t))).filter(t => !alone || t.isPlayer);      // a lesson on an empty track: no list of teams that are not there
-    const final = !R.timed && R.nextSprintLap === R.laps;
+    const final = !R.timed && R.nextSprintLap === R.laps, ja = R.player.active;
     return {
       time: R.time, timed: !!R.timed, clock: R.clock || 0, finished: !!R.finished, over: R.over || null, lapsDone: R.lapsDone, laps: R.laps, nextSprint: R.nextSprintLap,
       events: ev, lastQte: lq, combo: { items: CUE.items.map(i => ({ k: i.k, v: i.v, col: i.col, at: i.at })), lastT: CUE.lastT, broken: CUE.broken },
@@ -632,6 +635,7 @@
       elim: R.elim ? (() => { const ord = SIM.roadOrder(R); return { final: !!R.elim.final, p: R.player.active ? ord.indexOf(R.player) + 1 : 0, n: R.teams.filter(q => !q.out).length, out: !!R.player.elimOut }; })() : null,
       tt: R.tt ? ttInfo() : null,
       tut: TUTI >= 0 && TS ? tutWords() : null,
+      jump: ja && ja.par && ja.par.jumpT ? { v: Math.round((ja.jump === undefined ? 1 : ja.jump) * 100) / 100, lock: !!ja.jumpLock, secs: Math.round(ja.par.jumpT * 10) / 10 } : null,      // the rider's jump store: how full, and whether it is shut until refilled
       road: all.map(t => { const r = t.active; return { num: t.num, color: t.color, me: t === R.player, riding: !!r, name: (r ? r.name : t.riders[0].name), kmh: r ? r.v * 3.6 : -1, laps: t.lapGain, pts: t.points, rank: st.indexOf(t) + 1, status: statusOf(t) }; }),
       result: R.finished && !R.opts.autopilot ? result() : null,
       table: st.map(t => ({ num: t.num, color: t.color, me: t === R.player, out: !!t.out, laps: t.lapGain, pts: t.points, name: t.active ? t.active.name : t.riders[0].name, kmh: t.active ? t.active.v * 3.6 : 0, status: (!t.isPlayer && t.ai && t.ai.role) || '' }))
