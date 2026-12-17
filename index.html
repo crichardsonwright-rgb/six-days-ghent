@@ -1362,11 +1362,15 @@ const SIM = (() => {
       // front of the bunch, which ended the move a step later: over and over. So a person is not clear while a bunch rider (not going, not riding home a conceded lap) is
       // within 15 m of them along the track, ahead or behind (opts.clearGap: beyond the draft, so a gap that opens and closes sets nothing off); once the move is
       // established, 5 m, which is when they are caught. opts.oldFront: as it was before 17 Dec.
-      const onBunch = t => !R.opts.oldFront && live.some(x => x !== t && !human(x) && !going(x) && !x.ai.home && Math.abs(x.active.dist - t.active.dist) <= (est ? 5 : (R.opts.clearGap || 15)));
+      // Not every computer rider who is not "going" is in the bunch: one that was in a move and has stopped working (out of tank, say) is still up the road, and so is one
+      // that has ridden off the front in a sprint. A person beside such a rider, half a lap clear, was being called caught (found by Chris, 17 Dec). So a rider does not
+      // count here if it was in a move and is not yet back in the main bunch (offFront), or if it is more than 30 m ahead of the front of the main bunch. opts.noOffFront: off.
+      const onBunch = t => !R.opts.oldFront && live.some(x => x !== t && !human(x) && !going(x) && !x.ai.home && !(!R.opts.noOffFront && (x.ai.offFront || (R.mainFront !== undefined && x.active.dist - R.mainFront > 30))) && Math.abs(x.active.dist - t.active.dist) <= (est ? 5 : (R.opts.clearGap || 15)));
       members = ord.slice(0, k).filter(t => !t.ai.home && (human(t) ? !onBunch(t) : going(t)) && t.active.dist - R.bunchFront > (est ? 5 : 8) && (est || t.active.dist - R.median < LAP - 40));
     }
     for (let i = 1; i < members.length; i++) if (members[i - 1].active.dist - members[i].active.dist > (est ? 15 : 12)) { members = members.slice(0, i); break; }   // out of draft range: not in this move until they close the gap
     if (R.move && R.move.gaveUp) members = members.filter(human);
+    for (const t of live) if (!human(t)) { if (members.includes(t)) t.ai.offFront = true; else if (t.ai.offFront && R.mainIds && R.mainIds.has(t.num) && t.active.dist - R.median <= 20) t.ai.offFront = false; }
     // riders whose lap was conceded: they ride round to the back of the bunch
     for (const t of live) {
       if (!t.ai.home) continue;
