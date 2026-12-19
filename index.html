@@ -2987,7 +2987,7 @@ return { draw, WD, HD };
       curEv = SIM.sixCurrent(SIX); eo = SIM.sixOpts(SIX);
     } else { SIX = null; curEv = { event: mode }; eo = mode === 'practice' ? { event: mode, crashes: false, relayPar: PRAC.par } : { event: mode, minutes: mode === 'madison' ? +$('oLaps').value : 0, night: +$('oNight').value }; }
     sixDone = null; lastRes = null;
-    R = SIM.createRace(Object.assign({ crashes: $('oCrash').checked, startRider: $('oStart').value, seed: seedN }, RULES, eo, NET.mode === 'host' && NET.h2h ? { rival: 5, rivalStart: 'R' } : {}, NET.mode === 'host' && !NET.h2h && mode !== 'practice' ? { manual: true } : {}));
+    R = SIM.createRace(Object.assign({ crashes: $('oCrash').checked, startRider: $('oStart').value, seed: seedN, jump: true, rota: true, rotaIn: true }, RULES, eo, NET.mode === 'host' && NET.h2h ? { rival: 5, rivalStart: 'R' } : {}, NET.mode === 'host' && !NET.h2h && mode !== 'practice' ? { manual: true } : {}));
     if (R.practice) { R.jointSling = NET.mode === 'host' ? !NET.h2h : pracRole() === 'both'; if (!mpOn()) setView(pracRole() === 'both' ? 'top' : 'cockpit'); }
     if (NET.mode === 'host') { NET.gameId++; R.qteGrace = 0.35; if (!R.practice) R.jointSling = !NET.h2h; speed = 1; NET.pendSling = null; NET.pendCall = false; NET.res = ''; }
     $('tCrash').textContent = R.opts.crashes ? 'on' : 'off';
