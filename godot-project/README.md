@@ -23,3 +23,6 @@ Build for the browser: Godot > Project > Export > Web (single-threaded), or
 
 Keys: W/S effort, A/D steer, Space sprint, R call a change, X hand sling, click then mouse to look round (right click or V re-centres),
 C camera, P pause, F full screen.
+- **Phones.** `web/phone.js` decides (a touch screen as the main pointer; `?phone=1` or `?phone=0` on the address overrides) and holds tilt steering (the app's own, same saved settings), the safe edges, full screen and the wording that turns keys into buttons. `scripts/phone_hud.gd` (extends `hud.gd`) and `scripts/phone_menu.gd` (extends `menu.gd`) are used in place of the laptop ones. The game is laid out on 760 x 390 points there and the 3D is drawn smaller for speed (`_phone_ready` in `main.gd`).
+- After an export, copy `page/manifest.webmanifest` into the build as well: it makes the page installable on a home screen.
+- `tools/webtest_phone.py` rides the build on a touch screen in headless Chrome: two thumbs, tilt, the change and sling button, pause, results, a lesson, an elimination, a flying lap. Pictures in /tmp/ph_*.png. Desktop preview of the layout: `-- --phone=1 --tilt=on` at 1688 x 780.

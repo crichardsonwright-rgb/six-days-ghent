@@ -15,6 +15,14 @@ var now := 0.0
 signal pause_toggle
 var net := {}           # two players: what the link says (main.gd hands it on)
 var _btn: Button
+## a few sizes the phone layout (phone_hud.gd) sets smaller
+var combo_fs := 34
+var edge_w := 16.0
+var map_panel := true
+var combo_y := 0.27
+var radar_back := 10.0
+var radar_ahead := 22.0
+var radar_fs := 10
 # headlines wait their turn, as in the app: each is held about 3 seconds, less when several are queued
 var _toasts: Array = []
 var _ev_n := -1
@@ -135,7 +143,7 @@ func _badge(p: Vector2, id: int) -> void:
 
 ## the track from above: a dot for every rider racing. Dots pulse when a headline is about them, and get a pulsing red ring once they are over half-way to a lap.
 func _draw_map(r: Rect2, t: float, head: int, per: int) -> void:
-	_panel(r)
+	if map_panel: _panel(r)
 	var sc := (r.size.x - 20.0) / (2.0 * (Geo.A + Geo.R_BEND + Geo.W))
 	var c := r.get_center()
 	var mid := PackedVector2Array()
@@ -162,7 +170,7 @@ func _draw_map(r: Rect2, t: float, head: int, per: int) -> void:
 
 ## the few metres round you, from above: who is where, the slipstream behind each rider, and whether you are boxed in
 func _draw_radar(r: Rect2, pid: int, head: int, per: int) -> void:
-	var back := 10.0; var ahead := 22.0; var pad := 8.0
+	var back := radar_back; var ahead := radar_ahead; var pad := 8.0
 	var py := r.size.y / (back + ahead); var px := r.size.x - 2.0 * pad
 	var km := head + pid * per
 	if km + per > f.size(): return
@@ -212,7 +220,7 @@ func _draw_radar(r: Rect2, pid: int, head: int, per: int) -> void:
 			else: draw_rect(box, Color(0, 0, 0, 0.6), false, 1.0)
 		else:
 			draw_rect(box, Color(0, 0, 0, 0.25)); draw_rect(box, col, false, 1.5)
-		_txt(Vector2(box.position.x - 6, box.get_center().y + 4), str(_rt[i].num), 10, Color(0.05, 0.05, 0.05) if role == 1 and col.get_luminance() > 0.35 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw + 12)
+		_txt(Vector2(box.position.x - 6, box.get_center().y + radar_fs * 0.4), str(_rt[i].num), radar_fs, Color(0.05, 0.05, 0.05) if role == 1 and col.get_luminance() > 0.35 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, bw + 12)
 
 func _dot(p: Vector2, who: Dictionary, prog: float, hot: Array, beat: float) -> void:
 	var rad := 5.5 if who.me else 4.0
@@ -227,7 +235,7 @@ func _dot(p: Vector2, who: Dictionary, prog: float, hot: Array, beat: float) -> 
 func _edge(c: Color, alpha: float) -> void:
 	var vs := get_viewport_rect().size
 	for i in 9:
-		var w := 16.0; var k := 1.0 - i / 9.0
+		var w := edge_w; var k := 1.0 - i / 9.0
 		draw_rect(Rect2(i * w + w * 0.5, i * w + w * 0.5, vs.x - (2 * i + 1) * w, vs.y - (2 * i + 1) * w), Color(c, alpha * k * k), false, w)
 
 func _streaks(c: Color, strength: float) -> void:
@@ -251,7 +259,7 @@ func _draw_combo(W: float, H: float, t: float) -> void:
 		parts.append(str(it.k) + ("" if v == null else (" +%d" % int(round(v)) if float(v) >= 0.0 else " -%d" % int(round(-float(v))))))
 		if v != null: total += float(v)
 		newest = maxf(newest, float(it.at))
-	var fs := 34; var sep := "  +  "
+	var fs := combo_fs; var sep := "  +  "
 	var width := func(sz: int) -> float:
 		var w := 0.0
 		for i in parts.size(): w += _font.get_string_size(parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + (_font.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x if i > 0 else 0.0)
@@ -260,9 +268,9 @@ func _draw_combo(W: float, H: float, t: float) -> void:
 	var wd: float = width.call(fs)
 	var combo := its.size() > 1 and not bool(cb.get("broken", false))
 	var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - (t - newest) / 0.22); var fade := clampf((3.2 - (t - last)) / 0.5, 0.0, 1.0)
-	var ctr := Vector2(W / 2, H * 0.27)
+	var ctr := Vector2(W / 2, H * combo_y)
 	draw_set_transform(ctr, 0.0, Vector2(pop, pop))
-	_panel(Rect2(-wd / 2 - 22, -fs - 8, wd + 44, (fs + 52) if combo else (fs + 26)), Color(0.03, 0.04, 0.07, 0.76 * fade), 12)
+	_panel(Rect2(-wd / 2 - 22, -fs - 8, wd + 44, (fs + 18 + combo_fs) if combo else (fs + 26)), Color(0.03, 0.04, 0.07, 0.76 * fade), 12)
 	var x := -wd / 2
 	for i in parts.size():
 		if i > 0:
@@ -270,7 +278,7 @@ func _draw_combo(W: float, H: float, t: float) -> void:
 		var col := Color.html(str(its[i].col)); col.a = fade
 		_txt(Vector2(x + 2, 2), parts[i], fs, Color(0, 0, 0, 0.5 * fade)); _txt(Vector2(x, 0), parts[i], fs, col)
 		x += _font.get_string_size(parts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	if combo: _txt(Vector2(-wd / 2, 30), "COMBO x%d   ·   %s%d km/h" % [its.size(), "+" if total >= 0.0 else "-", int(round(absf(total)))], 18, Color(0.99, 0.88, 0.28, fade), HORIZONTAL_ALIGNMENT_CENTER, wd)
+	if combo: _txt(Vector2(-wd / 2, 30 if combo_fs > 30 else 22), "COMBO x%d   ·   %s%d km/h" % [its.size(), "+" if total >= 0.0 else "-", int(round(absf(total)))], 18 if combo_fs > 30 else 13, Color(0.99, 0.88, 0.28, fade), HORIZONTAL_ALIGNMENT_CENTER, wd)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw() -> void:

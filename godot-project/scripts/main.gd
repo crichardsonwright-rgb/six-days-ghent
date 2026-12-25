@@ -35,26 +35,34 @@ var net := {"mode": "solo"}
 var net_raw := ""
 var net_g := -1
 var net_pz := 0
+var phone := false         # held in the hand: phone_hud.gd and phone_menu.gd in place of the laptop HUD and menus (web/phone.js decides)
+var ph_t := 0.0
 var net_auto := false      # the race was paused because the rival dropped out: it carries on by itself when they are back
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("="); if kv.size() == 2: shot[kv[0]] = kv[1]
+	if web:
+		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/phone.js"), true)
+		phone = int(JavaScriptBridge.eval("PH.on ? 1 : 0", true)) == 1
+	elif shot.has("phone"): phone = true
+	if phone: get_window().content_scale_size = Vector2i(760, 390)      # laid out in a phone's own points, not the laptop's 1600 x 900
 	var track := Node3D.new(); track.set_script(load("res://scripts/track.gd")); add_child(track)
 	cam = Camera3D.new(); cam.near = 0.08; cam.far = 260.0; cam.fov = 78.0; add_child(cam); cam.make_current()
 	_build_cues()
 	var layer := CanvasLayer.new(); add_child(layer)
-	hud = Control.new(); hud.set_script(load("res://scripts/hud.gd")); layer.add_child(hud); hud.web = web
+	hud = Control.new(); hud.set_script(load("res://scripts/phone_hud.gd" if phone else "res://scripts/hud.gd")); layer.add_child(hud); hud.web = web
 	hud.pause_toggle.connect(func() -> void: _key(KEY_P))
-	menu = Control.new(); menu.set_script(load("res://scripts/menu.gd")); layer.add_child(menu)
+	menu = Control.new(); menu.set_script(load("res://scripts/phone_menu.gd" if phone else "res://scripts/menu.gd")); layer.add_child(menu)
 	menu.start.connect(_start)
 	menu.after.connect(_after)
 	menu.load_save.connect(_load)
 	menu.net_cmd.connect(_net_cmd)
-	for a in OS.get_cmdline_user_args():
-		var kv := a.trim_prefix("--").split("="); if kv.size() == 2: shot[kv[0]] = kv[1]
+	if phone: _phone_ready()
 	if web:
 		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/sim.js"), true)
 		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/bridge.js"), true)
-		var mi = JSON.parse_string(str(JavaScriptBridge.eval("SD.menu()", true)))
+		var mi = JSON.parse_string(str(JavaScriptBridge.eval(_js("SD.menu()"), true)))
 		if mi is Dictionary: menu.info = mi
 		_prog_info()
 		_new_race({"autopilot": true, "laps": 40})
@@ -68,6 +76,37 @@ func _ready() -> void:
 	elif mode == "results":
 		if rp_slow.size() > 0 and rp_slow[rp_slow.size() - 1].get("result") is Dictionary: menu.set_result(rp_slow[rp_slow.size() - 1].result)
 		menu.show_step("results")
+
+## ---- on a phone ----
+## the engine's words with the keys turned into buttons ("press X" is "tap Sling")
+func _js(call: String) -> String: return "PH.w(%s)" % call if phone else call
+
+func _phone_ready() -> void:
+	hud.key.connect(_key); hud.phone.connect(_phone_do); menu.phone_set.connect(_phone_set)
+	# a phone's screen has far more dots than its graphics can fill in 3D at speed: the picture is drawn smaller and the HUD stays sharp
+	var vp := get_viewport(); vp.scaling_3d_scale = clampf(1280.0 / maxf(1.0, get_window().size.x), 0.35, 1.0); vp.msaa_3d = Viewport.MSAA_2X
+	RenderingServer.directional_shadow_atlas_set_size(2048, true)
+	_phone_poll()
+
+## the edges to keep clear of (a notch, rounded corners) and what tilt is doing: asked twice a second
+func _phone_poll() -> void:
+	var i = JSON.parse_string(str(JavaScriptBridge.eval("PH.info()", true))) if web else {"l": 44, "r": 44, "b": 0, "w": 844, "tilt": str(shot.get("tilt", "off")), "sens": 20, "msg": ""}
+	if not (i is Dictionary): return
+	var k := get_viewport().get_visible_rect().size.x / maxf(1.0, float(i.w))
+	hud.inl = maxf(16.0, float(i.l) * k); hud.inr = maxf(16.0, float(i.r) * k); hud.inb = 14.0 + float(i.b) * k * 0.5
+	hud.tilt_mode = str(i.tilt); hud.tilt_sens = int(i.sens); hud.tilt_msg = str(i.msg)
+	menu.inl = hud.inl; menu.inr = hud.inr; menu.tilt = str(i.tilt); menu.sens = str(int(i.sens))
+
+func _phone_set(k: String, v: String) -> void:
+	if web: JavaScriptBridge.eval("PH.set(%s,%s)" % [JSON.stringify(k), JSON.stringify(v)], true)
+	_phone_poll()
+
+func _phone_do(what: String) -> void:
+	match what:
+		"tilt": _phone_set("tilt", {"off": "on", "on": "rev", "rev": "off"}.get(hud.tilt_mode, "off"))
+		"sens": _phone_set("sens", {28: "20", 20: "13", 13: "28"}.get(hud.tilt_sens, "20"))
+		"centre", "buzz":
+			if web: JavaScriptBridge.eval("PH.%s()" % what, true)
 
 ## the programmes, and whether one is saved: asked for whenever the menus come up
 func _prog_info() -> void:
@@ -85,7 +124,7 @@ func _load() -> void:
 	mode = "results"; cam_mode = 2; slow = {"result": r}; menu.set_result(r); menu.show_step("results")
 
 func _new_race(opts: Dictionary) -> void:
-	var s = JavaScriptBridge.eval("SD.create(%s)" % JSON.stringify(JSON.stringify(opts)), true)
+	var s = JavaScriptBridge.eval(_js("SD.create(%s)" % JSON.stringify(JSON.stringify(opts))), true)
 	_setup(JSON.parse_string(str(s)))
 
 func _load_replay() -> void:
@@ -114,7 +153,7 @@ func _tick(dt: float, steer: float, thr: float, sprint: bool) -> void:
 		slow_t -= dt
 		if slow_t <= 0.0:
 			slow_t = 0.2
-			var j = JSON.parse_string(str(JavaScriptBridge.eval("SD.slow()", true)))
+			var j = JSON.parse_string(str(JavaScriptBridge.eval(_js("SD.slow()"), true)))
 			if j is Dictionary: slow = j
 	elif rp_frames.size() > 0:
 		rp_t += dt
@@ -168,7 +207,7 @@ func _net_poll() -> void:
 	var scr := str(net.scr)
 	if int(net.g) != net_g or mode == "title":
 		net_g = int(net.g)
-		var s = JSON.parse_string(str(JavaScriptBridge.eval("SD.netStat()", true)))
+		var s = JSON.parse_string(str(JavaScriptBridge.eval(_js("SD.netStat()"), true)))
 		if not (s is Dictionary) or not s.has("teams"): return
 		_setup(s); last_opts = {}; menu.show_step("")
 		mode = "race"; cam_mode = 2 if bool(st.get("watch", false)) else 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
@@ -177,7 +216,7 @@ func _net_poll() -> void:
 		mode = "paused"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if scr == "results" and mode != "results":
 		mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		var sj = JSON.parse_string(str(JavaScriptBridge.eval("SD.slow()", true)))
+		var sj = JSON.parse_string(str(JavaScriptBridge.eval(_js("SD.slow()"), true)))
 		if sj is Dictionary: slow = sj
 		var rs = slow.get("result")
 		var res: Dictionary = rs if rs is Dictionary else {}
@@ -186,12 +225,19 @@ func _net_poll() -> void:
 
 func _process(dt: float) -> void:
 	if web: _net_poll()
+	if phone:
+		ph_t -= dt
+		if ph_t <= 0.0: ph_t = 0.5; _phone_poll()
 	var racing := mode == "race"
 	var steer := 0.0; var thr := 0.0; var sprint := false
 	if racing:
 		steer = (1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)
 		thr = (1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)
 		sprint = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_SHIFT)
+		if phone:
+			hud.tilt = float(JavaScriptBridge.eval("PH.steer()", true)) if web else (0.3 if shot.get("tilt", "") == "on" else 99.0)
+			steer = clampf(steer + hud.p_steer + (hud.tilt if hud.tilt < 90.0 else 0.0), -1.0, 1.0); thr = clampf(thr + hud.p_thr, -1.0, 1.0); sprint = sprint or hud.p_sprint
+			look = look.lerp(hud.p_look, 1.0 - exp(-dt * 10.0))
 	if (mode != "paused" and mode != "results") or f.size() < 16: _tick(dt, steer, thr, sprint)
 	if f.size() < 16: return
 	var head := int(st.get("head", 16)); var per := int(st.get("per", 12))
@@ -345,6 +391,7 @@ func _cam_follow(r: Rider, id: int, dt: float) -> void:
 func _start(opts: Dictionary) -> void:
 	if opts.has("h2h") and not (str(net.get("mode", "solo")) == "host" and bool(net.get("linked", false))): return      # only a host with a rival linked can start
 	last_opts = opts
+	if phone and web: JavaScriptBridge.eval("PH.go()", true)
 	if web: _new_race(opts)
 	if opts.has("prog"): last_opts = {"prog": true, "startRider": opts.get("startRider", "R")}      # a restart carries on with the programme in hand
 	menu.show_step("")
@@ -376,6 +423,7 @@ func _after(what: String) -> void:
 	if what == "pick": menu.show_step("event")
 
 func _unhandled_input(e: InputEvent) -> void:
+	if phone and e is InputEventMouse: return      # fingers are read in phone_hud.gd
 	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (mode == "paused" and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0)):
 		look.x = clampf(look.x + e.relative.x * 0.0035, deg_to_rad(-150), deg_to_rad(150))
 		look.y = clampf(look.y - e.relative.y * 0.0030, deg_to_rad(-45), deg_to_rad(35))
@@ -406,13 +454,14 @@ func _key(k: int) -> void:
 				elif not (_is_h2h() and not bool(net.get("linked", false))):      # no carrying on while the rival is away
 					if tut_hold:      # the lesson's own pause: tell the bridge to carry on (what comes next, a cut to a later moment say, happens there)
 						var more = JavaScriptBridge.eval("SD.tutGo() ? 1 : 0", true); slow_t = 0.0
-						var j2 = JSON.parse_string(str(JavaScriptBridge.eval("SD.slow()", true)))
+						var j2 = JSON.parse_string(str(JavaScriptBridge.eval(_js("SD.slow()"), true)))
 						if j2 is Dictionary: slow = j2
 						if more != null and int(more) == 1: return      # a step that was only to read: the next card is up already, and the race stays still
 						tut_hold = false
 						var tw2 = slow.get("tut")
 						if tw2 is Dictionary: tw2["hold"] = null
 					mode = "race"; net_auto = false
+					if phone and web: JavaScriptBridge.eval("PH.centre()", true)
 			elif k == KEY_N:
 				if _is_tut() and not _is_guest():
 					_tut_list(); return
