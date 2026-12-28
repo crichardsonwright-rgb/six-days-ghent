@@ -24,7 +24,7 @@ try:
         st = lambda: pg.evaluate('() => { const R = SD.R, a = R.player.active; return { ev: R.event, auto: !!R.opts.autopilot, t: +R.time.toFixed(1), thr: a && a.throttle, h: a && a.h, spr: a && a.sprint, called: !!(R.player.relay && R.player.relay.called), last: R.lastQte && R.lastQte.quality, fin: R.finished }; }')
         skip = lambda s: pg.evaluate('s => { const R = SD.R; let n = 0; while (R.time < s && n++ < 9000) SIM.step(R, 0.025, {}); }', s)
         time.sleep(4); shot('1home')
-        tap(120, 130); shot('2type'); tap(200, 215); shot('3event'); tap(120, 120); shot('4setup')
+        tap(120, 185); shot('2type'); tap(200, 215); shot('3event'); tap(120, 120); shot('4setup')
         tap(750, 338, 4); s = st(); ok('menus start a Madison by touch', s['ev'] == 'madison' and not s['auto'], s)
         skip(6); time.sleep(1); shot('5race')
         a = st(); down(1, 78, 314); move(1, 78, 262); time.sleep(2); m = st(); ok('pad up raises effort', m['thr'] > a['thr'], (a['thr'], m['thr']))
@@ -47,11 +47,11 @@ try:
         pg.evaluate('() => { const R = SD.R; let n = 0; while (!R.finished && n++ < 400000) SIM.step(R, 0.025, {}); }'); time.sleep(7); ok('race finished', st()['fin']); shot('12results')
         # a lesson: its cards by touch
         pg.goto('http://localhost:8767/index.html?phone=1'); pg.wait_for_function('typeof SD !== "undefined" && SD.R', timeout=120000); time.sleep(4)
-        tap(660, 130); shot('13lessons'); tap(120, 110, 4); shot('14brief'); tap(318, 275, 3); time.sleep(8); shot('15step')
+        tap(660, 185); shot('13lessons'); tap(120, 110, 4); shot('14brief'); tap(318, 275, 3); time.sleep(8); shot('15step')
         for n, js in (('16elim', 'elim'), ('17flying', 'flying')):
             pg.goto('http://localhost:8767/index.html?phone=1&start=' + js); pg.wait_for_function('typeof SD !== "undefined" && SD.R && !SD.R.opts.autopilot', timeout=120000); time.sleep(3); skip(4); shot(n)
         pg.evaluate('() => { const R = SD.R; let n = 0; while (!(R.qte && R.qte.t >= R.qte.ideal - 0.4) && n++ < 9000) SIM.step(R, 0.025, {}); }'); pg.screenshot(path='/tmp/ph_18release.png')
-        pg.goto('http://localhost:8767/index.html?phone=1#local'); pg.wait_for_function('typeof SD !== "undefined" && SD.R', timeout=120000); time.sleep(4); tap(420, 150); shot('19mp')
+        pg.goto('http://localhost:8767/index.html?phone=1#local'); pg.wait_for_function('typeof SD !== "undefined" && SD.R', timeout=120000); time.sleep(4); tap(420, 185); shot('19mp')
         pg2 = b.new_page(viewport={'width': 800, 'height': 450}); pg2.goto('http://localhost:8767/index.html'); pg2.wait_for_function('typeof SD !== "undefined" && SD.R', timeout=120000); time.sleep(4); ok('a laptop is not a phone', pg2.evaluate('!PH.on')); pg2.screenshot(path='/tmp/ph_laptop.png')
         errs = [l for l in logs if ('ERROR' in l or l.startswith('error')) and 'TUNNEL' not in l]; ok('no errors in the console', not errs, errs[:6])
         b.close()

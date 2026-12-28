@@ -305,7 +305,7 @@ func _draw() -> void:
 	if is_tt:
 		# a time trial: no laps or sprints to count. One panel in their place, in the app's words (ttText): what stage you are at, the figure that matters, and what to do
 		_panel(Rect2(18, 16, 236, 134))
-		_txt(Vector2(30, 37), str(st.get("event", "")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
+		_txt(Vector2(30, 37), str(st.get("event", "")).to_upper(), 12, Color(1, 0.82, 0.3))
 		if tt is Dictionary:
 			var big := str(tt.big); var ph := str(tt.phase)
 			if ph == "windup" and pid >= 0 and head + pid * per + per <= f.size():
@@ -325,12 +325,12 @@ func _draw() -> void:
 		if tu is Dictionary: lap_txt = "PRACTICE"      # a lesson: the race's own lap count means nothing here
 		_txt(Vector2(30, 42), lap_txt, 24)
 		_txt(Vector2(150, 40), (_fmt(float(slow.get("clock", 0.0)) - t) + " left") if timed else _fmt(t), 15, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, 92)
-		_txt(Vector2(30, 64), _tut_tag(tu) if tu is Dictionary else str(st.get("event", "Madison")).to_upper() + ("" if bool(st.get("crashes", true)) else "  ·  crashes off"), 12, Color(1, 0.82, 0.3))
+		_txt(Vector2(30, 64), _tut_tag(tu) if tu is Dictionary else str(st.get("event", "Madison")).to_upper(), 12, Color(1, 0.82, 0.3))
 		# the next sprint: what it is, and how far away. Amber inside two laps, flashing red inside one, green while it is on
 		# eliminations: one more line in the box, for where you are on the road; everything under it moves down to make room
 		_panel(Rect2(18, 80, 236, 70 + ex))
 		if t < 0.0:
-			_txt(Vector2(18, 99), "ROLLING START · 80% to the line", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
+			_txt(Vector2(18, 99), "ROLLING START", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
 			_txt(Vector2(18, 138), str(int(ceil(-t))), 34, Color(0.96, 0.62, 0.04), HORIZONTAL_ALIGNMENT_CENTER, 236)
 		elif tu is Dictionary and bool(tu.get("quiet", false)):
 			# a scripted lesson has no sprint coming: the box shows the one figure the lesson is about (a gap, a count, a window)
@@ -340,7 +340,7 @@ func _draw() -> void:
 				_txt(Vector2(18, 138), str(bx.get("big", "")), 34, Color.html(str(bx.get("col", "#e6e9ee"))), HORIZONTAL_ALIGNMENT_CENTER, 236)
 			else:
 				_txt(Vector2(18, 99), "NEXT SPRINT", 12, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
-				_txt(Vector2(18, 134), "none in this lesson", 17, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
+				_txt(Vector2(18, 134), "None", 17, Color(0.67, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 236)
 		else:
 			var laps_to := f[29] / Geo.LAP if f.size() >= 32 else 0.0
 			var live := f.size() >= 32 and f[30] > 0.5
@@ -351,7 +351,7 @@ func _draw() -> void:
 			if el is Dictionary and mode == "race" and not bool(el.final) and int(el.p) > 0:
 				var ep := int(el.p); var en := int(el.n); var last := ep == en
 				var ec := (Color(0.94, 0.27, 0.27) if blink else Color(0.99, 0.65, 0.65)) if last else (Color(0.96, 0.62, 0.04) if ep >= en - 1 else Color(0.13, 0.77, 0.37))
-				_txt(Vector2(18, 166), "YOU ARE LAST — MOVE UP" if last else "you are %d of %d" % [ep, en], 15, ec, HORIZONTAL_ALIGNMENT_CENTER, 236)
+				_txt(Vector2(18, 166), "LAST: MOVE UP" if last else "You are %d of %d" % [ep, en], 15, ec, HORIZONTAL_ALIGNMENT_CENTER, 236)
 	_draw_map(Rect2(18, 156 + ex, 236, 128), t, head, per)
 	var rad_h := clampf(H - 382.0 - 292.0 - 10.0 - ex, 150.0, 300.0)
 	if pid >= 0: _draw_radar(Rect2(18, 292 + ex, 124, rad_h), pid, head, per)
@@ -369,10 +369,10 @@ func _draw() -> void:
 		if lt != "": _txt(Vector2(W / 2 - lw / 2, 64), lt, 17, Color.html(str(ln.col)), HORIZONTAL_ALIGNMENT_CENTER, lw)
 		# two players: which team is yours (the app's banner under the top line)
 		if bool(st.get("h2h", false)):
-			var bt := "HEAD TO HEAD · you ride team %d" % int(st.get("player", 7))
+			var bt := "YOU ARE TEAM %d" % int(st.get("player", 7))
 			if int(st.get("turn", 0)) > 0:      # a time trial: you take turns
-				if bool(st.get("watch", false)): bt = "HEAD TO HEAD · watching team %d's run · %s" % [int(st.get("riding", 0)), "you ride next" if int(st.turn) == 1 else "you have ridden"]
-				else: bt = "HEAD TO HEAD · your run (team %d) · %s" % [int(st.get("own", 7)), "your rival rides next" if int(st.turn) == 1 else "your rival has ridden"]
+				if bool(st.get("watch", false)): bt = "WATCHING TEAM %d%s" % [int(st.get("riding", 0)), " · YOU ARE NEXT" if int(st.turn) == 1 else ""]
+				else: bt = "YOUR RUN"
 			var bw := _font.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0; var by := 82.0 if lt != "" else 56.0
 			_panel(Rect2(W / 2 - bw / 2, by, bw, 22), Color(0.13, 0.77, 0.37, 0.85), 6)
 			_txt(Vector2(W / 2 - bw / 2, by + 16), bt, 13, Color(0.07, 0.07, 0.07), HORIZONTAL_ALIGNMENT_CENTER, bw)
@@ -399,9 +399,9 @@ func _draw() -> void:
 		var x := W - 438.0; var y := 16.0; var rh := 25.0; var hc := Color(0.55, 0.59, 0.65)
 		_panel(Rect2(x, y, 420, 50 + rh * road.size()))
 		# two heading lines: what the order of the rows means, then a heading for each column (NO. is the number on the rider's back, RACE the standing in the race)
-		_txt(Vector2(x + 12, y + 18), "ORDER ON THE ROAD · front first", 12, Color(0.78, 0.81, 0.85)); _txt(Vector2(x + 208, y + 18), "RACE = standing", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 200)
+		_txt(Vector2(x + 12, y + 18), "ON THE TRACK", 12, Color(0.78, 0.81, 0.85))
 		_txt(Vector2(x + 22, y + 38), "NO.", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 28); _txt(Vector2(x + 56, y + 38), "RIDER", 12, hc); _txt(Vector2(x + 142, y + 38), "KM/H", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40)
-		_txt(Vector2(x + 186, y + 38), "LAPS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40); _txt(Vector2(x + 226, y + 38), "PTS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 36); _txt(Vector2(x + 274, y + 38), "RACE", 12, hc); _txt(Vector2(x + 312, y + 38), "STATUS", 12, hc)
+		_txt(Vector2(x + 186, y + 38), "LAPS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 40); _txt(Vector2(x + 226, y + 38), "PTS", 12, hc, HORIZONTAL_ALIGNMENT_RIGHT, 36); _txt(Vector2(x + 274, y + 38), "RANK", 12, hc); _txt(Vector2(x + 312, y + 38), "STATUS", 12, hc)
 		for i in road.size():
 			var r: Dictionary = road[i]; var yy := y + 46 + rh * i
 			if r.me: _panel(Rect2(x + 4, yy, 412, rh - 2), Color(0.23, 0.51, 0.96, 0.3), 5)
@@ -415,8 +415,8 @@ func _draw() -> void:
 			_txt(Vector2(x + 226, yy + 18), str(int(r.pts)), 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_RIGHT, 36)
 			_txt(Vector2(x + 274, yy + 18), _ord(int(r.rank)), 13, hc)
 			var sx := str(r.status); var sc := hc
-			if sx.contains("attack") or sx.contains("move") or sx.contains("across") or sx.contains("away"): sc = Color(0.98, 0.75, 0.14)
-			elif sx.contains("conceded"): sc = Color(0.29, 0.87, 0.5)
+			if sx.contains("attack") or sx.contains("move") or sx.contains("joining") or sx.contains("away") or sx in ["working", "helping", "sitting on", "leading"]: sc = Color(0.98, 0.75, 0.14)
+			elif sx.contains("a lap"): sc = Color(0.29, 0.87, 0.5)
 			elif sx.contains("chasing"): sc = Color(0.58, 0.77, 0.99)
 			elif sx.contains("down") or sx.contains("out") or sx.contains("blown") or sx.contains("dropped") or sx.contains("elim"): sc = Color(0.97, 0.44, 0.44)
 			_txt(Vector2(x + 312, yy + 18), "YOU" if r.me else sx.left(13), 13, Color(1, 0.82, 0.3) if r.me else sc)
@@ -455,7 +455,7 @@ func _draw() -> void:
 			var cd := f[23]
 			if cd >= 0.0 and (f[15] > 0.5 or f[6] > 0.5): _txt(Vector2(366, H - 26), "CHANGE IN %d m" % int(round(cd)), 12, Color(0.5, 0.8, 1.0) if fmod(now, 0.6) < 0.45 else Color(1, 1, 1))
 			elif cd >= 0.0: _txt(Vector2(400, H - 26), "%d m ahead" % int(round(cd)), 11, Color(0.65, 0.7, 0.8))
-			elif is_tt and tt is Dictionary and bool(tt.follow): _txt(Vector2(384, H - 26), "on your wheel", 11, Color(0.65, 0.7, 0.8))
+			elif is_tt and tt is Dictionary and bool(tt.follow): _txt(Vector2(384, H - 26), "behind you", 11, Color(0.65, 0.7, 0.8))
 		_txt(Vector2(26, H - 34), "%.0f" % (v * 3.6), 50); _txt(Vector2(122, H - 34), "km/h", 14, Color(0.7, 0.75, 0.85))
 		# status chips
 		var cy := H - 118.0
@@ -468,8 +468,8 @@ func _draw() -> void:
 		if fl & 8: cy = _chip(cy, "blown", "BOXED IN", Color(1, 0.55, 0.2))
 		if f[15] > 0.5 and not solo: cy = _chip(cy, "change", "CHANGE CALLED", Color(0.5, 0.8, 1.0))
 		if kick > 0.0: cy = _chip(cy, "sprint", "SLINGSHOT", Color(0.4, 0.75, 1.0))
-		elif ch > 0.3: cy = _chip(cy, "sling", "SLINGSHOT READY  ·  pull out", Color(0.3, 0.62, 1.0).lerp(Color(0.72, 0.9, 1.0), 0.5 + 0.5 * sin(now * 6.6)), minf(ch, 1.0))      # blue, pulsing in time with the edge of the view
-		elif ch > 0.04: cy = _chip(cy, "sling", "WINDING UP", Color(0.4, 0.75, 1.0), minf(ch, 1.0))
+		elif ch > 0.3: cy = _chip(cy, "sling", "SLINGSHOT READY", Color(0.3, 0.62, 1.0).lerp(Color(0.72, 0.9, 1.0), 0.5 + 0.5 * sin(now * 6.6)), minf(ch, 1.0))      # blue, pulsing in time with the edge of the view
+		elif ch > 0.04: cy = _chip(cy, "sling", "CHARGING", Color(0.4, 0.75, 1.0), minf(ch, 1.0))
 		if f[27] > 0.0 and f[28] * 3.6 >= 2.0: cy = _chip(cy, "dive", "DROP IN  +%d" % int(round(f[28] * 3.6)), Color(0.98, 0.75, 0.14))
 		# the edge of your vision: blue while a slingshot is wound up, streaks while a kick or a dive is on
 		if kick <= 0.0 and ch >= 0.15 and t >= 0.0: _edge(Color(0.3, 0.55, 1.0), (0.2 + 0.4 * minf(1.0, ch)) * (0.72 + 0.28 * sin(now * 6.6)))
@@ -479,7 +479,7 @@ func _draw() -> void:
 	if f[6] > 0.5 and f[8] > 0.0:
 		var qw := 520.0; var qx := W / 2 - qw / 2; var qy := H * 0.36
 		_panel(Rect2(qx - 16, qy - 40, qw + 32, 84), Color(0.04, 0.05, 0.08, 0.85))
-		_txt(Vector2(qx, qy - 12), "RELEASE — press X as you reach the line" if is_tt else "HAND SLING: press X on the gold", 18, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, qw)
+		_txt(Vector2(qx, qy - 12), "Press X on the line" if is_tt else "Press X on the gold", 18, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, qw)
 		_bar(Rect2(qx, qy, qw, 26), 0.0, Color.WHITE)
 		var g0 := (f[9] - f[10]) / f[8]; var g1 := (f[9] + f[10]) / f[8]; var p0 := (f[9] - f[11]) / f[8]; var p1 := (f[9] + f[11]) / f[8]
 		draw_rect(Rect2(qx + qw * g0, qy, qw * (g1 - g0), 26), Color(0.35, 0.8, 0.45)); draw_rect(Rect2(qx + qw * p0, qy, qw * (p1 - p0), 26), Color(1, 0.82, 0.3))
@@ -501,7 +501,6 @@ func _draw() -> void:
 		_txt(Vector2(W / 2 - tw / 2, 126 + es * 0.62), str(e.text), es, Color(1, 1, 1, a) if crash else Color(kc, a), HORIZONTAL_ALIGNMENT_CENTER, tw)
 	if t < 0.0 and mode == "race":
 		_txt(Vector2(0, H * 0.3), str(int(ceil(-t))), 120, Color(1, 1, 1, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
-		_txt(Vector2(0, H * 0.3 + 40), "ROLLING START · everyone at 80% until the line", 20, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, W)
 		var tus = st.get("tut")
 		if tus is Dictionary and str(tus.get("sit", "")) != "":
 			var sl := "Situation: " + str(tus.sit); var sw := _font.get_string_size(sl, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 44.0
@@ -512,25 +511,25 @@ func _draw() -> void:
 		_txt(Vector2(W / 2 - 150, 48), "PAUSED", 26, Color(0.05, 0.05, 0.08), HORIZONTAL_ALIGNMENT_CENTER, 300)
 		if bool(st.get("prog", false)):
 			_panel(Rect2(W / 2 - 290, 70, 580, 34), Color(0.04, 0.05, 0.08, 0.85), 12)
-			_txt(Vector2(W / 2 - 290, 93), "Quitting now keeps your progress up to the start of this event.", 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 580)
+			_txt(Vector2(W / 2 - 290, 93), "If you quit, you will restart from this event.", 15, Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 580)
 		if st.get("tut") is Dictionary:
 			var tw4 = slow.get("tut")
 			if tw4 is Dictionary and tw4.get("hold") is Dictionary: _draw_hold(W, H, tw4.hold)
 			else: _draw_brief(W, H, st.tut, t)
 			return
-		var keys := ["P or the button    carry on", "drag the mouse    look round", "C    camera: %s" % cam_name, "T    restart this event", "N    quit to the main menu", "", "W / S    effort up / down", "A / D    steer down / up the track", "SPACE or SHIFT    sprint"]
+		var keys := ["P    resume", "Mouse    look round", "C    camera: %s" % cam_name, "T    restart", "N    main menu", "", "W / S    effort", "A / D    steer", "Space or Shift    sprint"]
 		if bool(st.get("h2h", false)):
 			# two players: either can pause and carry on, only the host can restart; and why it is paused, if the link has gone
 			var guest := str(net.get("mode", "")) == "guest"
-			keys[3] = "N    leave the race (unlinks the two laptops)" if guest else "T    restart this event"
-			keys[4] = "" if guest else "N    quit to the Multiplayer screen"
+			keys[3] = "N    leave" if guest else "T    restart"
+			keys[4] = "" if guest else "N    quit to Multiplayer"
 			if guest: keys.remove_at(4)
-			var why := str(net.get("status", "")) if str(net.get("kind", "")) == "red" else "Paused for both of you. Either of you can carry on with P."
+			var why := str(net.get("status", "")) if str(net.get("kind", "")) == "red" else "Paused for both riders."
 			_panel(Rect2(W / 2 - 330, 70, 660, 34), Color(0.04, 0.05, 0.08, 0.85), 12)
 			_txt(Vector2(W / 2 - 330, 93), why, 15, Color(0.97, 0.44, 0.44) if str(net.get("kind", "")) == "red" else Color(0.9, 0.91, 0.93), HORIZONTAL_ALIGNMENT_CENTER, 660)
-		if is_tt: keys.append("X    release your rider as you reach the line")
-		elif not solo: keys.append_array(["R    call a change", "X    hand sling"])
-		keys.append_array(["click, then mouse    look round (right click re-centres)", "F    full screen"])
+		if is_tt: keys.append("X    release your partner")
+		elif not solo: keys.append_array(["R    change", "X    hand sling"])
+		keys.append("F    full screen"); keys.insert(2, "Right click    look ahead")
 		_panel(Rect2(W - 478, H - 60 - keys.size() * 24, 460, keys.size() * 24 + 30), Color(0.04, 0.05, 0.08, 0.92))
 		for i in keys.size(): _txt(Vector2(W - 460, H - 36 - (keys.size() - i) * 24 + 12), keys[i], 15, Color(1, 1, 1, 0.9))
 
@@ -551,9 +550,9 @@ func _draw_results_six(W: float, H: float, res: Dictionary) -> void:
 		_txt(Vector2(xl, y + 94), str(res.mine), 17)
 		var ty := y + 122; var tc: bool = res.timeCol; var bare := bool(res.get("bare", false))
 		_txt(Vector2(xl, ty), "#", 12, grey); _txt(Vector2(xl + 36, ty), "TEAM", 12, grey)
-		if not bare: _txt(Vector2(xl + 340, ty), "TIME" if tc else "LAPS IN RACE", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
-		if not tc and not bare: _txt(Vector2(xl + 460, ty), "RACE POINTS", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 100)
-		_txt(Vector2(xl + 560, ty), "TO OVERALL", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+		if not bare: _txt(Vector2(xl + 340, ty), "TIME" if tc else "LAPS", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+		if not tc and not bare: _txt(Vector2(xl + 460, ty), "POINTS", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 100)
+		_txt(Vector2(xl + 560, ty), "OVERALL", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
 		for i in rows.size():
 			var r: Dictionary = rows[i]; var yy := ty + 8 + rh * i; var by := yy + 18
 			if r.me: _panel(Rect2(xl - 10, yy, colw, rh - 2), Color(0.23, 0.51, 0.96, 0.3), 5)
@@ -565,7 +564,7 @@ func _draw_results_six(W: float, H: float, res: Dictionary) -> void:
 			_txt(Vector2(xl + 560, by), str(r.c), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 120)
 		var ry := ty + 8 + rh * rows.size() + 30
 		_txt(Vector2(xl, ry), "Your riders", 19, amber)
-		_txt(Vector2(xl + 150, ry), "TANK AT THE START", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 300); _txt(Vector2(xl + 480, ry), "LEFT AT THE END", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 200)
+		_txt(Vector2(xl + 150, ry), "ENERGY AT START", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 300); _txt(Vector2(xl + 480, ry), "ENERGY AT FINISH", 12, grey, HORIZONTAL_ALIGNMENT_RIGHT, 200)
 		var rr: Array = res.riders
 		for i in rr.size():
 			var q: Dictionary = rr[i]; var qy := ry + 26 + 23 * i
@@ -613,9 +612,9 @@ func _draw_results(W: float, H: float) -> void:
 	var ty := y + 160; var tc: bool = res.timeCol
 	_txt(Vector2(x0, ty), "#", 13, grey); _txt(Vector2(x0 + 44, ty), "TEAM", 13, grey)
 	var bare := bool(res.get("bare", false))      # an elimination scores no laps or points: those two columns are left out
-	if not bare: _txt(Vector2(x0 + 470, ty), "TIME" if tc else "LAPS IN RACE", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
-	if not tc and not bare: _txt(Vector2(x0 + 600, ty), "RACE POINTS", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 110)
-	_txt(Vector2(x0 + 720, ty), "TO OVERALL", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 140)
+	if not bare: _txt(Vector2(x0 + 470, ty), "TIME" if tc else "LAPS", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 120)
+	if not tc and not bare: _txt(Vector2(x0 + 600, ty), "POINTS", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 110)
+	_txt(Vector2(x0 + 720, ty), "OVERALL", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 140)
 	for i in rows.size():
 		var r: Dictionary = rows[i]; var yy := ty + 12 + rh * i
 		if r.me: _panel(Rect2(x0 - 12, yy, cw + 24, rh - 2), Color(0.23, 0.51, 0.96, 0.3), 6)
@@ -628,7 +627,7 @@ func _draw_results(W: float, H: float) -> void:
 		_txt(Vector2(x0 + 720, by), str(r.c), 19, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 140)
 	var ry := ty + 12 + rh * rows.size() + 34
 	_txt(Vector2(x0, ry), "Your riders", 22, Color(1, 0.82, 0.3))
-	_txt(Vector2(x0, ry + 26), "RIDER", 13, grey); _txt(Vector2(x0 + 420, ry + 26), "TANK AT THE START", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 200); _txt(Vector2(x0 + 660, ry + 26), "LEFT AT THE END", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 200)
+	_txt(Vector2(x0, ry + 26), "RIDER", 13, grey); _txt(Vector2(x0 + 420, ry + 26), "ENERGY AT START", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 200); _txt(Vector2(x0 + 660, ry + 26), "ENERGY AT FINISH", 13, grey, HORIZONTAL_ALIGNMENT_RIGHT, 200)
 	var rr: Array = res.riders
 	for i in rr.size():
 		var q: Dictionary = rr[i]; var qy := ry + 52 + 26 * i
@@ -675,9 +674,9 @@ func _draw_tut(W: float, y0: float, tw: Dictionary) -> void:
 	if msg != "" and over == null: y += _para(Vector2(x + 14, y + 2), msg, 14, Color(0.58, 0.77, 0.99), wd - 28.0) + 10.0
 	if over != null:
 		var good := str(over) == "done"
-		_txt(Vector2(x + 14, y + 24), "LESSON COMPLETE" if good else "NOT THIS TIME", 20, Color(0.29, 0.87, 0.5) if good else Color(0.98, 0.75, 0.14)); y += 34.0
+		_txt(Vector2(x + 14, y + 24), "LESSON COMPLETE" if good else "TRY AGAIN", 20, Color(0.29, 0.87, 0.5) if good else Color(0.98, 0.75, 0.14)); y += 34.0
 		if note != "": y += _para(Vector2(x + 14, y), note, 14, Color(0.9, 0.91, 0.93), wd - 28.0) + 6.0
-		if waiting: _txt(Vector2(x + 14, y + 16), "waiting for your rival to finish  ·  P then N to leave", 13, Color(0.65, 0.7, 0.8))
+		if waiting: _txt(Vector2(x + 14, y + 16), "Waiting for your rival", 13, Color(0.65, 0.7, 0.8))
 
 ## "LESSON 2 OF 6" or "TACTICS 2 OF 5": which lesson of its set
 func _tut_tag(tu: Dictionary) -> String:
@@ -741,15 +740,15 @@ func _draw_hold(W: float, H: float, hd: Dictionary) -> void:
 	var y := y0 + 92.0
 	for p in text: y += _para(Vector2(x + 34, y), str(p), 18, Color(0.86, 0.88, 0.92), inner) + 12.0
 	if tasks.size() > 0:
-		_txt(Vector2(x + 34, y + 26), "What to do next", 20, Color(1, 0.82, 0.3)); y += 40.0
+		_txt(Vector2(x + 34, y + 26), "Next tasks", 20, Color(1, 0.82, 0.3)); y += 40.0
 		for i in tasks.size(): y += _para(Vector2(x + 34, y), "%d.  %s" % [i + 1, str(tasks[i])], 16, Color.WHITE, inner) + 6.0
 	if task != "":
 		_txt(Vector2(x + 34, y + 24), "Your turn", 18, Color(1, 0.82, 0.3)); y += 36.0
 		y += _para(Vector2(x + 34, y), task, 18, Color.WHITE, inner) + 8.0
 	if foot != "": y += _para(Vector2(x + 34, y + 4), foot, 15, Color(0.58, 0.77, 0.99), inner) + 10.0
 	_panel(Rect2(x + 34, y + 14, 300, 30), Color(0.15, 0.39, 0.92), 8)
-	_txt(Vector2(x + 34, y + 35), ("ENTER to try it" if task != "" else "ENTER for the next step") if stepped else "ENTER or P to carry on", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
-	_txt(Vector2(x + 350, y + 35), "T start again  ·  N leave", 14, Color(0.6, 0.64, 0.7))
+	_txt(Vector2(x + 34, y + 35), ("ENTER: start" if task != "" else "ENTER: next") if stepped else "ENTER: resume", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	_txt(Vector2(x + 350, y + 35), "T restart  ·  N quit", 14, Color(0.6, 0.64, 0.7))
 
 ## the lesson's few lines to read, shown before it starts and whenever it is paused
 func _draw_brief(W: float, H: float, tu: Dictionary, t: float) -> void:
@@ -757,9 +756,9 @@ func _draw_brief(W: float, H: float, tu: Dictionary, t: float) -> void:
 	var text: Array = tu.get("text", []); var tasks: Array = tu.get("tasks", [])
 	var h := 104.0
 	for p in text: h += _wrap_h(str(p), 18, inner) + 12.0
-	h += 40.0
+	if int(tu.get("steps", 0)) == 0: h += 40.0
 	for i in tasks.size(): h += _wrap_h("%d.  %s" % [i + 1, str(tasks[i])], 16, inner) + 6.0
-	h += 78.0
+	h += 90.0
 	var y0 := maxf(112.0, (H - h) / 2.0)
 	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
 	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  %s" % _tut_tag(tu), 13, Color(1, 0.82, 0.3))
@@ -767,28 +766,28 @@ func _draw_brief(W: float, H: float, tu: Dictionary, t: float) -> void:
 	var y := y0 + 104.0
 	for p in text: y += _para(Vector2(x + 34, y), str(p), 18, Color(0.86, 0.88, 0.92), inner) + 12.0
 	var nst := int(tu.get("steps", 0))
-	_txt(Vector2(x + 34, y + 26), "%d short steps. Each one stops to explain, then you try it." % nst if nst > 0 else "What to do", 20, Color(1, 0.82, 0.3)); y += 40.0
+	if nst == 0:
+		_txt(Vector2(x + 34, y + 26), "Tasks", 20, Color(1, 0.82, 0.3)); y += 40.0
 	for i in tasks.size(): y += _para(Vector2(x + 34, y), "%d.  %s" % [i + 1, str(tasks[i])], 16, Color.WHITE, inner) + 6.0
-	if str(tu.get("sit", "")) != "": _txt(Vector2(x + 430, y + 28), "You start " + str(tu.sit), 14, Color(1, 0.82, 0.3))
 	_txt(Vector2(x + 34, y + 28), str(tu.get("keys", "")), 14, Color(0.6, 0.64, 0.7))
-	var go := "ENTER or P to start" if t < -4.9 else "ENTER or P to carry on"
+	var go := "ENTER: start" if t < -4.9 else "ENTER: resume"
 	_panel(Rect2(x + 34, y + 40, 300, 30), Color(0.15, 0.39, 0.92), 8)
 	_txt(Vector2(x + 34, y + 61), go, 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 300)
-	_txt(Vector2(x + 350, y + 61), "T start again  ·  N leave  ·  C camera: %s" % cam_name, 14, Color(0.6, 0.64, 0.7))
+	_txt(Vector2(x + 350, y + 61), "T restart  ·  N quit  ·  C camera: %s" % cam_name, 14, Color(0.6, 0.64, 0.7))
 
 ## how the lesson went, in place of a results card
 func _draw_tut_result(W: float, H: float, tw: Dictionary) -> void:
 	var wd := 820.0; var x := W / 2 - wd / 2; var inner := wd - 68.0
 	var good := str(tw.get("over", "")) == "done"; var note := str(tw.get("note", "")); var fb: Array = tw.get("fb", [])
 	var nx = tw.get("next")
-	var last := "Next:  %s" % str(nx) if nx != null else "That was the last lesson. You are ready to race."
+	var last := "Next:  %s" % str(nx) if nx != null else "All lessons finished"
 	var h := 132.0 + (_wrap_h(note, 18, inner) + 14.0 if note != "" else 0.0)
 	for l in fb: h += _wrap_h(str(l), 17, inner) + 10.0
 	h += 52.0
 	var y0 := maxf(60.0, (H - h) / 2.0 - 40.0)
 	_panel(Rect2(x, y0, wd, h), Color(0.07, 0.085, 0.115, 0.95), 18)
 	_txt(Vector2(x + 34, y0 + 40), "TUTORIAL  ·  %s  ·  %s" % [_tut_tag(tw), str(tw.get("title", "")).to_upper()], 13, Color(1, 0.82, 0.3))
-	_txt(Vector2(x + 34, y0 + 92), "Lesson complete" if good else "Not this time", 40, Color(0.29, 0.87, 0.5) if good else Color(0.98, 0.75, 0.14))
+	_txt(Vector2(x + 34, y0 + 92), "Lesson complete" if good else "Try again", 40, Color(0.29, 0.87, 0.5) if good else Color(0.98, 0.75, 0.14))
 	var y := y0 + 118.0
 	if note != "": y += _para(Vector2(x + 34, y), note, 18, Color.WHITE, inner) + 14.0
 	for l in fb: y += _para(Vector2(x + 34, y), str(l), 17, Color(0.86, 0.88, 0.92), inner) + 10.0

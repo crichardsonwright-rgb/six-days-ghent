@@ -12,7 +12,7 @@ TT = event in ('flying', 'tt500')
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8765', '--directory', root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 K = 0.5   # the page is 800x450; the game lays itself out on 1600x900
-TILE = {'points': (800, 310), 'scratch': (1129, 310), 'elim': (471, 496), 'teamelim': (800, 496), 'flying': (1129, 496), 'tt500': (471, 682)}   # where each event's tile is on the event screen (rows are 186 apart)
+TILE = {'points': (800, 299), 'scratch': (1129, 299), 'elim': (471, 484), 'teamelim': (800, 484), 'flying': (1129, 484), 'tt500': (471, 670)}   # where each event's tile is on the event screen (rows are 186 apart)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])

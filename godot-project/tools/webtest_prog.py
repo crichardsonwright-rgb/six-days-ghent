@@ -10,7 +10,7 @@ time.sleep(1)
 K = 0.5   # the page is 800x450; the game lays itself out on 1600x900
 LOAD_HOME = (800, 572)       # the 'Load saved race' tile on the opening screen
 SPRINTER = (958, 737)        # the Sprinter choice under the results
-SAVE_QUIT = (662, 828)       # 'Save and quit' under the results
+SAVE_QUIT = (704, 828)       # 'Save and quit' under the results
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])

@@ -152,7 +152,7 @@ func _up(i: int, p: Vector2) -> void:
 
 # ---- drawing ----
 static func pw(t: String) -> String:
-	return t.replace("laptops", "devices").replace("laptop", "device").replace("clicks", "taps").replace("click ", "tap ").replace("Click ", "Tap ").replace("Press P to carry on", "Tap Carry on")
+	return t.replace("laptops", "devices").replace("laptop", "device").replace("clicks", "taps").replace("click ", "tap ").replace("Click ", "Tap ").replace("Press P to resume", "Tap Resume")
 
 func _w(t: String, s: int) -> float: return _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
 func _mid(r: Rect2, t: String, s: int, c := Color.WHITE) -> void: _txt(Vector2(r.position.x, r.get_center().y + s * 0.36), t, s, c, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
@@ -207,10 +207,10 @@ func _draw() -> void:
 	if ln is Dictionary and str(ln.txt) != "": y = _pill(y, str(ln.txt), 13, Color.html(str(ln.col)))
 	if bool(st.get("h2h", false)):
 		var bt := ""
-		if int(st.get("turn", 0)) > 0: bt = ("Watching team %d's run" % int(st.get("riding", 0))) if bool(st.get("watch", false)) else "Your run"
-		elif t < 8.0: bt = "Head to head · you ride team %d" % int(st.get("player", 7))
+		if int(st.get("turn", 0)) > 0: bt = ("Watching team %d" % int(st.get("riding", 0))) if bool(st.get("watch", false)) else "Your run"
+		elif t < 8.0: bt = "You are team %d" % int(st.get("player", 7))
 		if bt != "": y = _pill(y, bt, 11, Color(0.5, 0.95, 0.65))
-		if bool(net.get("lag", false)): y = _pill(y, "Link slow", 11, Color(0.07, 0.07, 0.07), Color(0.96, 0.62, 0.04, 0.9))
+		if bool(net.get("lag", false)): y = _pill(y, "Slow connection", 11, Color(0.07, 0.07, 0.07), Color(0.96, 0.62, 0.04, 0.9))
 	if tw is Dictionary: y = _task(y, tw)
 	if _toasts.size() > 0 and not _bar_up():
 		var e: Dictionary = _toasts[0]
@@ -222,7 +222,7 @@ func _draw() -> void:
 	_draw_combo(W, H, t)
 	if t < 0.0:
 		_bold(Vector2(0, H * 0.42), str(int(ceil(-t))), 64, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
-		_pill(H * 0.42 + 10, "Situation: " + str(tu.sit) if tu is Dictionary and str(tu.get("sit", "")) != "" else "Rolling start · 80% until the line", 13, Color(0.9, 0.93, 1.0))
+		_pill(H * 0.42 + 10, "Situation: " + str(tu.sit) if tu is Dictionary and str(tu.get("sit", "")) != "" else "Rolling start", 13, Color(0.9, 0.93, 1.0))
 	if _drawer: _draw_drawer(H)
 
 func _draw_card(t: float, head: int, per: int, pid: int) -> void:
@@ -252,7 +252,7 @@ func _draw_card(t: float, head: int, per: int, pid: int) -> void:
 			if tu is Dictionary: left = "Practice"
 			if f[30] > 0.5: right = "Sprint!"; rc = Color(0.3, 0.9, 0.5)
 			else:
-				var what := "line" if str(slow.get("spr", "")).begins_with("THE FINISH") else ("cut" if bool(st.get("elim", false)) else "sprint")
+				var what := "line" if str(slow.get("spr", "")).begins_with("FINISH") else ("cut" if bool(st.get("elim", false)) else "sprint")
 				right = ("%.1f to %s" % [laps_to, what]) if laps_to > 1.0 else "%d m to %s" % [int(round(f[29])), what]
 				if laps_to <= 1.0: rc = Color(1, 0.36, 0.33) if blink else Color(1, 0.7, 0.68)
 				elif laps_to <= 2.0: rc = AMB
@@ -320,18 +320,18 @@ func _draw_controls(pid: int) -> void:
 func _draw_chip(k: int) -> void:
 	var ch := f[k + 10]; var kick := f[22]; var t := ""; var c := Color.WHITE; var bg := Color(0.04, 0.05, 0.08, 0.8)
 	if kick > 0.0: t = "Slingshot"; c = Color(0.6, 0.85, 1.0)
-	elif ch > 0.3: t = "Slingshot ready · pull out"; bg = Color(0.07, 0.24, 0.6, 0.92).lerp(Color(0.15, 0.42, 0.95, 0.95), 0.5 + 0.5 * sin(now * 6.6))
+	elif ch > 0.3: t = "Slingshot ready"; bg = Color(0.07, 0.24, 0.6, 0.92).lerp(Color(0.15, 0.42, 0.95, 0.95), 0.5 + 0.5 * sin(now * 6.6))
 	elif int(f[k + 4]) & 8: t = "Boxed in"; c = Color(1, 0.65, 0.35)
-	elif ch > 0.04: t = "Winding up"; c = Color(0.55, 0.8, 1.0)
+	elif ch > 0.04: t = "Charging"; c = Color(0.55, 0.8, 1.0)
 	if t == "": return
 	var y := _card_r().end.y + 8.0; var w := _w(t, 13) + 26.0
 	_panel(Rect2(inl, y, w, 26), bg, 13); _bold(Vector2(inl + 13, y + 17), t, 13, c)
-	if ch > 0.04 and kick <= 0.0 and (t.begins_with("Winding") or t.begins_with("Slingshot r")): draw_rect(Rect2(inl + 13, y + 21, (w - 26) * minf(ch, 1.0), 2), c)
+	if ch > 0.04 and kick <= 0.0 and (t.begins_with("Charging") or t.begins_with("Slingshot r")): draw_rect(Rect2(inl + 13, y + 21, (w - 26) * minf(ch, 1.0), 2), c)
 
 func _sling_bar(W: float, y: float, is_tt: bool) -> void:
 	var qw := 320.0; var x := W / 2 - qw / 2
 	_panel(Rect2(x - 14, y, qw + 28, 64), Color(0.04, 0.05, 0.08, 0.86), 12)
-	_bold(Vector2(x, y + 20), "Tap Release as you reach the line" if is_tt else "Hand sling: tap Sling on the gold", 14, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, qw)
+	_bold(Vector2(x, y + 20), "Tap Release on the line" if is_tt else "Tap Sling on the gold", 14, Color(1, 0.82, 0.3), HORIZONTAL_ALIGNMENT_CENTER, qw)
 	var b := Rect2(x, y + 30, qw, 24); _panel(b, Color(1, 1, 1, 0.18), 5); var q := func(v: float) -> float: return x + qw * clampf(v / f[8], 0.0, 1.0)
 	draw_rect(Rect2(q.call(f[9] - f[10]), b.position.y, q.call(f[9] + f[10]) - q.call(f[9] - f[10]), 24), Color(0.35, 0.8, 0.45))
 	draw_rect(Rect2(q.call(f[9] - f[11]), b.position.y, q.call(f[9] + f[11]) - q.call(f[9] - f[11]), 24), Color(1, 0.82, 0.3))
@@ -342,7 +342,7 @@ func _task(y: float, tw: Dictionary) -> float:
 	var over = tw.get("over"); var tasks: Array = tw.get("tasks", []); var k := int(tw.get("k", 0)); var W := _vs().x
 	if f[0] <= 0.0: return y
 	var a := ""; var b := ""; var c := Color.WHITE
-	if over != null: a = "Lesson complete" if str(over) == "done" else "Not this time"; c = Color(0.4, 0.92, 0.55) if str(over) == "done" else AMB; b = str(tw.get("note", ""))
+	if over != null: a = "Lesson complete" if str(over) == "done" else "Try again"; c = Color(0.4, 0.92, 0.55) if str(over) == "done" else AMB; b = str(tw.get("note", ""))
 	elif k < tasks.size(): a = str(tasks[k]); b = str(tw.get("prog", ""))
 	if over == null and str(tw.get("msg", "")) != "": b += (" · " if b != "" else "") + str(tw.msg)
 	if a == "": return y
@@ -363,17 +363,17 @@ func _draw_drawer(H: float) -> void:
 			draw_circle(Vector2(x + 7, y - 5), 5.0, Color.html(r.color)); _txt(Vector2(x + 20, y), str(r.name), 13); _txt(Vector2(x + 300, y), str(r.time), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 100)
 		return
 	var road: Array = slow.get("road", []); var rh := minf(26.0, (H - 62.0) / maxf(1.0, road.size()))
-	_bold(Vector2(x, 26), "Order on the road, front first", 14); _txt(Vector2(x, 26), "tap to close", 11, hc, HORIZONTAL_ALIGNMENT_RIGHT, 400)
-	var cols := [["No.", 18, 24, true], ["Rider", 52, 90, false], ["km/h", 140, 34, true], ["Laps", 180, 34, true], ["Pts", 218, 32, true], ["Race", 262, 40, false], ["Status", 304, 100, false]]
+	_bold(Vector2(x, 26), "On the track", 14); _txt(Vector2(x, 26), "tap to close", 11, hc, HORIZONTAL_ALIGNMENT_RIGHT, 400)
+	var cols := [["No.", 18, 24, true], ["Rider", 52, 90, false], ["km/h", 140, 34, true], ["Laps", 180, 34, true], ["Pts", 218, 32, true], ["Rank", 262, 40, false], ["Status", 304, 100, false]]
 	for c in cols: _txt(Vector2(x + c[1], 46), c[0], 11, hc, HORIZONTAL_ALIGNMENT_RIGHT if c[3] else HORIZONTAL_ALIGNMENT_LEFT, c[2])
 	for i in road.size():
 		var r: Dictionary = road[i]; var y := 52.0 + rh * i; var by := y + rh / 2 + 5.0
 		if r.me: _panel(Rect2(x - 4, y, 408, rh - 1), Color(0.23, 0.51, 0.96, 0.4), 4)
 		draw_circle(Vector2(x + 8, by - 5), 5.0, Color.html(r.color))
 		var lp := int(r.laps); var sx := "YOU" if r.me else str(r.status); var sc := Color(0.78, 0.81, 0.85)
-		if r.me or sx.contains("attack") or sx.contains("move") or sx.contains("across") or sx.contains("away"): sc = AMB
+		if r.me or sx.contains("attack") or sx.contains("move") or sx.contains("joining") or sx.contains("away") or sx in ["working", "helping", "sitting on", "leading"]: sc = AMB
 		elif sx.contains("chas"): sc = Color(0.65, 0.8, 1.0)
-		elif sx.contains("conceded"): sc = Color(0.4, 0.9, 0.55)
+		elif sx.contains("a lap"): sc = Color(0.4, 0.9, 0.55)
 		elif sx.contains("down") or sx.contains("out") or sx.contains("blown") or sx.contains("dropped") or sx.contains("elim"): sc = Color(1, 0.6, 0.58)
 		var vals := [str(int(r.num)), str(r.name).left(11), ("%.0f" % float(r.kmh)) if r.riding else "–", ("+%d" % lp) if lp > 0 else str(lp), str(int(r.pts)), _ord(int(r.rank)), sx.left(14)]
 		for j in 7: _txt(Vector2(x + cols[j][1], by), vals[j], 13, sc if j == 6 else Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT if cols[j][3] else HORIZONTAL_ALIGNMENT_LEFT, cols[j][2])
@@ -387,20 +387,20 @@ func _k(k: int) -> Callable: return func() -> void: key.emit(k)
 func _pause_card(W: float, H: float) -> void:
 	var h2h := bool(st.get("h2h", false)); var guest := str(net.get("mode", "")) == "guest"
 	var x := inl + 164.0; var wd := minf(W - inr - 80.0 - x, 460.0); var note := ""
-	if h2h: note = pw(str(net.get("status", ""))) if str(net.get("kind", "")) == "red" else "Paused for both of you. Either of you can carry on."
-	elif bool(st.get("prog", false)): note = "Quitting now keeps your progress up to the start of this event."
+	if h2h: note = pw(str(net.get("status", ""))) if str(net.get("kind", "")) == "red" else "Paused for both riders."
+	elif bool(st.get("prog", false)): note = "If you quit, you will restart from this event."
 	if tilt_msg != "": note += ("  " if note != "" else "") + tilt_msg
 	var nh := _wrap_h(note, 12, wd - 32) + 8.0 if note != "" else 0.0
 	var ht := 50.0 + nh + 4 * 52.0 + 8.0; var y := maxf(8.0, (H - ht) / 2)
 	_panel(Rect2(x, y, wd, ht), Color(0.07, 0.085, 0.115, 0.95), 16); _bold(Vector2(x + 16, y + 32), "Paused", 21)
 	if note != "": _para(Vector2(x + 16, y + 44), note, 12, DIMT, wd - 32)
 	var yy := y + 48.0 + nh; var hw := (wd - 40.0) / 2; var x2 := x + 24.0 + hw
-	_tap(Rect2(x + 16, yy, wd - 32, 44), "Carry on", _k(KEY_P), true); yy += 52.0
+	_tap(Rect2(x + 16, yy, wd - 32, 44), "Resume", _k(KEY_P), true); yy += 52.0
 	_tap(Rect2(x + 16, yy, hw, 44), "View: " + cam_name, _k(KEY_C))
 	_tap(Rect2(x2, yy, hw, 44), "Tilt: " + {"off": "off", "on": "on", "rev": "on, reversed"}.get(tilt_mode, "off"), func() -> void: phone.emit("tilt")); yy += 52.0
 	_tap(Rect2(x + 16, yy, hw, 44), "Tilt sensitivity: " + {28: "low", 20: "medium", 13: "high"}.get(tilt_sens, "medium"), func() -> void: phone.emit("sens"))
-	if not guest: _tap(Rect2(x2, yy, hw, 44), "Restart event", _k(KEY_T))
-	yy += 52.0; _tap(Rect2(x + 16, yy, wd - 32, 44), "Leave the race" if guest else ("Quit to Multiplayer" if h2h else "Quit to main menu"), _k(KEY_N))
+	if not guest: _tap(Rect2(x2, yy, hw, 44), "Restart", _k(KEY_T))
+	yy += 52.0; _tap(Rect2(x + 16, yy, wd - 32, 44), "Leave" if guest else ("Quit to Multiplayer" if h2h else "Main menu"), _k(KEY_N))
 
 ## text set as large as fits the room there is
 func _sheet(x: float, y0: float, wd: float, room: float, parts: Array) -> void:
@@ -431,13 +431,13 @@ func _hold_card(W: float, H: float, hd: Dictionary) -> void:
 	for p in hd.get("tasks", []): parts.append(["%d.  %s" % [i, str(p)], -1, Color.WHITE]); i += 1
 	var task := str(hd.get("task", ""))
 	if task != "": parts.append(["Your turn: " + task, -1, AMB])
-	if str(hd.get("foot", "")) != "": parts.append([str(hd.foot).replace("Enter", "Carry on").replace("ENTER", "Carry on"), -2, Color(0.65, 0.8, 1.0)])
+	if str(hd.get("foot", "")) != "": parts.append([str(hd.foot).replace("Enter", "Resume").replace("ENTER", "Resume"), -2, Color(0.65, 0.8, 1.0)])
 	var top := 10.0; _pill_r = Rect2()
 	if news != "": top = _pill(10.0, news, 14, AMB) + 8.0
 	elif point == "top":
 		var ln = slow.get("line")
 		if ln is Dictionary and str(ln.txt) != "": top = _pill(10.0, str(ln.txt), 13, Color.html(str(ln.col))) + 8.0
-	var card := _sheet_card(W, H, top, parts, ("Try it" if task != "" else "Next step") if stepped else "Carry on")
+	var card := _sheet_card(W, H, top, parts, ("Start" if task != "" else "Next") if stepped else "Resume")
 	var pr := _tut_rect(point, W, H)
 	if point in ["news", "top"]: pr = _pill_r.grow(4.0) if _pill_r.size.x > 0.0 else Rect2()
 	elif point == "chips" and " ".join(PackedStringArray(hd.get("text", []))).to_lower().contains("slingshot"): pr = Rect2(inl, _card_r().end.y + 6.0, 150, 30)      # the slingshot's message comes up under the card
@@ -453,10 +453,10 @@ func _brief_card(W: float, H: float, tu: Dictionary, t: float) -> void:
 	var parts: Array = [[_tut_tag(tu).capitalize().replace(" Of ", " of "), -3, AMB], [str(tu.get("title", "")), 6, Color.WHITE]]
 	for p in tu.get("text", []): parts.append([str(p), -1, Color(0.86, 0.88, 0.92)])
 	var n := int(tu.get("steps", 0)); var i := 1
-	parts.append(["%d short steps. Each one stops to explain, then you try it." % n if n > 0 else "What to do", -1, AMB])
+	if n == 0: parts.append(["Tasks", -1, AMB])
 	for p in tu.get("tasks", []): parts.append(["%d.  %s" % [i, str(p)], -2, Color.WHITE]); i += 1
 	if str(tu.get("keys", "")) != "": parts.append([str(tu.keys), -3, DIMT])
-	_sheet_card(W, H, 10.0, parts, "Start" if t < -4.9 else "Carry on")
+	_sheet_card(W, H, 10.0, parts, "Start" if t < -4.9 else "Resume")
 
 func _tut_rect(what: String, W: float, H: float) -> Rect2:
 	var x := inl

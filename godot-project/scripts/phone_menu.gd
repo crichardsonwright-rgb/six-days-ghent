@@ -4,7 +4,7 @@ extends "res://scripts/menu.gd"
 
 signal phone_set(k: String, v: String)
 const PH := preload("res://scripts/phone_hud.gd")
-const TOUCH_HELP := "Left thumb: effort and steering. Right thumb: Sprint, Change and Sling. Drag the view to look round. Tap the map for the rider list."
+const TOUCH_HELP := "Left thumb: effort and steering. Right thumb: Sprint, Change and Sling. Tap the map for the rider list."
 var inl := 16.0
 var inr := 16.0
 var tilt := "off"
@@ -44,7 +44,7 @@ func _cw() -> float: return minf(get_viewport_rect().size.x - 2.0 * maxf(inl, in
 func _size(s: int) -> int: return {40: 21, 34: 20, 24: 15, 20: 14, 18: 13, 17: 13, 16: 12, 15: 12, 14: 12, 13: 11}.get(s, 12)
 func _words(t: String) -> String:
 	if t.begins_with("W / S effort"): return TOUCH_HELP
-	return PH.pw(t).replace("   F for full screen.", "")
+	return PH.pw(t)
 
 func _label(text: String, size: int, c := Color.WHITE, wrap := false) -> Label: return super(_words(text), _size(size), c, wrap)
 
@@ -98,8 +98,8 @@ func show_step(s: String) -> void:
 	_scroll.scroll_vertical = 0
 
 func _tilt_rows() -> Array:
-	var a := _setrow("Tilt steering", "Tip the phone like a steering wheel. Your thumb then only sets effort", "ph_tilt", [["off", "Off"], ["on", "On"], ["rev", "On, reversed"]], tilt)
-	var b := _setrow("Tilt sensitivity", "How far you tip for full steer", "ph_sens", [["28", "Low"], ["20", "Medium"], ["13", "High"]], sens)
+	var a := _setrow("Tilt steering", "Tip the phone to steer", "ph_tilt", [["off", "Off"], ["on", "On"], ["rev", "On, reversed"]], tilt)
+	var b := _setrow("Tilt sensitivity", "", "ph_sens", [["28", "Low"], ["20", "Medium"], ["13", "High"]], sens)
 	for x in a.get_child(1).get_children(): x.pressed.connect(func() -> void: phone_set.emit("tilt", str(wiz.ph_tilt)); b.visible = tilt != "off")
 	for x in b.get_child(1).get_children(): x.pressed.connect(func() -> void: phone_set.emit("sens", str(wiz.ph_sens)))
 	b.visible = tilt != "off"
@@ -166,10 +166,10 @@ func _results() -> void:
 	var tw = _res.get("tut")
 	if tw is Dictionary:
 		var good := str(tw.get("over", "")) == "done"
-		_box.add_child(_label(str(tw.get("title", "")), 15, AMBER)); _box.add_child(_label("Lesson complete" if good else "Not this time", 40, Color(0.29, 0.87, 0.5) if good else AMBER))
+		_box.add_child(_label(str(tw.get("title", "")), 15, AMBER)); _box.add_child(_label("Lesson complete" if good else "Try again", 40, Color(0.29, 0.87, 0.5) if good else AMBER))
 		if str(tw.get("note", "")) != "": _box.add_child(_label(str(tw.note), 20, Color.WHITE, true))
 		for l in tw.get("fb", []): _box.add_child(_label(str(l), 17, Color(0.86, 0.88, 0.92), true))
-		_box.add_child(_label("Next:  %s" % str(tw.next) if tw.get("next") != null else "That was the last lesson. You are ready to race.", 17, Color(0.65, 0.8, 1.0))); return
+		_box.add_child(_label("Next:  %s" % str(tw.next) if tw.get("next") != null else "All lessons finished", 17, Color(0.65, 0.8, 1.0))); return
 	if not _res.has("title"): return
 	var six = _res.get("six"); var hub: bool = six is Dictionary and bool(six.hub)
 	_box.add_child(_label(str(_res.title), 40))
@@ -181,7 +181,7 @@ func _results() -> void:
 		var tc := bool(_res.timeCol); var bare := bool(_res.get("bare", false)); var heads := [["#", true], ["Team", false]]
 		if not bare: heads.append(["Time" if tc else "Laps", true])
 		if not bare and not tc: heads.append(["Points", true])
-		heads.append(["To overall", true]); var rows: Array = []
+		heads.append(["Overall", true]); var rows: Array = []
 		for r in _res.rows:
 			var cells := [int(r.pos), "%d  %s" % [int(r.num), str(r.name)]]
 			if not bare: cells.append(r.a)
@@ -194,7 +194,7 @@ func _results() -> void:
 		side.add_child(_label(str(six.stTitle), 17, AMBER)); side.add_child(_table([["#", true], ["Team", false], ["Laps", true], ["Points", true]], srows))
 	if not hub:
 		var rd := VBoxContainer.new(); rd.add_theme_constant_override("separation", 3); (rd if six is Dictionary else side).add_child(_label("Your riders", 17, AMBER))
-		for q in _res.get("riders", []): (rd if six is Dictionary else side).add_child(_label("%s: tank %s at the start, %s at the end" % [str(q.name), str(q.start), str(q.end)], 15, Color(0.86, 0.88, 0.92), true))
+		for q in _res.get("riders", []): (rd if six is Dictionary else side).add_child(_label("%s: energy %s at start, %s at finish" % [str(q.name), str(q.start), str(q.end)], 15, Color(0.86, 0.88, 0.92), true))
 		(rd if six is Dictionary else side).add_child(_label(str(_res.get("note", "")), 14, DIM, true))
 		cols.add_child(side); _box.add_child(cols)
 		if six is Dictionary: _box.add_child(rd)

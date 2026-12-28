@@ -8,18 +8,18 @@ signal load_save                # "Load saved race"
 signal net_cmd(what: String, arg: String)      # the Multiplayer screen: "host" | "join" (with the code) | "leave"
 
 const EV_INFO := [
-	["madison", "Madison", "Both riders, with relays and hand slings. Take laps and win sprints.", "you choose the length"],
-	["points", "Points race", "One rider, 50 laps. A sprint every 10 laps; a lap gained is worth 20 points.", "about 9 minutes"],
-	["scratch", "Scratch", "One rider, 25 laps. First over the line wins.", "about 5 minutes"],
-	["elim", "Elimination", "One rider. Every 3 laps the last rider over the line is out.", "about 6 minutes"],
-	["teamelim", "Team elimination", "Both riders. Every 10 laps the last team over the line is out.", "about 17 minutes"],
-	["flying", "Flying lap", "Pace your partner up to speed for three laps, release them at the line, then ride one timed lap.", "about 1 minute"],
-	["tt500", "500 m time trial", "Three laps of wind-up pacing your partner, a release at the line, then three timed laps.", "about 1 minute"],
+	["madison", "Madison", "Two riders take turns. Take laps and win sprints.", "Choose the length"],
+	["points", "Points race", "50 laps. A sprint every 10 laps. Taking a lap is worth 20 points.", "About 9 minutes"],
+	["scratch", "Scratch", "25 laps. First over the line wins.", "About 5 minutes"],
+	["elim", "Elimination", "The last rider is out every 3 laps.", "About 6 minutes"],
+	["teamelim", "Team elimination", "Two riders take turns. The last team is out every 10 laps.", "About 17 minutes"],
+	["flying", "Flying lap", "Lead your partner up to speed, then race one lap against the clock.", "About 1 minute"],
+	["tt500", "500 m time trial", "Lead your partner up to speed, then race three laps against the clock.", "About 1 minute"],
 ]
 const MINS := ["5", "10", "20", "30", "45", "60"]
 ## the events the Godot version can run so far; the rest are listed but cannot be started yet
 const BUILT := ["madison", "points", "scratch", "elim", "teamelim", "flying", "tt500"]
-const NOT_YET := "not in the Godot version yet"
+const NOT_YET := "Coming soon"
 ## head to head: every event. In a time trial each team rides alone, so the two of you take turns: the host first, the other watching
 const H2H_EV := [["madison", "Madison"], ["points", "Points"], ["scratch", "Scratch"], ["elim", "Elimination"], ["teamelim", "Team elim."], ["flying", "Flying lap"], ["tt500", "500 m TT"]]
 const KIND := {"red": Color(0.94, 0.27, 0.27), "green": Color(0.13, 0.77, 0.37), "amber": Color(0.96, 0.62, 0.04)}
@@ -30,7 +30,7 @@ var info := {"events": {"madison": {"solo": false, "tt": false, "pick": "R"}, "p
 	"elim": {"solo": true, "tt": false, "pick": "S"}, "teamelim": {"solo": false, "tt": false, "pick": "R"}, "flying": {"solo": false, "tt": true, "pick": "S"}, "tt500": {"solo": false, "tt": true, "pick": "S"}},
 	"S": "Van Aerde", "R": "Lindqvist"}
 ## the multi-event programmes (the app's PROG_INFO, handed over by the bridge) and the line describing the saved one, if there is one
-var prog := {"info": {"night-short": ["One Night at the Six — short", "The final night in about an hour: eight events, opening with a 3-minute Madison and closing with an 8-minute one.", "about 1 hour · save between races"]}, "save": null}
+var prog := {"info": {"night-short": ["One Night at the Six, short", "Eight events. The final Madison is 8 minutes plus 50 laps.", "About 1 hour"]}, "save": null}
 var next_rider := "R"           # the rider picked for the next race of a programme
 var step := ""
 var wiz := {"mode": "madison", "mins": "5", "rider": "R", "crash": true, "from": "event"}
@@ -40,7 +40,7 @@ var _bar: HBoxContainer
 var _foot: PanelContainer
 var _next: VBoxContainer
 ## two players: what the link says (the bridge's SD.net(), handed on by main.gd) and the parts of the Multiplayer screen that follow it
-var net := {"mode": "solo", "status": "Not linked yet. One laptop clicks Host and reads out the code; the other types it in and clicks Join.", "kind": "", "code": "", "linked": false}
+var net := {"mode": "solo", "status": "Click Host to get a code, or enter a code and click Join.", "kind": "", "code": "", "linked": false}
 var _mp := {}
 var _res_guest := false
 var _res_first: Control = null      # the button that has the focus under a lesson's result
@@ -120,7 +120,9 @@ func _grid(cols: int, tiles: Array) -> GridContainer:
 func _setrow(title: String, small: String, key: String, opts: Array, cur: String) -> Control:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 20)
 	var left := VBoxContainer.new(); left.size_flags_horizontal = Control.SIZE_EXPAND_FILL; left.add_theme_constant_override("separation", 2)
-	left.add_child(_label(title, 20)); left.add_child(_label(small, 14, DIM, true)); row.add_child(left)
+	left.add_child(_label(title, 20)); row.add_child(left)
+	if small != "": left.add_child(_label(small, 14, DIM, true))
+	else: left.alignment = BoxContainer.ALIGNMENT_CENTER
 	var seg := HBoxContainer.new(); seg.add_theme_constant_override("separation", 6); seg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var grp := ButtonGroup.new()
 	for o in opts:
@@ -138,7 +140,8 @@ func _head(title: String, sub: String, with_back: bool) -> void:
 	if with_back:
 		var bk := _btn("<  Back", back); bk.size_flags_vertical = Control.SIZE_SHRINK_CENTER; top.add_child(bk)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_child(_label(title, 40)); v.add_child(_label(sub, 17, DIM, true)); top.add_child(v)
+	v.add_child(_label(title, 40)); top.add_child(v)
+	if sub != "": v.add_child(_label(sub, 17, DIM, true))
 	_box.add_child(top)
 
 func _one_rider(m: String) -> bool:
@@ -158,21 +161,20 @@ func show_step(s: String) -> void:
 			if _res_first != null and is_instance_valid(_res_first): first = _res_first
 			if _res_guest: first = null      # the guest's only button is Leave: Enter must not press it by habit
 		"home":
-			_head("Six Days of Ghent", "Track racing on the boards of the Kuipke: ride for team 7 against eleven other pairs.", false)
-			var a := _tile("Single player", "One event, one night, or the whole Six Days against eleven other teams.", "start here", func() -> void: show_step("type"))
-			var tu := _tile("Tutorial", "New to the boards? Eight short lessons on the basics and five on tactics. Each one stops to show you one thing at a time, then gives you a task to pass.", "about 15 minutes in all", func() -> void: _tut_from = "home"; show_step("tutorial"))
-			_box.add_child(_grid(3, [a, _tile("Multiplayer", "Two players on two devices: share a team, or ride a team each.", "needs two laptops", func() -> void: show_step("mp")), tu]))
+			_head("Six Days of Ghent", "", false)
+			var a := _tile("Single player", "Ride one race, one night or all six days.", "", func() -> void: show_step("type"))
+			var tu := _tile("Tutorial", "Learn to ride, then learn to win.", "13 short lessons", func() -> void: _tut_from = "home"; show_step("tutorial"))
+			_box.add_child(_grid(3, [a, _tile("Multiplayer", "Race a friend head to head.", "Two devices", func() -> void: show_step("mp")), tu]))
 			_load_tile()
-			_box.add_child(_label("Godot build. The race engine underneath is the same one as the app.   F for full screen.", 14, DIM))
 			first = a
 		"type":
-			_head("Single player", "What would you like to ride?", true)
-			var a2 := _tile("Single event", "One race. Pick any of the seven events and ride it straight away.", "1 to 70 minutes", func() -> void: show_step("event"))
-			_box.add_child(_grid(2, [a2, _tile("Multi-event", "A full night of racing or the whole Six Days, with a running classification.", "save and come back between races", func() -> void: show_step("prog"))]))
+			_head("Single player", "", true)
+			var a2 := _tile("Single event", "Choose from seven events.", "1 to 70 minutes", func() -> void: show_step("event"))
+			_box.add_child(_grid(2, [a2, _tile("Multi-event", "Race one night or all six. The best overall team wins.", "Save between races", func() -> void: show_step("prog"))]))
 			_load_tile()
 			first = a2
 		"prog":
-			_head("Multi-event", "Each night runs eight events, opening and closing with a Madison. Every event pays into the overall classification.", true)
+			_head("Multi-event", "", true)
 			var pt: Array = []
 			for k in prog.info:
 				var pk: String = k; var P: Array = prog.info[k]
@@ -182,7 +184,7 @@ func show_step(s: String) -> void:
 			_box.add_child(_grid(2, pt))
 			_load_tile()
 		"event":
-			_head("Single event", "Choose a race.", true)
+			_head("Single event", "", true)
 			var tiles: Array = []
 			for e in EV_INFO:
 				var key: String = e[0]
@@ -194,7 +196,7 @@ func show_step(s: String) -> void:
 			first = _mp_screen()
 		"tutorial":
 			var linked := str(net.get("mode", "solo")) == "host" and bool(net.get("linked", false))
-			_head("Tutorial", "Each lesson is a short scene in steps: a card to read, then a task to pass. Pass every task to complete the lesson. Take them in order, or pick one." + (" You are linked: your rival rides each lesson with you, with their own tasks." if linked else ""), true)
+			_head("Tutorial", "Complete the tasks to pass each lesson." + (" Your rival will ride each lesson with you." if linked else ""), true)
 			var lt: Array = []; var n_tac := 0
 			for L in info.get("lessons", []):
 				if str(L.get("sect", "basics")) != "basics":
@@ -205,7 +207,7 @@ func show_step(s: String) -> void:
 				if first == null: first = t4
 			_box.add_child(_grid(3, lt))
 			if n_tac > 0:
-				var tt := _tile("Tactics", "Once you can ride: %d more lessons on how races are won. Chasing, marking, counter-attacking, working in a group, and sitting on." % n_tac, "about 7 minutes in all", func() -> void: show_step("tactics"))
+				var tt := _tile("Tactics", "%d lessons on how to win races." % n_tac, "About 7 minutes", func() -> void: show_step("tactics"))
 				tt.custom_minimum_size.y = 112; _box.add_child(tt)
 		"tactics":
 			# the second set of lessons: the opening words, then one tile a tactic
@@ -226,27 +228,27 @@ func show_step(s: String) -> void:
 				# a programme: only crashes to set here; the rider is chosen before each event
 				var P2: Array = prog.info[m]
 				_head(str(P2[0]), str(P2[1]), true)
-				_box.add_child(_setrow("Crashes", "Touching wheels can bring riders down", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
-				_box.add_child(_label("Before each one-rider event you choose which of your pair rides it. Your progress is saved on this device after every event.", 15, DIM, true))
-				if prog.save != null: _box.add_child(_label("Starting this replaces your saved race (%s)." % str(prog.save), 15, AMBER, true))
+				_box.add_child(_setrow("Crashes", "Touching wheels can cause a crash", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
+				_box.add_child(_label("Your progress is saved after every event.", 15, DIM, true))
+				if prog.save != null: _box.add_child(_label("This will replace your saved race.", 15, AMBER, true))
 				var foot2 := HBoxContainer.new(); foot2.add_theme_constant_override("separation", 20)
-				var note2 := _label("W / S effort, A / D steer, Space sprint, R change, X sling. Pause any time for the full controls.", 14, DIM, true)
+				var note2 := _label("W / S effort  ·  A / D steer  ·  Space sprint  ·  R change  ·  X sling", 14, DIM, true)
 				note2.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note2.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot2.add_child(note2)
-				var go2 := _btn("Start the first race  >", _go, true); go2.custom_minimum_size = Vector2(280, 56); foot2.add_child(go2)
+				var go2 := _btn("Start race  >", _go, true); go2.custom_minimum_size = Vector2(280, 56); foot2.add_child(go2)
 				_box.add_child(foot2)
 				go2.grab_focus.call_deferred()
 				return
 			var E: Array = EV_INFO.filter(func(x: Array) -> bool: return x[0] == m)[0]
 			_head(E[1], E[2], true)
 			if m == "madison":
-				_box.add_child(_setrow("Length", "So many minutes on the clock, then 50 laps to the finish", "mins", MINS.map(func(x: String) -> Array: return [x, x + " min"]), str(wiz.mins)))
+				_box.add_child(_setrow("Length", "Then 50 laps to the finish", "mins", MINS.map(func(x: String) -> Array: return [x, x + " min"]), str(wiz.mins)))
 			var one := _one_rider(m); var tt := bool(info.events.get(m, {}).get("tt", false))
-			var small := "Your other rider waits in the relay lane for the first change"
-			if one: small = "Rides the timed laps. You start on your other rider, pacing the three wind-up laps" if tt else "Only one of your pair rides this event"
-			_box.add_child(_setrow("Your rider" if one else "Rider who starts", small, "rider", [["S", "Sprinter — " + str(info.S)], ["R", "Roller — " + str(info.R)]], str(wiz.rider)))
-			_box.add_child(_setrow("Crashes", "Touching wheels can bring riders down", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
+			var small := ""
+			if tt: small = "Rides the timed laps"
+			_box.add_child(_setrow("Your rider" if one else "Starting rider", small, "rider", [["S", "Sprinter: " + str(info.S)], ["R", "Roller: " + str(info.R)]], str(wiz.rider)))
+			_box.add_child(_setrow("Crashes", "Touching wheels can cause a crash", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
 			var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", 20)
-			var note := _label("W / S effort, A / D steer, Space sprint" + (", X release" if tt else "" if one else ", R change, X sling") + ". Pause any time for the full controls.", 14, DIM, true)
+			var note := _label("W / S effort  ·  A / D steer  ·  Space sprint" + ("  ·  X release" if tt else "" if one else "  ·  R change  ·  X sling"), 14, DIM, true)
 			note.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot.add_child(note)
 			var go := _btn("Start race  >", _go, true); go.custom_minimum_size = Vector2(220, 56); foot.add_child(go)
 			_box.add_child(foot)
@@ -260,11 +262,7 @@ func show_step(s: String) -> void:
 ## Leave, what the link says, and the host's race settings. Co-op and Practice are listed but cannot be chosen yet.
 func _mp_screen() -> Control:
 	var m := str(net.get("mode", "solo"))
-	_head("Multiplayer", "Two players on two laptops, both on this page. One hosts and sets the race; the other joins with the host's code.", true)
-	var mrow := _setrow("Mode", "Co-op and Practice are " + NOT_YET, "mp_mode", [["h2h", "Head to head: a team each"], ["coop", "Co-op: share a team"], ["prac", "Practice"]], "h2h")
-	for i in [1, 2]:
-		var mb: Button = mrow.get_child(1).get_child(i); mb.disabled = true; mb.focus_mode = Control.FOCUS_NONE
-	_box.add_child(mrow)
+	_head("Multiplayer", "", true)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14)
 	var host := _btn("Host", func() -> void: net_cmd.emit("host", "")); host.custom_minimum_size.x = 110; host.disabled = m != "solo"; row.add_child(host)
 	var code := _label(str(net.get("code", "")) if m == "host" else "", 34); code.custom_minimum_size.x = 150; code.size_flags_vertical = Control.SIZE_SHRINK_CENTER; row.add_child(code)
@@ -283,22 +281,22 @@ func _mp_screen() -> Control:
 	_mp = {"mode": m, "status": status, "code": code, "start": null}
 	_box.add_child(_label("Race settings", 24))
 	if m == "guest":
-		_box.add_child(_label("The host sets the race.", 15, DIM))
+		_box.add_child(_label("The host chooses the race.", 15, DIM))
 		return null      # nothing has the focus while waiting: Enter must not press Leave
 	if not H2H_EV.any(func(x: Array) -> bool: return x[0] == wiz.mode):
 		wiz.mode = "madison"; wiz.rider = "R"
 	var ev := str(wiz.mode); var one := _one_rider(ev); var tt := bool(info.events.get(ev, {}).get("tt", false))
-	var erow := _setrow("Event", "Time trials: you take turns, the host first, the other watching", "mode", H2H_EV, ev)
+	var erow := _setrow("Event", "", "mode", H2H_EV, ev)
 	for eb in erow.get_child(1).get_children(): eb.pressed.connect(_mp_event)
 	_box.add_child(erow)
 	if ev == "madison":
-		_box.add_child(_setrow("Length", "So many minutes on the clock, then 50 laps to the finish", "mins", MINS.map(func(x: String) -> Array: return [x, x + " min"]), str(wiz.mins)))
-	_box.add_child(_setrow("Your rider" if one else "Rider who starts", ("Rides the timed laps; your other rider paces the wind-up. Your rival times the same kind of rider" if tt else ("Only one of your pair rides this event" if one else "Your other rider waits in the relay lane for the first change") + ". Your rival starts on their Roller"), "rider", [["S", "Sprinter — " + str(info.S)], ["R", "Roller — " + str(info.R)]], str(wiz.rider)))
-	_box.add_child(_setrow("Crashes", "Touching wheels can bring riders down", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
+		_box.add_child(_setrow("Length", "Then 50 laps to the finish", "mins", MINS.map(func(x: String) -> Array: return [x, x + " min"]), str(wiz.mins)))
+	_box.add_child(_setrow("Your rider" if one else "Starting rider", ("Rides the timed laps. The host goes first" if tt else "Your rival starts on their roller"), "rider", [["S", "Sprinter: " + str(info.S)], ["R", "Roller: " + str(info.R)]], str(wiz.rider)))
+	_box.add_child(_setrow("Crashes", "Touching wheels can cause a crash", "crash", [["1", "On"], ["0", "Off"]], "1" if wiz.crash else "0"))
 	var foot := HBoxContainer.new(); foot.add_theme_constant_override("separation", 20)
-	var note := _label("W / S effort, A / D steer, Space sprint" + (", X release" if tt else "" if one else ", R change, X sling") + ". Either of you can pause with P; only the host can start.", 14, DIM, true)
+	var note := _label("W / S effort  ·  A / D steer  ·  Space sprint" + ("  ·  X release" if tt else "" if one else "  ·  R change  ·  X sling") + "  ·  P pause", 14, DIM, true)
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL; note.size_flags_vertical = Control.SIZE_SHRINK_CENTER; foot.add_child(note)
-	var tb := _btn("Tutorial lessons", func() -> void: _tut_from = "mp"; show_step("tutorial")); tb.custom_minimum_size = Vector2(190, 56); tb.disabled = not (m == "host" and bool(net.get("linked", false))); foot.add_child(tb)
+	var tb := _btn("Tutorial", func() -> void: _tut_from = "mp"; show_step("tutorial")); tb.custom_minimum_size = Vector2(190, 56); tb.disabled = not (m == "host" and bool(net.get("linked", false))); foot.add_child(tb)
 	var go := _btn("Start race  >", _go_mp, true); go.custom_minimum_size = Vector2(220, 56); go.disabled = not (m == "host" and bool(net.get("linked", false))); foot.add_child(go)
 	_box.add_child(foot)
 	_mp.start = go; _mp["tut"] = tb
@@ -388,7 +386,7 @@ func set_result(res: Dictionary) -> void:
 			var lv := _btn("Leave", func() -> void: after.emit("leave")); lv.focus_mode = Control.FOCUS_NONE; _bar.add_child(lv)
 			return
 		_bar.add_child(_btn("Main menu", func() -> void: after.emit("menu")))
-		_bar.add_child(_btn("Choose another event", func() -> void: after.emit("pick")))
+		_bar.add_child(_btn("Choose event", func() -> void: after.emit("pick")))
 		_bar.add_child(_btn("Race again  >", func() -> void: after.emit("again"), true))
 		return
 	var sb := _flat(Color(0.07, 0.085, 0.115, 0.95), 18, Color(1, 1, 1, 0.08), 18); sb.set_border_width_all(1)

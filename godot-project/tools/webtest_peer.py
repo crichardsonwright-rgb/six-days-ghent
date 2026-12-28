@@ -23,11 +23,11 @@ try:
         net = lambda pg: pg.evaluate('() => { const N = SD.NET; return { mode: N.mode, code: N.code, kind: N.stKind, status: N.status, scr: N.scr, g: N.gameId, gon: SD.G.on, gscr: SD.G.scr, bytes: N.sent }; }')
         K = 0.5
         H.mouse.click(800 * K, 480 * K); time.sleep(1); G.mouse.click(800 * K, 480 * K); time.sleep(1)
-        H.mouse.click(368 * K, 302 * K); time.sleep(3); n = net(H); print('host', n); code = n['code']
-        G.mouse.click(977 * K, 302 * K); G.keyboard.type('qqqq'); G.keyboard.press('Enter'); t0 = time.time()
+        H.mouse.click(368 * K, 267 * K); time.sleep(3); n = net(H); print('host', n); code = n['code']
+        G.mouse.click(977 * K, 267 * K); G.keyboard.type('qqqq'); G.keyboard.press('Enter'); t0 = time.time()
         while time.time() - t0 < 40 and net(G)['mode'] != 'solo': time.sleep(0.5)
         print('wrong code, after', round(time.time() - t0), 's:', net(G)['status']); time.sleep(2)
-        G.mouse.click(977 * K, 302 * K); [G.keyboard.press('Backspace') for i in range(4)]; G.keyboard.type(code); G.keyboard.press('Enter'); t0 = time.time()
+        G.mouse.click(977 * K, 267 * K); [G.keyboard.press('Backspace') for i in range(4)]; G.keyboard.type(code); G.keyboard.press('Enter'); t0 = time.time()
         while time.time() - t0 < 60 and net(G)['kind'] != 'green': time.sleep(0.5)
         print('linked after', round(time.time() - t0), 's'); time.sleep(2); print('H', net(H)['status']); print('G', net(G)['status'])
         H.keyboard.press('Enter'); time.sleep(6); print('race: host', net(H)['scr'], net(H)['g'], '| guest', net(G)['gon'], net(G)['gscr'])

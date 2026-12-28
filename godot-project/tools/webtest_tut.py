@@ -9,8 +9,8 @@ root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', '
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8770', '--directory', root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 K = 0.5
-TUT_TILE = (1129, 480); MP_TILE = (800, 480); HOST = (368, 302); CODE = (977, 302); MP_TUT = (950, 785)
-LESSON = [(471, 306), (800, 306), (1129, 306), (471, 448), (800, 448), (1129, 448), (471, 590), (800, 590)]; TACTICS = (800, 724); TACTIC = [(471, 442), (800, 442), (1129, 442), (471, 606), (800, 606)]
+TUT_TILE = (1129, 480); MP_TILE = (800, 480); HOST = (368, 267); CODE = (977, 267); MP_TUT = (950, 702)
+LESSON = [(471, 291), (800, 291), (1129, 291), (471, 434), (800, 434), (1129, 434), (471, 574), (800, 574)]; TACTICS = (800, 708); TACTIC = [(471, 442), (800, 442), (1129, 442), (471, 606), (800, 606)]
 ok = True
 def check(what, cond, extra=''):
     global ok
@@ -142,9 +142,9 @@ try:
                     ride(pg, i, stop=lambda: tut(pg)['hold'] == 'Well done, you got the gap!'); t = tut(pg); check('lesson 7 stops itself with the gap made', t['hold'] == 'Well done, you got the gap!' and t['k'] == 3 and not t['over'], t)
                     time.sleep(4); t2 = tut(pg); shot(pg, '08_hold7'); check('nothing moves while its lines are up', t2['t'] == t['t'] and t2['hold'], t2)
                     pg.keyboard.press('Enter'); time.sleep(3); t3 = tut(pg); shot(pg, '08_cut7')
-                    check('Enter cuts to 40 m from the back of the bunch, with the next card up', t3['hold'] == 'Closing the gap' and pg.evaluate('() => { const R = SD.R, a = R.player.active, tl = Math.min(...R.teams.filter(t => t.pup && t.pup.grp === "bunch").map(t => t.active.dist)); return tl + SIM.LAP - a.dist; }') > 25, t3)
+                    check('Enter cuts to 40 m from the back of the bunch, with the next card up', t3['hold'] == 'Close the gap' and pg.evaluate('() => { const R = SD.R, a = R.player.active, tl = Math.min(...R.teams.filter(t => t.pup && t.pup.grp === "bunch").map(t => t.active.dist)); return tl + SIM.LAP - a.dist; }') > 25, t3)
                     ride(pg, i, stop=lambda: tut(pg)['hold'] == 'Counter-attack!'); nw = pg.evaluate('() => [JSON.parse(SD.slow()).tut.hold, JSON.parse(SD.slow()).line]'); time.sleep(2); shot(pg, '08_counter7')
-                    check('the counter-attack stops the race with the update, and the top line is the game\'s own', nw[0] and nw[0]['point'] == 'news' and 'counter-attack' in nw[0]['news'] and 'LAP CONCEDED' in (nw[1].get('txt') or ''), nw)
+                    check('the counter-attack stops the race with the update, and the top line is the game\'s own', nw[0] and nw[0]['point'] == 'news' and 'counter-attack' in nw[0]['news'].lower() and 'TAKING A LAP' in (nw[1].get('txt') or ''), nw)
                 ride(pg, i); t = tut(pg)
                 for again in range(3):      # the bunch sprint is a real race on a new seed each time: about one ride in eight misses the first six, so have another go
                     if i != 5 or t['over'] == 'done': break

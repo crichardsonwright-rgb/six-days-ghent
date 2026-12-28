@@ -23,8 +23,8 @@
     if (!on || T.mode === 'off' || T.asked) return;
     T.asked = true;
     const D = root.DeviceOrientationEvent, listen = () => root.addEventListener('deviceorientation', read);
-    if (!D) { T.msg = 'This device does not report tilt, so steering stays on the thumb pad.'; return; }
-    if (typeof D.requestPermission === 'function') D.requestPermission().then(s => { if (s === 'granted') listen(); else T.msg = 'Motion access was refused, so steering stays on the thumb pad. To try again, close the page, open it again and allow motion access.'; }).catch(() => { T.asked = false; });
+    if (!D) { T.msg = 'Tilt is not available on this device. Steer with the thumb pad.'; return; }
+    if (typeof D.requestPermission === 'function') D.requestPermission().then(s => { if (s === 'granted') listen(); else T.msg = 'Tilt is off. To use it, reload the page and allow motion access.'; }).catch(() => { T.asked = false; });
     else listen();
   }
   const live = () => on && T.mode !== 'off' && T.ok && performance.now() - T.at < 1000;
@@ -49,24 +49,20 @@
   }
   // the lessons and the time trials talk of keys: say the buttons instead
   const W = [
-    [/W raises your effort and S lowers it\./g, 'Your left thumb sets your effort: push up to raise it, down to lower it.'], [/A and D steer\. D takes you up the banking\./g, 'The pad steers too: right takes you up the banking. With tilt on, tip the phone instead.'],
-    [/A takes you back down\./g, 'Left takes you back down.'], [/Space \(or Shift\) is the sprint/g, 'The Sprint button is the sprint'], [/you set with W and S/g, 'you set with your left thumb'],
-    [/The figure above it is the percentage, and the big number underneath is your speed\./g, 'The figure beside it is the percentage, and the big number underneath is your speed.'], [/Next to it are the red bar and the green tank\./g, 'Under it are the red bar and the green tank.'],
-    [/two small MATE bars beside your tank/g, 'thin lines under your red and tank bars'],
-    [/The green chip shows/g, 'The green Draft figure, beside your speed, shows'], [/the chip changes to IN THE WIND/g, 'it changes to In the wind'], [/watch the DRAFT chip/g, 'watch the Draft figure'],
-    [/and a chip here fills/g, 'and a message fills up here'], [/the chip reads SLINGSHOT READY/g, 'the message reads Slingshot ready'],
-    [/Hold W until/g, 'Push effort up until'], [/Hold S to ease/g, 'Pull effort down to ease'], [/Hold D to ride/g, 'Steer right to ride'], [/Hold A to drop/g, 'Steer left to drop'],
-    [/Hold Space down and keep it down/g, 'Hold Sprint down and keep it down'], [/\bhold Space\b/g, 'hold Sprint'], [/\bHold Space\b/g, 'Hold Sprint'],
+    [/W raises your effort\. S lowers it\./g, 'Push your left thumb up to raise your effort. Pull down to lower it.'], [/D steers up the track\. A steers down\./g, 'Move your thumb right to steer up the track. Move it left to steer down. With tilt on, tip the phone instead.'],
+    [/The two small MATE bars show/g, 'The thin lines under your bars show'], [/The green DRAFT label shows/g, 'The green Draft figure shows'], [/changes to IN THE WIND/g, 'changes to In the wind'], [/SLINGSHOT READY appears/g, 'Slingshot ready appears'],
+    [/\bhold D to pull out\b/g, 'steer right to pull out'], [/\bHold D to pull out\b/g, 'Steer right to pull out'], [/Hold W until/g, 'Push effort up until'], [/Hold S to ease/g, 'Pull effort down to ease'], [/Hold D to ride/g, 'Steer right to ride'], [/Hold A to drop/g, 'Steer left to drop'],
+    [/Hold Space to sprint for/g, 'Hold Sprint for'], [/Hold Space to sprint\./g, 'Hold the Sprint button to sprint.'], [/\bhold Space\b/g, 'hold Sprint'], [/\bHold Space\b/g, 'Hold Sprint'],
     [/W \/ S effort/g, 'left thumb: effort'], [/A \/ D down \/ up the track/g, 'steer left / right: down / up the track'], [/A \/ D steer/g, 'steer left / right'], [/Space sprint/g, 'Sprint button'], [/ · C camera/g, ''],
     [/R call a change/g, 'Change button'], [/X hand sling/g, 'Sling button'], [/D pull out of the draft/g, 'steer right to pull out'], [/D pull out/g, 'steer right to pull out'], [/D swing up/g, 'steer right to swing up'], [/D up the track/g, 'steer right to go up'], [/A drop back down|A back down|A down/g, 'left to come down'],
     [/Press R\b/g, 'Tap Change'], [/press R\b/g, 'tap Change'], [/Press X\b/g, 'Tap Sling'], [/press X\b/g, 'tap Sling'], [/PRESS X ON THE LINE/g, 'TAP RELEASE ON THE LINE'], [/R to call, X on the gold/g, 'Change to call, Sling on the gold'],
-    [/\(D\)/g, '(steer right)'], [/\(A\)/g, '(steer left)'], [/\(W\)/g, '(thumb up)'], [/(%|[Ee]ase off) \(S\)/g, '$1 (thumb down)'], [/\(Space\)/g, '(Sprint button)'],
-    [/Every team, listed in order on the road/g, 'Tap the map panel at any time to open the rider table. It has every team, listed in order on the road'],
-    [/laptops/g, 'devices'], [/laptop/g, 'device'], [/\bclicks\b/g, 'taps'], [/\bclick\b/g, 'tap'], [/\bClick\b/g, 'Tap'], [/Press P to carry on/g, 'Tap Carry on']
+    [/\(D\)/g, '(steer right)'], [/\(A\)/g, '(steer left)'], [/\(W\)/g, '(thumb up)'], [/(%|[Ee]ase off) \(S\)/g, '$1 (thumb down)'], [/([Ss])print \(Space\)/g, '$1print'], [/\(Space\)/g, '(Sprint button)'],
+    [/Teams are listed in the order they are on the track\./g, 'Tap the map to open this table. Teams are listed in the order they are on the track.'],
+    [/laptops/g, 'devices'], [/laptop/g, 'device'], [/\bclicks\b/g, 'taps'], [/\bclick\b/g, 'tap'], [/\bClick\b/g, 'Tap'], [/Press P to resume/g, 'Tap Resume']
   ];
   const w = s => { s = String(s); for (const r of W) s = s.replace(r[0], r[1]); return s; };
   if (on) for (const ev of ['touchend', 'click']) root.addEventListener(ev, ask, true);
   root.PH = { on, info, steer, go, w, live, T,
     set(k, v) { if (k === 'tilt') { T.mode = v; put('sixdays-tilt', v); } else if (k === 'sens') { T.sens = +v; put('sixdays-tilt-s', String(v)); } },
-    centre() { T.centre = T.raw; }, buzz() { try { navigator.vibrate && navigator.vibrate(25); } catch (e) {} }, code() { return (root.prompt('Type the four-letter code from the host') || '').trim(); } };
+    centre() { T.centre = T.raw; }, buzz() { try { navigator.vibrate && navigator.vibrate(25); } catch (e) {} }, code() { return (root.prompt('Enter the four-letter code') || '').trim(); } };
 })(window);

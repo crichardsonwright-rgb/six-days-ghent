@@ -28,7 +28,7 @@ try:
                 if cond(): return True
                 time.sleep(1)
             return False
-        tap(660, 130); tap(120, 150, 3)
+        tap(660, 185); tap(120, 130, 3)
         for L in range(1 if TILT else 13):
             t = tut(); ok('lesson %d opens' % (L + 1), t and t['i'] == L and t['t'] <= -4.9, t); time.sleep(1); pg.screenshot(path='/tmp/pt_%02d_0.png' % (L + 1))
             leave(lambda: tut()['t'] > -4.95); n = 0; pic = False
