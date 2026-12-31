@@ -398,9 +398,9 @@ func _pause_card(W: float, H: float) -> void:
 	_tap(Rect2(x + 16, yy, wd - 32, 44), "Resume", _k(KEY_P), true); yy += 52.0
 	_tap(Rect2(x + 16, yy, hw, 44), "View: " + cam_name, _k(KEY_C))
 	_tap(Rect2(x2, yy, hw, 44), "Tilt: " + {"off": "off", "on": "on", "rev": "on, reversed"}.get(tilt_mode, "off"), func() -> void: phone.emit("tilt")); yy += 52.0
-	_tap(Rect2(x + 16, yy, hw, 44), "Tilt sensitivity: " + {28: "low", 20: "medium", 13: "high"}.get(tilt_sens, "medium"), func() -> void: phone.emit("sens"))
-	if not guest: _tap(Rect2(x2, yy, hw, 44), "Restart", _k(KEY_T))
-	yy += 52.0; _tap(Rect2(x + 16, yy, wd - 32, 44), "Leave" if guest else ("Quit to Multiplayer" if h2h else "Main menu"), _k(KEY_N))
+	_tap(Rect2(x + 16, yy, wd - 32 if bool(st.get("mgr", false)) else hw, 44), "Tilt sensitivity: " + {28: "low", 20: "medium", 13: "high"}.get(tilt_sens, "medium"), func() -> void: phone.emit("sens"))
+	if not guest and not bool(st.get("mgr", false)): _tap(Rect2(x2, yy, hw, 44), "Restart", _k(KEY_T))
+	yy += 52.0; _tap(Rect2(x + 16, yy, wd - 32, 44), "Leave" if guest else ("Quit to Multiplayer" if h2h else ("Leave race" if bool(st.get("mgr", false)) else "Main menu")), _k(KEY_N))
 
 ## text set as large as fits the room there is
 func _sheet(x: float, y0: float, wd: float, room: float, parts: Array) -> void:

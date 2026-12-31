@@ -517,7 +517,7 @@ func _draw() -> void:
 			if tw4 is Dictionary and tw4.get("hold") is Dictionary: _draw_hold(W, H, tw4.hold)
 			else: _draw_brief(W, H, st.tut, t)
 			return
-		var keys := ["P    resume", "Mouse    look round", "C    camera: %s" % cam_name, "T    restart", "N    main menu", "", "W / S    effort", "A / D    steer", "Space or Shift    sprint"]
+		var keys := ["P    resume", "Mouse    look round", "C    camera: %s" % cam_name, "" if bool(st.get("mgr", false)) else "T    restart", "N    leave race" if bool(st.get("mgr", false)) else "N    main menu", "", "W / S    effort", "A / D    steer", "Space or Shift    sprint"]
 		if bool(st.get("h2h", false)):
 			# two players: either can pause and carry on, only the host can restart; and why it is paused, if the link has gone
 			var guest := str(net.get("mode", "")) == "guest"

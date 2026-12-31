@@ -1,0 +1,16 @@
+{
+  "id": "/six-days-ghent/six-day-manager/",
+  "name": "Six-Day Manager",
+  "short_name": "Six-Day Manager",
+  "description": "Run a team through a winter of six-day racing.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#081217",
+  "theme_color": "#0a171d",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

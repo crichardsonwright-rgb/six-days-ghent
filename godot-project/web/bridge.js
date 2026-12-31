@@ -826,7 +826,9 @@
     TURN = turn;
     if (o.jump === undefined) o.jump = !OLD_SPRINT;      // the two-part sprint, for every race here unless the link says sprint=old
     if (o.rota === undefined) o.rota = !NO_ROTA && lesson < 0 && !o.autopilot; if (o.rota && o.rotaIn === undefined) o.rotaIn = true;      // the player in the rotation, from the start, unless the link says rota=off
-    R = SIM.createRace(o); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; sixDone = null;
+    // a race from the Six-Day Manager (its app opens this page in a frame, see manager/app/race.js): its own options go in, and its riders are written over the field before anything is read from it
+    const mgr = !!o.mgr && !!root.MGR; delete o.mgr; if (mgr) root.MGR.opts(o);
+    R = SIM.createRace(o); if (mgr) root.MGR.dress(R); acc = 0; evSeen = 0; sling = call = false; RES = null; rode = -1; sixDone = null;
     const inProg = !!SIX && !o.autopilot; if (inProg) saveGame(); CUE = { items: [], lastT: -1e9, prev: { q: null }, broken: false };
     GV = null; TUTI = lesson; TS = lesson >= 0 ? newTS() : null; TUTS = null; PUPS = null; SC = null;
     if (lesson >= 0 && LESSONS[lesson].alone) for (const t of R.teams) if (!t.isPlayer) { t.out = true; t.active = null; for (const r of t.riders) r.role = 'off'; }      // an empty track, as the engine's own practice has
@@ -848,7 +850,7 @@
       lap: SIM.LAP, width: SIM.W, rBend: SIM.R_BEND, straight: SIM.STRAIGHT, lanes: SIM.LANE, head: HEAD, per: PER,
       event: (SIM.EVENTS[R.event] || SIM.EVENTS.madison).name, ev: R.event || 'madison', laps: R.laps, player: R.player.num,
       prog: inProg, solo: !!R.solo, tt: !!R.tt, elim: !!R.elim, auto: !!R.opts.autopilot, crashes: !!R.opts.crashes, minutes: R.opts.minutes || 0, endLaps: R.endLaps || 0,
-      h2h: !!R.rival, jump: !!R.opts.jump,
+      h2h: !!R.rival, jump: !!R.opts.jump, mgr: !!root.MGR,
       tut: TUTI >= 0 ? { i: TUTI, n: sectList(LESSONS[TUTI]).length, no: sectList(LESSONS[TUTI]).indexOf(LESSONS[TUTI]) + 1, sect: sectOf(LESSONS[TUTI]), quiet: !!LESSONS[TUTI].script, title: LESSONS[TUTI].title, text: LESSONS[TUTI].text, keys: LESSONS[TUTI].keys, sit: LESSONS[TUTI].sit || '', steps: LESSONS[TUTI].steps ? LESSONS[TUTI].steps.length : 0, tasks: LESSONS[TUTI].steps ? [] : LESSONS[TUTI].tasks.map(t => t.t) } : null,
       teams: R.teams.map(t => ({ num: t.num, name: t.name, color: t.color, isPlayer: t === R.player, riders: t.riders.map(r => ({ id: r.id, name: r.name, type: r.type })) }))
     };

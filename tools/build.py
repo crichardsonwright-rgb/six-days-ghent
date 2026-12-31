@@ -40,3 +40,5 @@ if shutil.which('node'):
     if r.returncode: sys.exit('build stopped: the manager no longer fits the race engine (manager/test/contract.js above)')
 else:
     print('WARNING: node not found, so the engine-manager contract was not checked (manager/test/contract.js)')
+# the manager as an app that plays offline, with races ridden in the Godot version (needs the Godot page in godot/ to be on the same engine)
+subprocess.run([sys.executable, os.path.join(root, 'manager', 'make_app.py')], check=True)

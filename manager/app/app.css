@@ -1,0 +1,15 @@
+html, body { margin:0; height:100%; background:#081217; overscroll-behavior:none; -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
+#ride { position:fixed; inset:0; width:100%; height:100%; border:0; z-index:200; background:#080a0f; }
+#mgOff { font:600 13px/1 var(--disp); letter-spacing:.06em; text-transform:uppercase; color:var(--boards); white-space:nowrap; } #mgOff[hidden], #mg .mg-top button[hidden] { display:none; }
+/* a phone */
+@keyframes mgToast { from { opacity:0; transform:translate(-50%, 10px); } to { opacity:1; transform:translate(-50%, 0); } }
+#mg .mg-toast { animation:mgToast .2s ease both; width:max-content; bottom:calc(22px + env(safe-area-inset-bottom)); }
+@media (pointer:coarse) { #mg .mg-btn, #mg .mg-top button { min-height:42px; } #mg .mg-btn.go { min-height:50px; } #mg .mg-seg button { min-height:38px; padding:5px 10px; } #mg .mg-tabs button { min-height:44px; } #mg select { min-height:38px; } }
+@media (max-width:560px) {
+  #mg .mg-top .team span { max-width:34vw; }
+  #mg .mg-ev { grid-template-columns:auto minmax(0,1fr); } #mg .mg-ev > div:nth-child(3) { grid-column:2; } #mg .mg-ev > div:nth-child(3):empty { display:none; }
+  #mg .mg-ev.done { grid-template-columns:auto minmax(0,1fr) auto; } #mg .mg-ev.done > div:nth-child(3) { grid-column:3; }
+  #mg .mg-chartwrap { overflow-x:auto; } #mg .mg-chart { min-width:560px; }
+  #mg table.deals, #mg table.deals tbody { display:block; } #mg table.deals tr:first-child { display:none; } #mg table.deals tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; padding:10px 0; border-bottom:1px solid var(--line); }
+  #mg table.deals tr:last-child { border-bottom:0; } #mg table.deals td { border:0; padding:0; font:inherit; width:auto !important; } #mg .mg-seg button { padding:5px 6px; letter-spacing:.03em; } #mg table.deals td:nth-child(3) { grid-column:1; } #mg table.deals td:nth-child(4) { grid-column:2; min-width:84px; } #mg table.deals td:nth-child(n+5) { grid-column:1 / -1; }
+}

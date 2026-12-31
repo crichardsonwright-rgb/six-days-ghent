@@ -37,6 +37,7 @@ var net_g := -1
 var net_pz := 0
 var phone := false         # held in the hand: phone_hud.gd and phone_menu.gd in place of the laptop HUD and menus (web/phone.js decides)
 var ph_t := 0.0
+var mgr := false           # opened by the Six-Day Manager for one race: no menus, and the result goes back to it (manager/app/race.js)
 var net_auto := false      # the race was paused because the rival dropped out: it carries on by itself when they are back
 
 func _ready() -> void:
@@ -65,6 +66,7 @@ func _ready() -> void:
 		var mi = JSON.parse_string(str(JavaScriptBridge.eval(_js("SD.menu()"), true)))
 		if mi is Dictionary: menu.info = mi
 		_prog_info()
+		mgr = int(JavaScriptBridge.eval("window.MGR ? 1 : 0", true)) == 1
 		_new_race({"autopilot": true, "laps": 40})
 		# a test door: ...?start=points starts that event at once, without the menus
 		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('start') || ''", true))
@@ -72,7 +74,7 @@ func _ready() -> void:
 	else:
 		_load_replay()
 	if shot.has("cam"): cam_mode = int(shot.cam); mode = str(shot.get("mode", "race")); rp_t = float(shot.get("t", "5"))
-	if mode == "title": menu.show_step(str(shot.get("menu", "home")))
+	if mode == "title": menu.show_step("" if mgr else str(shot.get("menu", "home")))
 	elif mode == "results":
 		if rp_slow.size() > 0 and rp_slow[rp_slow.size() - 1].get("result") is Dictionary: menu.set_result(rp_slow[rp_slow.size() - 1].result)
 		menu.show_step("results")
@@ -228,6 +230,7 @@ func _process(dt: float) -> void:
 	if phone:
 		ph_t -= dt
 		if ph_t <= 0.0: ph_t = 0.5; _phone_poll()
+	if mgr and mode == "title" and int(JavaScriptBridge.eval("MGR.go()", true)) == 1: _start({"mgr": true})
 	var racing := mode == "race"
 	var steer := 0.0; var thr := 0.0; var sprint := false
 	if racing:
@@ -270,6 +273,8 @@ func _process(dt: float) -> void:
 			if done_t > 4.0:
 				var o2 := last_opts.duplicate(); o2["turn"] = 2
 				_new_race(o2); cam_mode = 2 if bool(st.get("watch", false)) else 0; done_t = 0.0; look = Vector2.ZERO; slow_t = 0.0
+		elif mgr and done_t > 2.0:
+			mode = "over"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; JavaScriptBridge.eval("MGR.done()", true)
 		elif done_t > 2.0:
 			mode = "results"; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; slow_t = 0.0; _tick(0.0, 0.0, 0.0, false)
 			var rs = slow.get("result")
@@ -462,6 +467,7 @@ func _key(k: int) -> void:
 						if tw2 is Dictionary: tw2["hold"] = null
 					mode = "race"; net_auto = false
 					if phone and web: JavaScriptBridge.eval("PH.centre()", true)
+			elif k == KEY_N and mgr: JavaScriptBridge.eval("MGR.quit()", true)
 			elif k == KEY_N:
 				if _is_tut() and not _is_guest():
 					_tut_list(); return
@@ -470,7 +476,7 @@ func _key(k: int) -> void:
 					_to_mp(); return
 				if web and bool(st.get("prog", false)): JavaScriptBridge.eval("SD.progQuit(false)", true)      # the save made when this event started stands
 				_to_title()
-			elif k == KEY_T and not last_opts.is_empty() and not _is_guest(): _start(last_opts)
+			elif k == KEY_T and not mgr and not last_opts.is_empty() and not _is_guest(): _start(last_opts)
 			elif k == KEY_C: cam_mode = (cam_mode + 1) % CAMS.size()
 			elif k == KEY_V: look = Vector2.ZERO
 		"race":

@@ -32,3 +32,12 @@ If a change to the engine changes any of these, bump `API` in the engine and upd
 - `python3 manager/test/peaks.py "label=runs/*.out"` to tabulate bot runs
 
 Design notes, balance runs and the full spec are in the Claude project ("Six-Day Manager - spec and build notes", "Season plan, form cycle and sponsor markets").
+
+## The app: `six-day-manager/`
+Built by `python3 manager/make_app.py`, which `tools/build.py` runs last. Do not edit `six-day-manager/` by hand.
+- **After any Godot export copied into `godot/`, run `make_app.py` as well**: `sw.js` holds a fingerprint of every file, Godot's included, and refuses a file that does not match. The build stops if the Godot version has an older race engine than `index.html`.
+- `app/app.js` rides a race: it opens `race.html` (Godot's own page plus the manager's side) in a frame, made for each race and thrown away after it. It also holds the install button and the offline messages.
+- `app/race.js`, inside the frame: `window.MGR`, which Godot's `bridge.js` and `main.gd` look for, and the card before the start. The riders are written over the field with the frame's own engine, because `SIM.derive` gives the two-part sprint only after a race made with `jump`.
+- `app/sw.js`: everything (about 34 MB) is kept on the device and served from there. A new version downloads beside the old one, only the files that changed, and is taken up the next time the app opens.
+- The career uses the same save as `manager.html` in the same browser.
+- `python3 -B manager/test/apptest.py [screens|ride|offline|tt]`: the app on a pretend phone.

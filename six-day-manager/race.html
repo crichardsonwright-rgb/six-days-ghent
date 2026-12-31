@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<base href="../godot/">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>Six Days of Ghent</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #080a0f;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Six Days 3D">
+<style>
+html, body, #canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#turn { display: none; position: fixed; inset: 0; z-index: 9; background: #0b0e14; color: #e6e9ee; align-items: center; justify-content: center; text-align: center; font: 600 18px/1.5 system-ui, sans-serif; padding: 30px; }
+@media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
+</style>
+<script>
+document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+addEventListener('DOMContentLoaded', function () { var d = document.createElement('div'); d.id = 'turn'; d.textContent = 'Turn your phone sideways to ride'; document.body.appendChild(d); });
+</script>
+	<style>
+@font-face { font-family:'Barlow Condensed'; font-weight:500; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-condensed-latin-500-normal.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow Condensed'; font-weight:600; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow Condensed'; font-weight:700; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow Condensed'; font-weight:500; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-condensed-latin-ext-500-normal.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family:'Barlow Condensed'; font-weight:600; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-condensed-latin-ext-600-normal.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family:'Barlow Condensed'; font-weight:700; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-condensed-latin-ext-700-normal.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family:'Barlow'; font-weight:400; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-400-normal.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow'; font-weight:500; font-style:italic; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-500-italic.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow'; font-weight:500; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-500-normal.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow'; font-weight:600; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-600-normal.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow'; font-weight:700; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-700-normal.woff2) format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215; }
+@font-face { font-family:'Barlow'; font-weight:400; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-ext-400-normal.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family:'Barlow'; font-weight:500; font-style:italic; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-ext-500-italic.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family:'Barlow'; font-weight:500; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-ext-500-normal.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family:'Barlow'; font-weight:600; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-ext-600-normal.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family:'Barlow'; font-weight:700; font-style:normal; font-display:swap; src:url(../six-day-manager/fonts/barlow-latin-ext-700-normal.woff2) format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+#pre { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:12px calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left)); background:rgba(8,18,23,.6); touch-action:manipulation; color:#eaf3f2; font:15px/1.4 Barlow, system-ui, sans-serif; }
+#pre .box { width:min(480px,100%); max-height:100%; overflow:auto; background:#10212a; border:1px solid #254352; border-radius:14px; padding:18px 20px; }
+#pre .where { font:600 14px/1 'Barlow Condensed', sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#d9a865; }
+#pre h1 { font:700 34px/1 'Barlow Condensed', sans-serif; text-transform:uppercase; margin:8px 0 6px; } #pre p { margin:0 0 12px; color:#b9cdd0; }
+#pre .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 0; } #pre .row[hidden] { display:none; }
+#pre button { min-height:44px; padding:0 16px; border:1px solid #2f5566; border-radius:8px; background:#1d3a48; color:#eaf3f2; font:600 16px/1 'Barlow Condensed', sans-serif; letter-spacing:.05em; text-transform:uppercase; }
+#pre .seg { display:flex; gap:4px; } #pre .seg button { padding:0 12px; } #pre .seg button.on { background:#39b9f2; border-color:#39b9f2; color:#0b171d; }
+#pre .foot { display:flex; gap:10px; margin-top:14px; } #pre .foot .go { flex:1; background:#d93636; border-color:#ff8a8a; font-size:20px; } #pre .foot .go:disabled { opacity:.5; }
+</style>
+<script>
+window.MG = {};
+/* ============================================================
+   SIX-DAY MANAGER — the bridge to the race engine. The engine is used exactly as it stands:
+   a race is created, the manager's riders are written over the engine's own field, and the engine runs it.
+   ============================================================ */
+(() => {
+  // the rule switches the game itself races with. In the full game page these are read from the game's own calls (see the tap), so they cannot drift apart
+  const RULES_DEFAULT = { rollIn: 5, tank: true, posture: true, restDrainMul: 3.5, reserveHard: 4, moves: true, sprintAware: true, counters: true, phases: true, sc1: true, sc2: true, sc3: true };
+  const TAP = typeof MGTAP !== 'undefined' ? MGTAP : null;
+  MG.rules = () => (TAP && TAP.rules) || RULES_DEFAULT;
+  const create = o => (TAP ? TAP.real : SIM.createRace)(o);
+  // write the manager's field over the engine's: names, colours, stats, tired legs, attacking temper
+  function inject(R, field) {
+    R.teams.forEach((t, i) => {
+      const f = field[i]; if (!f) return;
+      t.color = f.col; t.mgId = f.id; t.mgName = f.name;
+      [f.S, f.R].forEach((x, k) => {
+        const r = t.riders[k]; r.name = x.name; r.stats = Object.assign({}, x.stats); r.par = SIM.derive(r.stats); r.mgId = x.rid;
+        r.fatigue = x.fat || 0; r.maxReserve = r.reserve = r.startReserve = Math.max(10, 100 - r.fatigue);
+      });
+      t.name = f.S.name + ' / ' + f.R.name;
+      if (f.aggr != null) t.ai.aggr = f.aggr; else if (f.aggrMul) t.ai.aggr = Math.max(0.3, Math.min(2, t.ai.aggr * f.aggrMul));
+      t.strength = t.riders.reduce((a, r) => a + (r.stats.thr + r.stats.stam + r.stats.top + r.stats.rec) / 4, 0) / 2;      // the engine's own measure of a pair, taken again on the new numbers
+    });
+    const ss = R.teams.map(t => t.strength), lo = Math.min(...ss), hi = Math.max(...ss);
+    for (const t of R.teams) t.strength = (t.strength - lo) / (hi - lo || 1);
+    return R;
+  }
+  MG.inject = inject;
+  function raceOpts(spec, extra) {
+    const o = Object.assign({}, MG.rules(), { event: spec.event, standings: spec.standings, startRider: spec.startRider, crashes: spec.crashes, seed: spec.seed, minutes: spec.minutes || 0 });
+    if (spec.laps) o.laps = spec.laps; if (spec.elimEvery) o.elimEvery = spec.elimEvery;
+    return Object.assign(o, extra || {});
+  }
+  MG.raceOpts = raceOpts;
+  // timed runs: every other team's time comes from riding the same run on its own numbers
+  function ttTimes(spec, extra) {
+    const out = {};
+    for (let i = 0; i < 12; i++) if (i !== 6) {
+      const sub = inject(create(raceOpts(spec, Object.assign({ only: i + 1, autopilot: true, _sub: true, crashes: false, seed: spec.seed * 31 + i + 1 }, extra))), spec.field);
+      let n = 0; while (!sub.finished && n++ < 8000) SIM.step(sub, 0.025, {});
+      out[i + 1] = sub.tt && sub.tt.time ? sub.tt.time : 99;
+    }
+    return out;
+  }
+  // a race ready to run. auto = the engine rides the player's pair as well
+  MG.makeRace = (spec, auto) => {
+    const isTT = !!(SIM.EVENTS[spec.event] || {}).tt;
+    const R = inject(create(raceOpts(spec, Object.assign({ autopilot: !!auto }, isTT ? { _sub: true } : {}))), spec.field);
+    if (isTT) R.ttTimes = ttTimes(spec);
+    if (spec.goals) R.mgGoals = spec.goals;
+    return R;
+  };
+  MG.dress = (R, spec) => { inject(R, spec.field); if (R.tt) R.ttTimes = ttTimes(spec, R.opts && R.opts.jump ? { jump: true } : null); return R; };     // for a race the game page created itself (ride mode)
+  MG.harvest = R => {
+    const res = SIM.eventResult(R), use = {}, hurt = [];
+    for (const t of R.teams) {
+      use[t.num] = t.riders.map(r => ({ used: Math.max(0, r.startReserve - r.reserve), rode: !!r.rode, crashFat: r.crashFat || 0, crashes: r.crashes || 0 }));
+      if (!R.tt && t.out && !t.elimOut && t.riders.some(r => r.role === 'out' && r.crashes > 0)) {
+        let k = t.riders.findIndex(r => r.downT > 0); if (k < 0) k = t.riders[1].crashes > t.riders[0].crashes ? 1 : 0;
+        hurt.push({ num: t.num, k });
+      }
+    }
+    for (const t of R.teams) if (!res.some(x => x.num === t.num)) res.push({ num: t.num, name: t.name, pos: res.length + 1, laps: 0, pts: 0, placing: 0, lapsToOverall: 0, time: R.tt ? 99 : undefined });      // a pair that fell out of an elimination is listed last
+    return { res, use, hurt, sprints: (R.sprintResults || []).map(s => ({ lap: s.lap, order: s.order.slice() })), moves: (R.moveLog || []).map(m => ({ teams: m.teams, laps: m.laps || [], result: m.result })), feed: (R.events || []).map(e => ({ k: e.kind, t: e.text, at: e.t })), over: R.over, time: R.time };
+  };
+  MG.progress = R => {
+    if (R.finished) return 1;
+    if (R.tt) return Math.min(0.98, Math.max(0, R.time) / (R.event === 'flying' ? 46 : 65));
+    if (R.elim) return Math.min(0.98, R.elim.order.length / 11);
+    if (R.timed) return Math.min(0.98, Math.max(0, R.time) / (R.clock + R.endLaps * 10.7));
+    return Math.min(0.98, (R.lapsDone || 0) / (R.laps || 1));
+  };
+  MG.runAll = R => { let n = 0; while (!R.finished && n++ < 4e6) MG.stepRace(R, 0.025); return R; };
+  // a stand-in result for testing the management model without the engine (never used in the game itself)
+  MG.fastHarvest = (G, spec) => {
+    const rnd = () => MG.rnd(G), key = { madison: null, points: 'R', elim: 'S', scratch: 'S', flying: 'S', tt500: 'S', teamelim: null };
+    const score = spec.field.map((f, i) => {
+      const o = t => MG.ov({ type: t, stats: f[t].stats }) - f[t].fat * 0.07, k = key[spec.event];
+      return { num: i + 1, v: (k ? o(i === 6 ? spec.startRider : k) : (o('S') + o('R')) / 2) + (rnd() + rnd() + rnd() - 1.5) * 5.5 };
+    }).sort((a, b) => b.v - a.v);
+    const EV = SIM.EVENTS[spec.event], laps = {};
+    if (EV.lapsCount && spec.event !== 'scratch') score.forEach((s, i) => { laps[s.num] = (i < 4 && rnd() < 0.45 - i * 0.08 ? 1 : 0) + (i > 8 && rnd() < 0.3 ? -1 : 0); });
+    if (spec.event === 'madison') score.sort((a, b) => (laps[b.num] - laps[a.num]) || (b.v - a.v));
+    const res = score.map((s, i) => ({ num: s.num, pos: i + 1, laps: laps[s.num] || 0, pts: 0, placing: EV.placing[i] || 0, lapsToOverall: EV.lapsCount ? laps[s.num] || 0 : 0, time: EV.tt ? 8 + i * 0.05 : undefined }));
+    const use = {}, sprints = [], moves = [];
+    spec.field.forEach((f, i) => { const solo = !!EV.solo || !!EV.tt, st = i === 6 ? spec.startRider : (key[spec.event] || 'S'); use[i + 1] = ['S', 'R'].map(t => ({ used: solo && t !== st ? 0 : (EV.tt ? 6 : 25 + rnd() * 35) * (i === 6 && f.aggr > 1.2 ? 1.15 : i === 6 && f.aggr < 0.6 ? 0.85 : 1), rode: !(solo && t !== st), crashFat: 0, crashes: 0 })); });
+    if (spec.event === 'madison' || spec.event === 'points') for (let l = 10; l <= (spec.laps || 60); l += 10) { const o = score.slice().sort((a, b) => (b.v + rnd() * 9) - (a.v + rnd() * 9)).slice(0, 4).map(s => s.num); sprints.push({ lap: l, order: o }); }
+    for (const n in laps) if (laps[n] > 0) moves.push({ teams: [+n], laps: [+n], result: 'lap' });
+    return { res, use, hurt: [], sprints, moves, feed: [], over: null, time: 0 };
+  };
+})();
+// Inside the race frame: what the Godot version asks of the manager (window.MGR), and the card shown before the start.
+// The manager's own bridge.js is loaded just before this, so its riders are written onto the field with this page's engine (the sprint's numbers are worked out there).
+(() => {
+  const L = parent !== window && parent.MGLINK; if (!L) { location.replace(new URL('index.html', location.href)); return; }
+  let going = false, sent = false;
+  window.MGR = {
+    opts(o) { const tt = !!(SIM.EVENTS[L.spec.event] || {}).tt; Object.assign(o, MG.raceOpts(L.spec, tt ? { _sub: true } : null), { autopilot: false }); },
+    dress(R) { MG.dress(R, L.spec); },
+    go: () => (going ? 1 : 0),
+    done() { if (sent) return; sent = true; const H = MG.harvest(SD.R); setTimeout(() => L.done(H), 0); },
+    quit() { if (sent) return; sent = true; setTimeout(() => L.quit(), 0); }
+  };
+  addEventListener('DOMContentLoaded', () => {
+    const el = (tag, cls, text, to) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (to) to.appendChild(e); return e; };
+    const card = el('div', '', '', document.body); card.id = 'pre';
+    const box = el('div', 'box', '', card);
+    el('div', 'where', L.card.where, box); el('h1', '', L.card.event, box); el('p', '', L.card.team + ': ' + L.card.who, box);
+    const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+    const row = (name, opts, cur, pick) => { const r = el('div', 'row', '', box); el('span', '', name, r); const s = el('div', 'seg', '', r);
+      for (const [v, t] of opts) { const b = el('button', v === cur ? 'on' : '', t, s); b.onclick = () => { for (const x of s.children) x.className = ''; b.className = 'on'; if (window.PH) PH.set(pick, v); show(); }; } return r; };
+    const touch = matchMedia('(pointer: coarse)').matches || /[?&]phone=1/.test(location.search);
+    let sens = null; const show = () => { if (sens) sens.hidden = get('sixdays-tilt', 'off') === 'off'; };
+    if (touch) { row('Tilt steering', [['off', 'Off'], ['on', 'On'], ['rev', 'Reversed']], get('sixdays-tilt', 'off'), 'tilt'); sens = row('Sensitivity', [['28', 'Low'], ['20', 'Medium'], ['13', 'High']], get('sixdays-tilt-s', '20'), 'sens'); show(); }
+    const foot = el('div', 'foot', '', box), back = el('button', '', 'Back', foot), go = el('button', 'go', 'Loading', foot); go.disabled = true;
+    back.onclick = () => MGR.quit();
+    const ready = setInterval(() => { if (window.SD && SD.R && window.PH) { clearInterval(ready); go.disabled = false; go.textContent = 'Start'; } }, 100);
+    // from the tap itself: full screen, the sideways lock and an iPhone's motion prompt are only allowed then (the prompt is asked by phone.js, on any tap)
+    go.onclick = () => { if (PH.on) PH.go(); going = true; setTimeout(() => { card.remove(); const c = document.getElementById('canvas'); if (c) c.focus(); }, 60); };
+  });
+})();
+</script>
+</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="index.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":419128,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+

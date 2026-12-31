@@ -33,10 +33,10 @@
   }
   MG.raceOpts = raceOpts;
   // timed runs: every other team's time comes from riding the same run on its own numbers
-  function ttTimes(spec) {
+  function ttTimes(spec, extra) {
     const out = {};
     for (let i = 0; i < 12; i++) if (i !== 6) {
-      const sub = inject(create(raceOpts(spec, { only: i + 1, autopilot: true, _sub: true, crashes: false, seed: spec.seed * 31 + i + 1 })), spec.field);
+      const sub = inject(create(raceOpts(spec, Object.assign({ only: i + 1, autopilot: true, _sub: true, crashes: false, seed: spec.seed * 31 + i + 1 }, extra))), spec.field);
       let n = 0; while (!sub.finished && n++ < 8000) SIM.step(sub, 0.025, {});
       out[i + 1] = sub.tt && sub.tt.time ? sub.tt.time : 99;
     }
@@ -50,7 +50,7 @@
     if (spec.goals) R.mgGoals = spec.goals;
     return R;
   };
-  MG.dress = (R, spec) => { inject(R, spec.field); if (R.tt) R.ttTimes = ttTimes(spec); return R; };     // for a race the game page created itself (ride mode)
+  MG.dress = (R, spec) => { inject(R, spec.field); if (R.tt) R.ttTimes = ttTimes(spec, R.opts && R.opts.jump ? { jump: true } : null); return R; };     // for a race the game page created itself (ride mode)
   MG.harvest = R => {
     const res = SIM.eventResult(R), use = {}, hurt = [];
     for (const t of R.teams) {

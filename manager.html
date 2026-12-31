@@ -5844,10 +5844,10 @@ const MG = { D: MGR_DATA, V: 1 };
   }
   MG.raceOpts = raceOpts;
   // timed runs: every other team's time comes from riding the same run on its own numbers
-  function ttTimes(spec) {
+  function ttTimes(spec, extra) {
     const out = {};
     for (let i = 0; i < 12; i++) if (i !== 6) {
-      const sub = inject(create(raceOpts(spec, { only: i + 1, autopilot: true, _sub: true, crashes: false, seed: spec.seed * 31 + i + 1 })), spec.field);
+      const sub = inject(create(raceOpts(spec, Object.assign({ only: i + 1, autopilot: true, _sub: true, crashes: false, seed: spec.seed * 31 + i + 1 }, extra))), spec.field);
       let n = 0; while (!sub.finished && n++ < 8000) SIM.step(sub, 0.025, {});
       out[i + 1] = sub.tt && sub.tt.time ? sub.tt.time : 99;
     }
@@ -5861,7 +5861,7 @@ const MG = { D: MGR_DATA, V: 1 };
     if (spec.goals) R.mgGoals = spec.goals;
     return R;
   };
-  MG.dress = (R, spec) => { inject(R, spec.field); if (R.tt) R.ttTimes = ttTimes(spec); return R; };     // for a race the game page created itself (ride mode)
+  MG.dress = (R, spec) => { inject(R, spec.field); if (R.tt) R.ttTimes = ttTimes(spec, R.opts && R.opts.jump ? { jump: true } : null); return R; };     // for a race the game page created itself (ride mode)
   MG.harvest = R => {
     const res = SIM.eventResult(R), use = {}, hurt = [];
     for (const t of R.teams) {
@@ -6303,7 +6303,7 @@ const MG = { D: MGR_DATA, V: 1 };
   function scrTitle() {
     const sv = MG.load();
     let h = '<div class="mg-title"><div class="mg-hero" style="width:100%"><div class="eyebrow">London · Rotterdam · Bremen · Berlin · Copenhagen · Ghent</div><h1 style="font:700 clamp(54px,11vw,112px)/.86 var(--disp);text-transform:uppercase;margin:0">Six-Day <b style="color:var(--boards)">Manager</b></h1><div class="lede" style="color:#d7e6e6;font-size:18px">Two riders. One winter. A name on the jersey to keep happy.</div>';
-    h += '<div class="mg-row">' + (sv ? btn('continue', ic('play') + ' Carry on · ' + esc(MG.teamName(sv)) + ', winter ' + sv.season, { cls: 'go' }) : '') + btn('new', sv ? 'New team' : ic('play') + ' Start a team', { cls: sv ? '' : 'go' }) + (MG.ride && MG.ride.ok() ? btn('exit', 'Racing game') : '') + btn('saveMove', 'Move a save', { cls: 'quiet', tip: 'Copy your career out of this copy of the game, or bring one in from another (the Claude artifact and the GitHub page keep separate saves).' }) + '</div>';
+    h += '<div class="mg-row">' + (sv ? btn('continue', ic('play') + ' Carry on · ' + esc(MG.teamName(sv)) + ', winter ' + sv.season, { cls: 'go' }) : '') + btn('new', sv ? 'New team' : ic('play') + ' Start a team', { cls: sv ? '' : 'go' }) + (MG.ride && MG.ride.ok() && !MG.APP ? btn('exit', 'Racing game') : '') + btn('saveMove', 'Move a save', { cls: 'quiet', tip: 'Copy your career out of this copy of the game, or bring one in from another (the Claude artifact and the GitHub page keep separate saves).' }) + '</div>';
     if (UI.move) {
       const txt = MG.saveText();
       h += '<div class="mg-p" style="margin-top:12px;text-align:left"><div class="mg-row between"><h3 style="margin:0">Move a save</h3>' + btn('saveMove', 'Close', { cls: 'sm quiet' }) + '</div>';
@@ -6535,7 +6535,7 @@ const MG = { D: MGR_DATA, V: 1 };
   function tabSponsors(G) {
     const ds = deals(G), empty = ['title', 'co', 'm1', 'm2', 'm3'].filter(s => !G.sponsors[s]);
     let h = '<div class="mg-cols"><div class="mg-stack"><div class="mg-p"><h3>On the jersey' + info(MOOD_TIP, 'Sponsors\' moods') + '</h3>';
-    h += ds.length ? '<div class="mg-scroll"><table><tr><th>Sponsor</th><th class="n">A meeting</th><th>Wish</th><th>Mood</th></tr>' + ds.map(d => dealRow(G, d)).join('') + '</table></div>' : '<p class="dim">Nobody yet. The jersey is plain.</p>';
+    h += ds.length ? '<div class="mg-scroll"><table class="deals"><tr><th>Sponsor</th><th class="n">A meeting</th><th>Wish</th><th>Mood</th></tr>' + ds.map(d => dealRow(G, d)).join('') + '</table></div>' : '<p class="dim">Nobody yet. The jersey is plain.</p>';
     if (empty.length) h += '<div style="margin-top:8px">' + empty.map(s => '<span class="mg-tag">' + MG.SLOTS[s] + ': for sale</span>').join('') + '</div>';
     h += '</div><div class="mg-p"><h3>Offers' + info('New offers arrive between meetings when a place is empty. Results and a commercial manager bring more, and bigger. You can ask each for more once: it may work, do nothing, or lose the offer.', 'Offers') + '</h3>' + (G.offers.length ? '<div class="mg-grid">' + G.offers.map((o, i) => { const slot = MG.freeSlot(G, o.kind); return offerCard(G, o, { foot: '<div class="mg-row">' + btn('sign', slot ? 'Sign' : 'No free place', { cls: 'sm on', off: !slot, d: { i } }) + (o.haggled ? '' : btn('haggle', 'Ask for more', { cls: 'sm', d: { i }, tip: 'Once only. They may go up a tenth, refuse, or walk away.' })) + btn('decline', 'Decline', { cls: 'sm quiet', d: { i } }) + '</div>' }); }).join('') + '</div>' : '<p class="dim">None on the table.</p>') + '</div></div>';
     h += '<div class="mg-stack"><div class="mg-p c">' + jersey(G, 210) + '<div class="mg-mid" style="margin-top:6px">' + esc(MG.teamName(G)) + '</div></div>';
@@ -6920,7 +6920,7 @@ const MG = { D: MGR_DATA, V: 1 };
     spTarget: d => { const G = UI.G, p = MG.splan(G, d.id), m = +d.m; p.target[m] = !p.target[m]; if (p.target[m]) p.race[m] = true; },
     spSummer: d => { const p = MG.splan(UI.G, d.id), o = ['base', 'race', 'off']; p.summer = o[(o.indexOf(p.summer || 'base') + 1) % 3]; },
     spAuto: d => { const G = UI.G; MG.autoPlan(G, d.id); const v = MG.verdict(G, d.id); MG.toast(v.text); },
-    menu: () => { const G = UI.G; if (!G) return; const m = $('mgMenu'); m.hidden = !m.hidden; m.innerHTML = '<div class="mg-p" style="position:absolute;right:12px;top:54px;z-index:70;width:min(320px,92vw);box-shadow:0 16px 40px rgba(0,0,0,.6)"><h3>Menu</h3><div class="mg-row between" style="margin-bottom:12px"><span>Crashes' + info('With crashes on, a bad fall puts a rider out for a few nights and a reserve or a stand-in rides.', 'Crashes') + '</span>' + seg('setCrash', [['1', 'On'], ['0', 'Off']], G.set.crashes ? '1' : '0') + '</div><div class="mg-row">' + btn('help', 'How it works') + btn('quit', 'Save and close') + (MG.ride && MG.ride.ok() ? btn('exit', 'Racing game') : '') + btn('abandon', 'Delete career', { cls: 'quiet sm' }) + '</div></div>'; return true; },
+    menu: () => { const G = UI.G; if (!G) return; const m = $('mgMenu'); m.hidden = !m.hidden; m.innerHTML = '<div class="mg-p" style="position:absolute;right:12px;top:54px;z-index:70;width:min(320px,92vw);box-shadow:0 16px 40px rgba(0,0,0,.6)"><h3>Menu</h3><div class="mg-row between" style="margin-bottom:12px"><span>Crashes' + info('With crashes on, a bad fall puts a rider out for a few nights and a reserve or a stand-in rides.', 'Crashes') + '</span>' + seg('setCrash', [['1', 'On'], ['0', 'Off']], G.set.crashes ? '1' : '0') + '</div><div class="mg-row">' + btn('help', 'How it works') + btn('quit', 'Save and close') + (MG.ride && MG.ride.ok() && !MG.APP ? btn('exit', 'Racing game') : '') + btn('abandon', 'Delete career', { cls: 'quiet sm' }) + '</div></div>'; return true; },
     help: () => { $('mgMenu').hidden = false; $('mgMenu').innerHTML = '<div class="mg-p" style="position:absolute;left:50%;transform:translateX(-50%);top:56px;z-index:70;width:min(760px,94vw);max-height:82vh;overflow:auto;box-shadow:0 16px 40px rgba(0,0,0,.6)"><div class="mg-row between"><h2 style="margin:0">How it works</h2>' + btn('closeMenu', 'Close', { cls: 'sm' }) + '</div><div class="mg-grid tight" style="margin-top:12px">' + HELP.map(x => '<div class="mg-card"><div style="color:var(--boards)">' + ic(x[0], 26) + '</div><h4>' + x[1] + '</h4><div class="small" style="color:#cfe0df">' + x[2] + '</div></div>').join('') + '</div><p class="small dim" style="margin-top:10px">Hover over, or tap, anything with a dotted edge or an i for more. The game saves itself on this device.</p></div>'; return true; },
     closeMenu: () => { $('mgMenu').hidden = true; return true; },
     setCrash: d => { UI.G.set.crashes = d.v === '1'; $('mgMenu').hidden = true; },
