@@ -5,7 +5,7 @@
   "description": "Run a team through a winter of six-day racing.",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#081217",
   "theme_color": "#0a171d",
   "icons": [

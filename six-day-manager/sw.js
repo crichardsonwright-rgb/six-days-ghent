@@ -115,11 +115,11 @@ const FILES = {
 22472
 ],
 "six-day-manager/index.html": [
-"7c3f5792a670bcff",
-496157
+"8e465b7ef679afc1",
+496933
 ],
 "six-day-manager/manifest.webmanifest": [
-"e70a813bc13d3a88",
+"9dd0a8a5a221f21f",
 569
 ],
 "six-day-manager/race.html": [

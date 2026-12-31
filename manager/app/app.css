@@ -13,3 +13,10 @@ html, body { margin:0; height:100%; background:#081217; overscroll-behavior:none
   #mg table.deals, #mg table.deals tbody { display:block; } #mg table.deals tr:first-child { display:none; } #mg table.deals tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; padding:10px 0; border-bottom:1px solid var(--line); }
   #mg table.deals tr:last-child { border-bottom:0; } #mg table.deals td { border:0; padding:0; font:inherit; width:auto !important; } #mg .mg-seg button { padding:5px 6px; letter-spacing:.03em; } #mg table.deals td:nth-child(3) { grid-column:1; } #mg table.deals td:nth-child(4) { grid-column:2; min-width:84px; } #mg table.deals td:nth-child(n+5) { grid-column:1 / -1; }
 }
+/* no scroll bars (the screens still scroll under the thumb), and the opening screen fills the frame */
+#mg, #mg * { scrollbar-width:none; } #mg *::-webkit-scrollbar { display:none; }
+#mg .mg-body:has(> .mg-title) { padding:0; display:flex; flex-direction:column; }
+#mg .mg-title { flex:1 0 auto; width:100%; max-width:none; margin:0; gap:0; display:flex; flex-direction:column; }
+#mg .mg-title > .mg-hero:first-child { flex:1 0 auto; border:0; border-radius:0; align-content:center; padding:clamp(14px,4vh,40px) clamp(20px,6vw,80px); gap:clamp(8px,2.4vh,20px); }
+#mg .mg-title > .mg-hero:first-child ~ .mg-row, #mg .mg-title > .mg-hero:first-child ~ div:has(> .mg-tag) { display:none; }
+#mg .mg-title .mg-hero h1 { font-size:clamp(44px, min(17vw, 21vh), 150px) !important; }
